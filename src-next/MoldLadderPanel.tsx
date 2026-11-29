@@ -7,9 +7,10 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from './components/ui/input'
 import { Pressable } from './components/ui/pressable'
 import { Switch } from './components/ui/switch'
-import { ALL_OFF, LADDER, LADDER_FLOORS, LADDER_GROUPS, stepDown, stepUp, toggled, type LadderFloor, type LadderItem } from './moldLadder'
+import { ALL_OFF, LADDER, LADDER_FLOORS, LADDER_GROUPS, toggled, type LadderFloor, type LadderItem } from './moldLadder'
 import { boardOff, keyOf, setOff, useBoardOff } from './moldOff'
-import { FLOOR_SWITCH } from './moldFloor'
+import { FLOOR_NAMES, SAFE_ZONE_FLOOR, avgFloorOf, floorKindOf, withFloorKind, type FloorKind } from './moldFloor'
+import { useNotoModel } from './notoModel'
 import styles from './MoldLabPage.module.css'
 
 /**
@@ -122,12 +123,14 @@ export function MoldLadderPanel({ render, char, setChar }: { render: Render; cha
   const board = useBoardOff()
   const offList = board ? board.split(',') : []
   const onCount = LADDER.filter((item) => !offList.includes(item.off)).length
-  // 바닥: 민짜 칸(노토 자소별 덧값을 뺌) / 노토 칸(지금까지의 바닥). 0번 단추는 민짜 칸으로 간다(하니무스 2026-11-29).
-  const flat = offList.includes(FLOOR_SWITCH)
-  const withFloor = (list: readonly string[], useFlat = flat) => (useFlat ? [...list, FLOOR_SWITCH] : [...list])
+  // 바닥: 평균 칸(본문 고딕 평균) / 민짜 칸(노토 자소별 덧값을 뺌, 견주기용) / 노토 칸(지금까지의 바닥). 바닥은 「보정 없음」에도 남는다(하니무스 2026-11-29).
+  const kind = floorKindOf(offList)
+  const withFloor = (list: readonly string[], to: FloorKind = kind) => withFloorKind(list, to)
+  const otherKind: FloorKind = kind === 'noto' ? 'avg' : 'noto'
   const zero = keyOf(withFloor(ALL_OFF))
-  const otherZero = keyOf(withFloor(ALL_OFF, !flat))
-  const floorName = flat ? '민짜 칸' : '노토 칸'
+  const otherZero = keyOf(withFloor(ALL_OFF, otherKind))
+  const { bundle } = useNotoModel()
+  const avgCount = useMemo(() => (bundle ? avgFloorOf(bundle).count : null), [bundle])
   // 줄마다 "그 줄만 뒤집은" 그림을 그려 지금 그림과 견준다.
   const flips = useMemo(() => LADDER.map((item) => keyOf(toggled(offList, item.off))), [board]) // eslint-disable-line react-hooks/exhaustive-deps
   const [bits, setBits] = useState<Record<string, Uint8Array>>({})
@@ -151,17 +154,17 @@ export function MoldLadderPanel({ render, char, setChar }: { render: Render; cha
           {open ? <ChevronDown aria-hidden="true" /> : <ChevronUp aria-hidden="true" />}보정 사다리 · 켬 {onCount}/{LADDER.length}
         </Button>}
       <div className={styles.ladderSteps}>
-        <Button variant="chip" size="chip-sm" onClick={() => set(withFloor(ALL_OFF, true))} aria-pressed={onCount === 0 && flat} data-testid="ladder-zero">0번 · 민짜 칸, 보정 없음</Button>
-        <Button variant="chip" size="chip-sm" onClick={() => set(stepDown(boardOff()))} disabled={onCount === 0} data-testid="ladder-down">한 칸 내림</Button>
-        <Button variant="chip" size="chip-sm" onClick={() => set(stepUp(boardOff()))} disabled={onCount === LADDER.length} data-testid="ladder-up">한 칸 올림</Button>
-        <Button variant="chip" size="chip-sm" onClick={() => set(withFloor([]))} aria-pressed={onCount === LADDER.length} data-testid="ladder-all">전부 켬</Button>
+        {/* 하니무스 2026-11-29 「전체 적용 전체 해제 이걸로 바꿔줘. 네 칸 굳이?」 — 한 칸 올림 · 내림은 뺐다. 해제해도 바닥은 지금 고른 칸 그대로. */}
+        <Button variant="chip" size="chip-sm" onClick={() => set(withFloor([]))} aria-pressed={onCount === LADDER.length} data-testid="ladder-all">전체 적용</Button>
+        <Button variant="chip" size="chip-sm" onClick={() => set(withFloor(ALL_OFF))} aria-pressed={onCount === 0} data-testid="ladder-zero">전체 해제</Button>
       </div>
       <div className={styles.ladderSteps} data-testid="ladder-floor">
         <span className={styles.ladderFloorLabel}>바닥</span>
-        <Button variant="chip" size="chip-sm" onClick={() => set(withFloor(boardOff().filter((name) => name !== FLOOR_SWITCH), true))} aria-pressed={flat} data-testid="ladder-floor-flat">민짜 칸</Button>
-        <Button variant="chip" size="chip-sm" onClick={() => set(boardOff().filter((name) => name !== FLOOR_SWITCH))} aria-pressed={!flat} data-testid="ladder-floor-noto">노토 칸</Button>
+        {(['avg', 'flat', 'noto'] as const).map((to) => <Button key={to} variant="chip" size="chip-sm" onClick={() => set(withFloor(boardOff(), to))} aria-pressed={kind === to} data-testid={`ladder-floor-${to}`}>{FLOOR_NAMES[to]}</Button>)}
       </div>
-      <p className={styles.ladderSource} data-testid="ladder-source">바닥 출처 · 짜임마다 대푯값 하나는 아직 노토에서 잰 값. 자소마다 덧값과 자모쌍 보정항은 {flat ? '뺐음(민짜 칸)' : '노토에서 잰 값 그대로(노토 칸) — 노토 디자이너의 시각 보정이 바닥에 깔려 있음'}. 견줄 기준은 노토 하나가 아니라 여러 고딕 폰트 패밀리가 벌어진 폭(다음 단계).</p>
+      <p className={styles.ladderSource} data-testid="ladder-source">바닥 출처 · {kind === 'avg'
+        ? <>평균 칸 = {SAFE_ZONE_FLOOR.source}. {avgCount ? <>칸 {avgCount.filled + avgCount.borrowed}개 중 평균 값 {avgCount.filled}개(그중 「왜」 붙은 것 {avgCount.why}개, 나머지는 임시){avgCount.borrowed > 0 && <>, <b>{avgCount.borrowed}개는 아직 노토 값을 빌림</b></>}.</> : '불러오는 중.'} 자소마다 덧값과 자모쌍 보정항은 뺐음.</>
+        : <>짜임마다 대푯값 하나는 노토에서 잰 값. 자소마다 덧값과 자모쌍 보정항은 {kind === 'flat' ? '뺐음(민짜 칸, 견주기용)' : '노토에서 잰 값 그대로(노토 칸) — 노토 디자이너의 시각 보정이 바닥에 깔려 있음'}.</>}</p>
     </div>
     {open && <div className={styles.ladderBody}>
       <div className={styles.ladderCompare}>
@@ -170,10 +173,10 @@ export function MoldLadderPanel({ render, char, setChar }: { render: Render; cha
           <Input value={draft ?? char} onFocus={(event) => event.currentTarget.select()} onChange={(event) => { const text = event.target.value; setDraft(text); const last = [...text].reverse().find((c) => /[가-힣]/.test(c)); if (last) setChar(last) }} onBlur={() => setDraft(null)} data-testid="ladder-char" />
           <span>판에서 글자를 톡 누르면 바뀝니다</span>
         </label>
-        <figure className={styles.ladderFig}><div className={styles.ladderGlyph}>{render(char, SHOWN, zero)}</div><figcaption>0번 · {floorName}</figcaption></figure>
+        <figure className={styles.ladderFig}><div className={styles.ladderGlyph}>{render(char, SHOWN, zero)}</div><figcaption>보정 없음 · {FLOOR_NAMES[kind]}</figcaption></figure>
         <figure className={styles.ladderFig}><div className={styles.ladderGlyph}>{render(char, SHOWN, board)}</div><figcaption>지금 · 켬 {onCount}</figcaption></figure>
         <figure className={styles.ladderFig}><DiffCanvas before={got(zero)} after={now} /><figcaption><span className={styles.ladderGrew}>파랑</span> 늘어난 곳 · <span className={styles.ladderShrank}>빨강</span> 줄어든 곳</figcaption></figure>
-        <figure className={styles.ladderFig} data-testid="ladder-other-floor"><div className={styles.ladderGlyph}>{render(char, SHOWN, otherZero)}</div><figcaption>견주기 · {flat ? '노토 칸' : '민짜 칸'} 0번</figcaption></figure>
+        <figure className={styles.ladderFig} data-testid="ladder-other-floor"><div className={styles.ladderGlyph}>{render(char, SHOWN, otherZero)}</div><figcaption>견주기 · {FLOOR_NAMES[otherKind]}, 보정 없음</figcaption></figure>
       </div>
       <div className={styles.ladderFilter}>
         <span>{char} 에 도는 보정 {LADDER.length - idleCount}개</span>
@@ -215,7 +218,7 @@ export function MoldLadderPanel({ render, char, setChar }: { render: Render; cha
           <Switch checked disabled aria-label={`${item.name} 항상 켜짐`} />
         </div>)}
       </div>
-      <p className={styles.ladderNote}>0번은 보정을 모두 끈 그림이지만 바닥은 남습니다. 노토 칸 바닥에는 노토가 글자마다 맞춘 자리가 들어 있어, 그 위에 보정을 켜면 같은 보정을 두 번 하는 셈이 되기 쉽습니다. ⚠ 표시 셋은 꺼도 옛 길로 돌아갈 뿐 보정이 없어지지 않습니다. 필수 · 선택과 목적 한 줄은 아직 짐작입니다. 범위 안/밖 판정은 다음 단계입니다.</p>
+      <p className={styles.ladderNote}>전체 해제는 보정을 모두 끈 그림이지만 바닥은 남습니다. 노토 칸 바닥에는 노토가 글자마다 맞춘 자리가 들어 있어, 그 위에 보정을 켜면 같은 보정을 두 번 하는 셈이 되기 쉽습니다. ⚠ 표시 셋은 꺼도 옛 길로 돌아갈 뿐 보정이 없어지지 않습니다. 필수 · 선택과 목적 한 줄은 아직 짐작입니다. 범위 안/밖 판정은 다음 단계입니다.</p>
       <div className={styles.ladderProbes}>
         {Object.entries(reporters).map(([key, onBits]) => <Probe key={`${char}|${key}`} char={char} offs={key} render={render} onBits={onBits} />)}
       </div>
