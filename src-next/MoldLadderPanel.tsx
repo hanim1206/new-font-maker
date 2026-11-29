@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import type { ReactNode } from 'react'
 import { ChevronDown, ChevronUp, Info, Lock } from 'lucide-react'
 import { Badge } from './components/ui/badge'
+import { Checkbox } from './components/ui/checkbox'
 import { Button } from './components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './components/ui/dialog'
 import { Input } from './components/ui/input'
@@ -154,9 +155,11 @@ export function MoldLadderPanel({ render, char, setChar }: { render: Render; cha
           {open ? <ChevronDown aria-hidden="true" /> : <ChevronUp aria-hidden="true" />}보정 사다리 · 켬 {onCount}/{LADDER.length}
         </Button>}
       <div className={styles.ladderSteps}>
-        {/* 하니무스 2026-11-29 「전체 적용 전체 해제 이걸로 바꿔줘. 네 칸 굳이?」 — 한 칸 올림 · 내림은 뺐다. 해제해도 바닥은 지금 고른 칸 그대로. */}
-        <Button variant="chip" size="chip-sm" onClick={() => set(withFloor([]))} aria-pressed={onCount === LADDER.length} data-testid="ladder-all">전체 적용</Button>
-        <Button variant="chip" size="chip-sm" onClick={() => set(withFloor(ALL_OFF))} aria-pressed={onCount === 0} data-testid="ladder-zero">전체 해제</Button>
+        {/* 하니무스 2026-11-29 「전체 적용 전체 해제」 → 「체크박스나 라디오로... 버튼 말고」. 체크 = 전부 켬, 풀면 전부 끔(바닥은 지금 고른 칸 그대로). */}
+        <label className={styles.ladderAll}>
+          <Checkbox checked={onCount === LADDER.length} onCheckedChange={(checked) => set(withFloor(checked === true ? [] : ALL_OFF))} data-testid="ladder-all" />
+          보정 전체 적용{onCount > 0 && onCount < LADDER.length ? ` (지금 ${onCount}/${LADDER.length})` : ''}
+        </label>
       </div>
       <div className={styles.ladderSteps} data-testid="ladder-floor">
         <span className={styles.ladderFloorLabel}>바닥</span>

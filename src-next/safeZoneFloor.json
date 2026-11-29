@@ -1,6 +1,970 @@
 {
-  "schema": "safe-zone-floor-v1",
-  "source": "본문용 고딕 설계 뿌리 8개의 가운데(뿌리마다 한 표) — 값 받기 전",
-  "targets": {},
-  "thickness": {}
+ "schema": "safe-zone-floor-v1",
+ "source": "본문용 고딕 설계 뿌리 8개 가운데(뿌리마다 한 표), 보통 굵기",
+ "targets": {
+  "final.roleFaces.bottom": {
+   "bottom-final": {
+    "value": 956.1,
+    "why": null
+   },
+   "mixed-final": {
+    "value": 960.1,
+    "why": null
+   },
+   "right-final": {
+    "value": 955.5,
+    "why": null
+   }
+  },
+  "final.roleFaces.left": {
+   "bottom-final": {
+    "value": 136.4,
+    "why": null
+   },
+   "mixed-final": {
+    "value": 165.6,
+    "why": null
+   },
+   "right-final": {
+    "value": 164.9,
+    "why": null
+   }
+  },
+  "final.roleFaces.right": {
+   "bottom-final": {
+    "value": 791.0,
+    "why": null
+   },
+   "mixed-final": {
+    "value": 816.6,
+    "why": null
+   },
+   "right-final": {
+    "value": 818.2,
+    "why": null
+   }
+  },
+  "final.roleFaces.top": {
+   "bottom-final": {
+    "value": 605.7,
+    "why": null
+   },
+   "mixed-final": {
+    "value": 628.5,
+    "why": null
+   },
+   "right-final": {
+    "value": 592.5,
+    "why": null
+   }
+  },
+  "initial.roleFaces.bottom": {
+   "bottom": {
+    "value": 570.4,
+    "why": null
+   },
+   "bottom-final": {
+    "value": 402.5,
+    "why": null
+   },
+   "mixed": {
+    "value": 530.5,
+    "why": null
+   },
+   "mixed-final": {
+    "value": 406.5,
+    "why": null
+   },
+   "right": {
+    "value": 749.8,
+    "why": null
+   },
+   "right-final": {
+    "value": 526.2,
+    "why": null
+   }
+  },
+  "initial.roleFaces.left": {
+   "bottom": {
+    "value": 140.2,
+    "why": null
+   },
+   "bottom-final": {
+    "value": 145.8,
+    "why": null
+   },
+   "mixed": {
+    "value": 103.1,
+    "why": null
+   },
+   "mixed-final": {
+    "value": 112.0,
+    "why": null
+   },
+   "right": {
+    "value": 74.6,
+    "why": null
+   },
+   "right-final": {
+    "value": 72.4,
+    "why": null
+   }
+  },
+  "initial.roleFaces.right": {
+   "bottom": {
+    "value": 787.5,
+    "why": null
+   },
+   "bottom-final": {
+    "value": 771.8,
+    "why": null
+   },
+   "mixed": {
+    "value": 575.4,
+    "why": null
+   },
+   "mixed-final": {
+    "value": 577.1,
+    "why": null
+   },
+   "right": {
+    "value": 554.6,
+    "why": null
+   },
+   "right-final": {
+    "value": 537.8,
+    "why": null
+   }
+  },
+  "initial.roleFaces.top": {
+   "bottom": {
+    "value": 120.7,
+    "why": null
+   },
+   "bottom-final": {
+    "value": 75.1,
+    "why": null
+   },
+   "mixed": {
+    "value": 131.0,
+    "why": null
+   },
+   "mixed-final": {
+    "value": 96.7,
+    "why": null
+   },
+   "right": {
+    "value": 134.9,
+    "why": null
+   },
+   "right-final": {
+    "value": 98.9,
+    "why": null
+   }
+  },
+  "medial.baseStem.face": {
+   "bottom": {
+    "value": 504.2,
+    "why": null
+   },
+   "bottom-final": {
+    "value": 498.9,
+    "why": null
+   },
+   "mixed": {
+    "value": 370.8,
+    "why": null
+   },
+   "mixed-final": {
+    "value": 371.6,
+    "why": null
+   }
+  },
+  "medial.baseStem.spanFrom": {
+   "bottom": {
+    "value": 586.4,
+    "why": null
+   },
+   "bottom-final": {
+    "value": 429.3,
+    "why": null
+   },
+   "mixed": {
+    "value": 535.0,
+    "why": null
+   },
+   "mixed-final": {
+    "value": 408.8,
+    "why": null
+   }
+  },
+  "medial.baseStem.spanTo": {
+   "bottom": {
+    "value": 874.5,
+    "why": null
+   },
+   "bottom-final": {
+    "value": 583.3,
+    "why": null
+   },
+   "mixed": {
+    "value": 811.4,
+    "why": null
+   },
+   "mixed-final": {
+    "value": 572.4,
+    "why": null
+   }
+  },
+  "medial.baseStem.visibleLength": {
+   "bottom": {
+    "value": 254.1,
+    "why": null
+   },
+   "bottom-final": {
+    "value": 104.3,
+    "why": null
+   },
+   "mixed": {
+    "value": 232.8,
+    "why": null
+   },
+   "mixed-final": {
+    "value": 114.1,
+    "why": null
+   }
+  },
+  "medial.innerPillar.face": {
+   "mixed": {
+    "value": 638.6,
+    "why": null
+   },
+   "mixed-final": {
+    "value": 642.8,
+    "why": null
+   },
+   "right": {
+    "value": 633.5,
+    "why": null
+   },
+   "right-final": {
+    "value": 629.9,
+    "why": null
+   }
+  },
+  "medial.innerPillar.spanFrom": {
+   "mixed": {
+    "value": 73.4,
+    "why": null
+   },
+   "mixed-final": {
+    "value": 75.9,
+    "why": null
+   },
+   "right": {
+    "value": 75.2,
+    "why": null
+   },
+   "right-final": {
+    "value": 76.7,
+    "why": null
+   }
+  },
+  "medial.innerPillar.spanTo": {
+   "mixed": {
+    "value": 909.2,
+    "why": null
+   },
+   "mixed-final": {
+    "value": 594.9,
+    "why": null
+   },
+   "right": {
+    "value": 908.4,
+    "why": null
+   },
+   "right-final": {
+    "value": 545.1,
+    "why": null
+   }
+  },
+  "medial.innerPillar.visibleLength": {
+   "mixed": {
+    "value": 802.1,
+    "why": null
+   },
+   "mixed-final": {
+    "value": 486.2,
+    "why": null
+   },
+   "right": {
+    "value": 797.0,
+    "why": null
+   },
+   "right-final": {
+    "value": 431.5,
+    "why": null
+   }
+  },
+  "medial.leftStem.face": {
+   "bottom": {
+    "value": 349.9,
+    "why": null
+   },
+   "bottom-final": {
+    "value": 351.4,
+    "why": null
+   }
+  },
+  "medial.leftStem.spanFrom": {
+   "bottom": {
+    "value": 574.9,
+    "why": null
+   },
+   "bottom-final": {
+    "value": 425.3,
+    "why": null
+   }
+  },
+  "medial.leftStem.spanTo": {
+   "bottom": {
+    "value": 875.9,
+    "why": null
+   },
+   "bottom-final": {
+    "value": 585.7,
+    "why": null
+   }
+  },
+  "medial.leftStem.visibleLength": {
+   "bottom": {
+    "value": 259.8,
+    "why": null
+   },
+   "bottom-final": {
+    "value": 110.6,
+    "why": null
+   }
+  },
+  "medial.lowerBeam.face": {
+   "mixed": {
+    "value": 691.7,
+    "why": null
+   },
+   "mixed-final": {
+    "value": 508.1,
+    "why": null
+   },
+   "right": {
+    "value": 536.0,
+    "why": null
+   },
+   "right-final": {
+    "value": 366.5,
+    "why": null
+   }
+  },
+  "medial.lowerBeam.spanFrom": {
+   "mixed": {
+    "value": 223.9,
+    "why": null
+   },
+   "mixed-final": {
+    "value": 233.6,
+    "why": null
+   },
+   "right": {
+    "value": 559.3,
+    "why": null
+   },
+   "right-final": {
+    "value": 559.2,
+    "why": null
+   }
+  },
+  "medial.lowerBeam.spanTo": {
+   "mixed": {
+    "value": 619.8,
+    "why": null
+   },
+   "mixed-final": {
+    "value": 637.3,
+    "why": null
+   },
+   "right": {
+    "value": 764.2,
+    "why": null
+   },
+   "right-final": {
+    "value": 763.4,
+    "why": null
+   }
+  },
+  "medial.lowerBeam.visibleLength": {
+   "mixed": {
+    "value": 121.7,
+    "why": null
+   },
+   "mixed-final": {
+    "value": 114.1,
+    "why": null
+   },
+   "right": {
+    "value": 135.4,
+    "why": null
+   },
+   "right-final": {
+    "value": 129.9,
+    "why": null
+   }
+  },
+  "medial.outerPillar.face": {
+   "mixed": {
+    "value": 794.5,
+    "why": null
+   },
+   "mixed-final": {
+    "value": 789.5,
+    "why": null
+   },
+   "right": {
+    "value": 796.4,
+    "why": null
+   },
+   "right-final": {
+    "value": 793.5,
+    "why": null
+   }
+  },
+  "medial.outerPillar.spanFrom": {
+   "mixed": {
+    "value": 56.5,
+    "why": null
+   },
+   "mixed-final": {
+    "value": 61.7,
+    "why": null
+   },
+   "right": {
+    "value": 56.2,
+    "why": null
+   },
+   "right-final": {
+    "value": 56.8,
+    "why": null
+   }
+  },
+  "medial.outerPillar.spanTo": {
+   "mixed": {
+    "value": 948.5,
+    "why": null
+   },
+   "mixed-final": {
+    "value": 603.0,
+    "why": null
+   },
+   "right": {
+    "value": 948.2,
+    "why": null
+   },
+   "right-final": {
+    "value": 569.1,
+    "why": null
+   }
+  },
+  "medial.outerPillar.visibleLength": {
+   "mixed": {
+    "value": 891.8,
+    "why": null
+   },
+   "mixed-final": {
+    "value": 542.0,
+    "why": null
+   },
+   "right": {
+    "value": 891.6,
+    "why": null
+   },
+   "right-final": {
+    "value": 512.8,
+    "why": null
+   }
+  },
+  "medial.primaryBeam.face": {
+   "bottom": {
+    "value": 769.6,
+    "why": null
+   },
+   "bottom-final": {
+    "value": 471.1,
+    "why": null
+   },
+   "mixed": {
+    "value": 692.9,
+    "why": null
+   },
+   "mixed-final": {
+    "value": 479.0,
+    "why": null
+   },
+   "right": {
+    "value": 400.8,
+    "why": null
+   },
+   "right-final": {
+    "value": 271.7,
+    "why": null
+   }
+  },
+  "medial.primaryBeam.spanFrom": {
+   "bottom": {
+    "value": 51.9,
+    "why": null
+   },
+   "bottom-final": {
+    "value": 44.6,
+    "why": null
+   },
+   "mixed": {
+    "value": 53.8,
+    "why": null
+   },
+   "mixed-final": {
+    "value": 52.3,
+    "why": null
+   },
+   "right": {
+    "value": 560.5,
+    "why": null
+   },
+   "right-final": {
+    "value": 560.8,
+    "why": null
+   }
+  },
+  "medial.primaryBeam.spanTo": {
+   "bottom": {
+    "value": 881.1,
+    "why": null
+   },
+   "bottom-final": {
+    "value": 875.4,
+    "why": null
+   },
+   "right": {
+    "value": 762.1,
+    "why": null
+   },
+   "right-final": {
+    "value": 764.8,
+    "why": null
+   }
+  },
+  "medial.primaryBeam.visibleLength": {
+   "bottom": {
+    "value": 828.4,
+    "why": null
+   },
+   "bottom-final": {
+    "value": 831.4,
+    "why": null
+   },
+   "right": {
+    "value": 140.6,
+    "why": null
+   },
+   "right-final": {
+    "value": 130.9,
+    "why": null
+   }
+  },
+  "medial.rightStem.face": {
+   "bottom": {
+    "value": 658.1,
+    "why": null
+   },
+   "bottom-final": {
+    "value": 645.7,
+    "why": null
+   }
+  },
+  "medial.rightStem.spanFrom": {
+   "bottom": {
+    "value": 575.3,
+    "why": null
+   },
+   "bottom-final": {
+    "value": 424.1,
+    "why": null
+   }
+  },
+  "medial.rightStem.spanTo": {
+   "bottom": {
+    "value": 876.6,
+    "why": null
+   },
+   "bottom-final": {
+    "value": 585.2,
+    "why": null
+   }
+  },
+  "medial.rightStem.visibleLength": {
+   "bottom": {
+    "value": 260.5,
+    "why": null
+   },
+   "bottom-final": {
+    "value": 108.0,
+    "why": null
+   }
+  },
+  "medial.upperBeam.face": {
+   "mixed": {
+    "value": 478.9,
+    "why": null
+   },
+   "mixed-final": {
+    "value": 364.4,
+    "why": null
+   },
+   "right": {
+    "value": 283.1,
+    "why": null
+   },
+   "right-final": {
+    "value": 186.6,
+    "why": null
+   }
+  },
+  "medial.upperBeam.spanFrom": {
+   "mixed": {
+    "value": 324.7,
+    "why": null
+   },
+   "mixed-final": {
+    "value": 327.5,
+    "why": null
+   },
+   "right": {
+    "value": 562.8,
+    "why": null
+   },
+   "right-final": {
+    "value": 557.0,
+    "why": null
+   }
+  },
+  "medial.upperBeam.spanTo": {
+   "right": {
+    "value": 765.1,
+    "why": null
+   },
+   "right-final": {
+    "value": 762.7,
+    "why": null
+   }
+  },
+  "medial.upperBeam.visibleLength": {
+   "right": {
+    "value": 135.2,
+    "why": null
+   },
+   "right-final": {
+    "value": 129.4,
+    "why": null
+   }
+  }
+ },
+ "thickness": {
+  "ㅏ": {
+   "outerPillar": {
+    "value": 0.077989,
+    "why": null
+   },
+   "primaryBeam": {
+    "value": 0.067253,
+    "why": null
+   }
+  },
+  "ㅐ": {
+   "innerPillar": {
+    "value": 0.073954,
+    "why": null
+   },
+   "outerPillar": {
+    "value": 0.074481,
+    "why": null
+   },
+   "primaryBeam": {
+    "value": 0.066125,
+    "why": null
+   }
+  },
+  "ㅑ": {
+   "lowerBeam": {
+    "value": 0.066877,
+    "why": null
+   },
+   "outerPillar": {
+    "value": 0.077989,
+    "why": null
+   },
+   "upperBeam": {
+    "value": 0.066713,
+    "why": null
+   }
+  },
+  "ㅒ": {
+   "innerPillar": {
+    "value": 0.073588,
+    "why": null
+   },
+   "lowerBeam": {
+    "value": 0.065913,
+    "why": null
+   },
+   "outerPillar": {
+    "value": 0.073747,
+    "why": null
+   },
+   "upperBeam": {
+    "value": 0.066337,
+    "why": null
+   }
+  },
+  "ㅓ": {
+   "outerPillar": {
+    "value": 0.078356,
+    "why": null
+   },
+   "primaryBeam": {
+    "value": 0.066125,
+    "why": null
+   }
+  },
+  "ㅔ": {
+   "innerPillar": {
+    "value": 0.073954,
+    "why": null
+   },
+   "outerPillar": {
+    "value": 0.074481,
+    "why": null
+   },
+   "primaryBeam": {
+    "value": 0.065961,
+    "why": null
+   }
+  },
+  "ㅕ": {
+   "lowerBeam": {
+    "value": 0.064622,
+    "why": null
+   },
+   "outerPillar": {
+    "value": 0.078356,
+    "why": null
+   },
+   "upperBeam": {
+    "value": 0.064997,
+    "why": null
+   }
+  },
+  "ㅖ": {
+   "innerPillar": {
+    "value": 0.073381,
+    "why": null
+   },
+   "lowerBeam": {
+    "value": 0.064246,
+    "why": null
+   },
+   "outerPillar": {
+    "value": 0.074481,
+    "why": null
+   },
+   "upperBeam": {
+    "value": 0.064082,
+    "why": null
+   }
+  },
+  "ㅗ": {
+   "baseStem": {
+    "value": 0.077415,
+    "why": null
+   },
+   "primaryBeam": {
+    "value": 0.064834,
+    "why": null
+   }
+  },
+  "ㅘ": {
+   "baseStem": {
+    "value": 0.078356,
+    "why": null
+   },
+   "lowerBeam": {
+    "value": 0.065593,
+    "why": null
+   },
+   "outerPillar": {
+    "value": 0.078356,
+    "why": null
+   },
+   "upperBeam": {
+    "value": 0.06763,
+    "why": null
+   }
+  },
+  "ㅙ": {
+   "baseStem": {
+    "value": 0.074481,
+    "why": null
+   },
+   "innerPillar": {
+    "value": 0.073954,
+    "why": null
+   },
+   "lowerBeam": {
+    "value": 0.066986,
+    "why": null
+   },
+   "outerPillar": {
+    "value": 0.074481,
+    "why": null
+   },
+   "upperBeam": {
+    "value": 0.066125,
+    "why": null
+   }
+  },
+  "ㅚ": {
+   "baseStem": {
+    "value": 0.078356,
+    "why": null
+   },
+   "outerPillar": {
+    "value": 0.077782,
+    "why": null
+   },
+   "primaryBeam": {
+    "value": 0.065645,
+    "why": null
+   }
+  },
+  "ㅛ": {
+   "leftStem": {
+    "value": 0.077989,
+    "why": null
+   },
+   "primaryBeam": {
+    "value": 0.064082,
+    "why": null
+   },
+   "rightStem": {
+    "value": 0.077989,
+    "why": null
+   }
+  },
+  "ㅜ": {
+   "baseStem": {
+    "value": 0.077782,
+    "why": null
+   },
+   "primaryBeam": {
+    "value": 0.064997,
+    "why": null
+   }
+  },
+  "ㅝ": {
+   "baseStem": {
+    "value": 0.078356,
+    "why": null
+   },
+   "lowerBeam": {
+    "value": 0.056516,
+    "why": null
+   },
+   "outerPillar": {
+    "value": 0.078149,
+    "why": null
+   },
+   "upperBeam": {
+    "value": 0.06408,
+    "why": null
+   }
+  },
+  "ㅞ": {
+   "baseStem": {
+    "value": 0.074481,
+    "why": null
+   },
+   "innerPillar": {
+    "value": 0.073747,
+    "why": null
+   },
+   "lowerBeam": {
+    "value": 0.056352,
+    "why": null
+   },
+   "outerPillar": {
+    "value": 0.075055,
+    "why": null
+   },
+   "upperBeam": {
+    "value": 0.06491,
+    "why": null
+   }
+  },
+  "ㅟ": {
+   "baseStem": {
+    "value": 0.078356,
+    "why": null
+   },
+   "outerPillar": {
+    "value": 0.078356,
+    "why": null
+   },
+   "primaryBeam": {
+    "value": 0.066833,
+    "why": null
+   }
+  },
+  "ㅠ": {
+   "leftStem": {
+    "value": 0.077989,
+    "why": null
+   },
+   "primaryBeam": {
+    "value": 0.064246,
+    "why": null
+   },
+   "rightStem": {
+    "value": 0.077989,
+    "why": null
+   }
+  },
+  "ㅡ": {
+   "primaryBeam": {
+    "value": 0.064997,
+    "why": null
+   }
+  },
+  "ㅢ": {
+   "outerPillar": {
+    "value": 0.078356,
+    "why": null
+   },
+   "primaryBeam": {
+    "value": 0.066233,
+    "why": null
+   }
+  },
+  "ㅣ": {
+   "outerPillar": {
+    "value": 0.078356,
+    "why": null
+   }
+  }
+ }
 }
