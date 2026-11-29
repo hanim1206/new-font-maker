@@ -169,6 +169,10 @@ export function MoldLadderPanel({ render, renderBoxes, char, setChar }: { render
   const idleOf = (item: LadderItem) => { const share = shareOf(item); return share !== undefined && share < 0.0005 }
   const idleCount = LADDER.filter(idleOf).length
 
+  // 값 출처는 화면에 글로 두지 않고 바닥 줄에 마우스를 올리면 본다(하니무스 2026-11-29 "이런거 어차피 안보여도").
+  const sourceText = `바닥 출처 · ${floorName}: ${FLOOR_LAYERS.filter((l) => l.level <= level).map((l) => l.adds).join(' + ')}. 값은 ${useAvg
+    ? `${SAFE_ZONE_FLOOR.source}${floorCount ? ` — ${floorCount.count.filled + floorCount.count.borrowed}칸 중 평균 ${floorCount.count.filled}칸(「왜」 ${floorCount.count.why}칸, 나머지 임시)${floorCount.count.few > 0 ? `, 뿌리 2~4개로만 잰 칸 ${floorCount.count.few}` : ''}${floorCount.count.spread > 0 ? `, 뿌리끼리 많이 흩어져 가운데값을 쓴 칸 ${floorCount.count.spread}` : ''}${floorCount.count.borrowed > 0 ? `, ${floorCount.count.borrowed}칸은 노토 값을 빌림` : ''}` : ''}.`
+    : `노토에서 잰 값${level === 3 ? ' — 노토 디자이너의 시각 보정이 바닥에 깔려 있음' : ''}.`}`
   return <section className={styles.ladder} aria-label="보정 사다리" data-testid="ladder" data-open={open || undefined} data-side={wide || undefined}>
     <div className={styles.ladderBar}>
       {wide
@@ -183,13 +187,10 @@ export function MoldLadderPanel({ render, renderBoxes, char, setChar }: { render
           보정 전체 적용{onCount > 0 && onCount < LADDER.length ? ` (지금 ${onCount}/${LADDER.length})` : ''}
         </label>
       </div>
-      <div className={styles.ladderSteps} data-testid="ladder-floor">
+      <div className={styles.ladderSteps} data-testid="ladder-floor" title={sourceText}>
         <span className={styles.ladderFloorLabel}>바닥</span>
         {(['flat', 'avg', 'noto'] as const).map((to) => <Button key={to} variant="chip" size="chip-sm" onClick={() => set(withFloorKind(boardOff(), to))} aria-pressed={kind === to} data-testid={`ladder-floor-${to}`}>{FLOOR_NAMES[to]}</Button>)}
       </div>
-      <p className={styles.ladderSource} data-testid="ladder-source">바닥 출처 · {floorName}: {FLOOR_LAYERS.filter((l) => l.level <= level).map((l) => l.adds).join(' + ')}. 값은 {useAvg
-        ? <>{SAFE_ZONE_FLOOR.source}{floorCount && <> — {floorCount.count.filled + floorCount.count.borrowed}칸 중 평균 {floorCount.count.filled}칸(「왜」 {floorCount.count.why}칸, 나머지 임시){floorCount.count.few > 0 && <>, 뿌리 2~4개로만 잰 칸 {floorCount.count.few}</>}{floorCount.count.spread > 0 && <>, 뿌리끼리 많이 흩어져 가운데값을 쓴 칸 {floorCount.count.spread}</>}{floorCount.count.borrowed > 0 && <>, <b>{floorCount.count.borrowed}칸은 노토 값을 빌림(추출기가 다른 폰트의 ㅐ · ㅔ 안기둥 · 곁줄기를 못 잡음)</b></>}</>}.</>
-        : <>노토에서 잰 값{level === 3 ? ' — 노토 디자이너의 시각 보정이 바닥에 깔려 있음' : ''}.</>}</p>
     </div>
     {open && <div className={styles.ladderBody}>
       <div className={styles.ladderCompare}>
@@ -230,10 +231,10 @@ export function MoldLadderPanel({ render, renderBoxes, char, setChar }: { render
             </figure>
           })}
         </div>
-        <p className={styles.ladderNote}>주황 첫닿자 · 연두 홀자 · 보라 받침, 점선은 앞 층. 4층은 앞 층과 겹침(<span className={styles.ladderGrew}>파랑</span> 늘어남 · <span className={styles.ladderShrank}>빨강</span> 줄어듦). 그림에 마우스를 올리면 객체 · 값 출처.</p>
+        <p className={styles.ladderNote}>주황 첫닿자 · 연두 홀자 · 보라 받침</p>
       </div>
       <div className={styles.ladderStack} data-testid="ladder-formula">
-        <h3 className={styles.ladderGroupName}>2′ 닿자 덧값 대신 무게중심 공식 · ㅏ 받침 없는 글자 · 임시</h3>
+        <h3 className={styles.ladderGroupName} title={`공식은 ㅏ 짜임 첫닿자 오른쪽 면(initial.roleFaces.right)만 바꿉니다. 틈 = max(바닥 홑 8 · 쌍 5.5, 40.6 − 모양값), 글자 높이 %. 닿자 19개 중 ${formulaGap.near}개가 노토 상수와 10u 안쪽, 평균 차이 ${formulaGap.mean.toFixed(0)}u. 크게 다른 닿자가 공식 탓인지 면 잡는 법 탓인지는 아직 못 가름(가설).`}>2′ 무게중심 공식 · 임시</h3>
         {formulaFace ? <div className={styles.ladderFormulaRow}>
           {[{ key: twoKey, name: `2. 닿자 덧값(${useAvg ? '평균' : '노토'} 상수)` }, { key: formulaKey, name: '2′. 무게중심 공식' }].map(({ key, name }) =>
             <figure key={key} className={styles.ladderStackFig} data-on={board === key || undefined} data-testid={key === formulaKey ? 'ladder-formula-on' : 'ladder-formula-two'}>
@@ -242,17 +243,14 @@ export function MoldLadderPanel({ render, renderBoxes, char, setChar }: { render
               </Pressable>
               <figcaption><b>{name}</b></figcaption>
             </figure>)}
-          <figure className={styles.ladderStackFig}>
+          <figure className={styles.ladderStackFig} title={`${initialJamo} 오른쪽 면 상수 ${layer2Face?.toFixed(0) ?? '…'}u → 공식 ${formulaFace.value.toFixed(0)}u. ${formulaFace.why}`}>
             <div className={styles.ladderStackPick}><DiffCanvas before={got(twoKey)} after={got(formulaKey)} /></div>
             <figcaption>
               <b>2 → 2′</b>
               <span>{(() => { const a = got(twoKey), b = got(formulaKey); return a && b ? `${(changedShare(a, b) * 100).toFixed(1)}% 바뀜` : '…' })()}</span>
-              <span>{initialJamo} 오른쪽 면 상수 {layer2Face?.toFixed(0) ?? '…'}u → 공식 {formulaFace.value.toFixed(0)}u ({layer2Face === undefined ? '' : `${formulaFace.value - layer2Face > 0 ? '+' : ''}${(formulaFace.value - layer2Face).toFixed(0)}u`})</span>
-              <span>{formulaFace.why}</span>
             </figcaption>
           </figure>
-        </div> : <p className={styles.ladderNote}>「{char}」은 ㅏ 받침 없는 글자가 아니라 공식 칸을 안 그립니다. 가 · 까 · 나 · 다 … 하 중 하나를 넣어 보세요.</p>}
-        <p className={styles.ladderNote}>공식은 ㅏ 짜임 첫닿자 오른쪽 면(initial.roleFaces.right)만 바꿉니다. 틈 = max(바닥 홑 8 · 쌍 5.5, 40.6 − 모양값), 글자 높이 %. ㄷ · ㅌ · ㄹ은 짧은 획 기준. 닿자 19개 중 {formulaGap.near}개가 노토 상수와 10u 안쪽, 평균 차이 {formulaGap.mean.toFixed(0)}u. 크게 다른 ㄸ · ㅃ · ㅍ · ㄱ · ㅆ이 공식 탓인지 면 잡는 법 탓인지는 아직 못 가름(거북이, 가설). 기둥 자리는 노토 모델 예측, 공식 틈은 본문 고딕 평균이라 노토보다 넓음.</p>
+        </div> : <p className={styles.ladderNote}>가 · 나 · 다처럼 ㅏ 받침 없는 글자에서만 보입니다.</p>}
       </div>
       <div className={styles.ladderFilter}>
         <span>{char} 에 도는 보정 {LADDER.length - idleCount}개</span>
@@ -294,7 +292,6 @@ export function MoldLadderPanel({ render, renderBoxes, char, setChar }: { render
           <Switch checked disabled aria-label={`${item.name} 항상 켜짐`} />
         </div>)}
       </div>
-      <p className={styles.ladderNote}>전체 해제는 보정을 모두 끈 그림이지만 바닥은 남습니다. 노토 칸 바닥에는 노토가 글자마다 맞춘 자리가 들어 있어, 그 위에 보정을 켜면 같은 보정을 두 번 하는 셈이 되기 쉽습니다. ⚠ 표시 셋은 꺼도 옛 길로 돌아갈 뿐 보정이 없어지지 않습니다. 필수 · 선택과 목적 한 줄은 아직 짐작입니다. 범위 안/밖 판정은 다음 단계입니다.</p>
       <div className={styles.ladderProbes}>
         {Object.entries(reporters).map(([key, onBits]) => <Probe key={`${char}|${key}`} char={char} offs={key} render={render} onBits={onBits} />)}
       </div>
