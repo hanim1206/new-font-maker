@@ -160,7 +160,7 @@ export function MoldLadderPanel({ render, char, setChar }: { render: Render; cha
       </div>
       <div className={styles.ladderSteps} data-testid="ladder-floor">
         <span className={styles.ladderFloorLabel}>바닥</span>
-        {(['avg', 'flat', 'noto'] as const).map((to) => <Button key={to} variant="chip" size="chip-sm" onClick={() => set(withFloor(boardOff(), to))} aria-pressed={kind === to} data-testid={`ladder-floor-${to}`}>{FLOOR_NAMES[to]}</Button>)}
+        {(['flat', 'avg', 'noto'] as const).map((to) => <Button key={to} variant="chip" size="chip-sm" onClick={() => set(withFloor(boardOff(), to))} aria-pressed={kind === to} data-testid={`ladder-floor-${to}`}>{FLOOR_NAMES[to]}</Button>)}
       </div>
       <p className={styles.ladderSource} data-testid="ladder-source">바닥 출처 · {kind === 'avg'
         ? <>평균 칸 = {SAFE_ZONE_FLOOR.source}. {avgCount ? <>칸 {avgCount.filled + avgCount.borrowed}개 중 평균 값 {avgCount.filled}개(그중 「왜」 붙은 것 {avgCount.why}개, 나머지는 임시){avgCount.borrowed > 0 && <>, <b>{avgCount.borrowed}개는 아직 노토 값을 빌림</b></>}.</> : '불러오는 중.'} 자소마다 덧값과 자모쌍 보정항은 뺐음.</>
