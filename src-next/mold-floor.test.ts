@@ -16,7 +16,7 @@ describe('평균 칸 바닥', () => {
     expect(layer.effects.medial).toEqual({ ㅘ: -30 })
     expect(layer.interaction?.applied).toBe(true)
     expect(made.thickness.ㅏ.outerPillar).toBe(0.08)
-    expect(count).toEqual({ filled: 2, borrowed: 2, why: 1 })
+    expect(count).toEqual({ filled: 2, borrowed: 2, why: 1, few: 0, spread: 0 })
   })
   it('바닥 스위치는 셋 중 하나만 켜진다', () => {
     const avg = withFloorKind(['evenGap', 'notoJamo'], 'avg')

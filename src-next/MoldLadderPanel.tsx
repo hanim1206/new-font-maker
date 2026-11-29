@@ -188,7 +188,7 @@ export function MoldLadderPanel({ render, char, setChar }: { render: Render; cha
         {(['flat', 'avg', 'noto'] as const).map((to) => <Button key={to} variant="chip" size="chip-sm" onClick={() => set(withFloorKind(boardOff(), to))} aria-pressed={kind === to} data-testid={`ladder-floor-${to}`}>{FLOOR_NAMES[to]}</Button>)}
       </div>
       <p className={styles.ladderSource} data-testid="ladder-source">바닥 출처 · {floorName}: {FLOOR_LAYERS.filter((l) => l.level <= level).map((l) => l.adds).join(' + ')}. 값은 {useAvg
-        ? <>{SAFE_ZONE_FLOOR.source}{floorCount && <> — {floorCount.count.filled + floorCount.count.borrowed}칸 중 평균 {floorCount.count.filled}칸(「왜」 {floorCount.count.why}칸, 나머지 임시){floorCount.count.borrowed > 0 && <>, <b>{floorCount.count.borrowed}칸은 노토 값을 빌림</b></>}</>}.</>
+        ? <>{SAFE_ZONE_FLOOR.source}{floorCount && <> — {floorCount.count.filled + floorCount.count.borrowed}칸 중 평균 {floorCount.count.filled}칸(「왜」 {floorCount.count.why}칸, 나머지 임시){floorCount.count.few > 0 && <>, 뿌리 2~4개로만 잰 칸 {floorCount.count.few}</>}{floorCount.count.spread > 0 && <>, 뿌리끼리 많이 흩어져 가운데값을 쓴 칸 {floorCount.count.spread}</>}{floorCount.count.borrowed > 0 && <>, <b>{floorCount.count.borrowed}칸은 노토 값을 빌림(추출기가 다른 폰트의 ㅐ · ㅔ 안기둥 · 곁줄기를 못 잡음)</b></>}</>}.</>
         : <>노토에서 잰 값{level === 3 ? ' — 노토 디자이너의 시각 보정이 바닥에 깔려 있음' : ''}.</>}</p>
     </div>
     {open && <div className={styles.ladderBody}>
@@ -227,7 +227,7 @@ export function MoldLadderPanel({ render, char, setChar }: { render: Render; cha
                 <span>{layer ? layer.adds : `엔진 보정 ${LADDER.length}개(사다리 줄) · 이 글자엔 ${LADDER.length - idleCount}개가 돎`}</span>
                 {layer && <code>{layer.object}</code>}
                 {at > 0 && <span>{share === undefined ? '…' : share < 0.0005 ? '이 글자엔 안 바뀜' : `앞 층보다 ${(share * 100).toFixed(1)}% 바뀜`}</span>}
-                {counted && <span>평균 {counted.filled} · 노토 빌림 {counted.borrowed}{counted.why ? ` · 왜 ${counted.why}` : ''}</span>}
+                {counted && <span>평균 {counted.filled} · 노토 빌림 {counted.borrowed}{counted.few + counted.spread ? ` · 덜 믿을 칸 ${counted.few + counted.spread}` : ''}{counted.why ? ` · 왜 ${counted.why}` : ''}</span>}
                 {!useAvg && layer && <span>노토 값</span>}
               </figcaption>
             </figure>

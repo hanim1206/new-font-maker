@@ -49,7 +49,7 @@ export const FLOOR_LAYERS: { level: FloorLevel; name: string; adds: string; obje
   { level: 3, name: '+ 자모쌍 보정항', adds: '자모 짝마다 덧값(27칸)', object: 'layers[짜임].interaction.cells[짝]' },
 ]
 
-interface SafeZoneValue { value: number; why?: string | null }
+interface SafeZoneValue { value: number; why?: string | null; roots?: number; trust?: 'ok' | 'few' | 'spread' }
 type PerJamo = Record<string, Record<string, Record<string, SafeZoneValue>>>
 export interface SafeZoneFloor {
   schema: 'safe-zone-floor-v1'
@@ -66,13 +66,13 @@ export interface SafeZoneFloor {
 }
 export const SAFE_ZONE_FLOOR = safeZone as SafeZoneFloor
 
-/** 평균 값이 채운 칸 수 · 노토를 빌린 칸 수 · 그중 「왜」가 붙은 수. */
-export interface AvgFloorCount { filled: number; borrowed: number; why: number }
+/** 평균 값이 채운 칸 수 · 노토를 빌린 칸 수 · 그중 「왜」가 붙은 수 · 뿌리 2~4개로만 잰 칸(few) · 뿌리끼리 40u 넘게 흩어져 가운데값을 쓴 칸(spread). */
+export interface AvgFloorCount { filled: number; borrowed: number; why: number; few: number; spread: number }
 export type FloorCountPart = 'base' | 'medial' | 'jamo' | 'pair'
 export interface FloorResult { bundle: NotoPresetModelBundle; count: AvgFloorCount; parts: Record<FloorCountPart, AvgFloorCount> }
 
 const memo = new WeakMap<NotoPresetModelBundle, Map<string, FloorResult>>()
-const zero = (): AvgFloorCount => ({ filled: 0, borrowed: 0, why: 0 })
+const zero = (): AvgFloorCount => ({ filled: 0, borrowed: 0, why: 0, few: 0, spread: 0 })
 
 /** 층 · 출처대로 칸 묶음을 만든다. 같은 묶음 · 같은 층이면 같은 객체(그림 기억 열쇠가 안 흔들리게). */
 export function floorBundleOf(bundle: NotoPresetModelBundle, level: FloorLevel, useAvg: boolean, zone: SafeZoneFloor = SAFE_ZONE_FLOOR): FloorResult {
@@ -86,6 +86,8 @@ export function floorBundleOf(bundle: NotoPresetModelBundle, level: FloorLevel, 
     if (!got || !Number.isFinite(got.value)) { parts[part].borrowed += 1; return fallback }
     parts[part].filled += 1
     if (got.why) parts[part].why += 1
+    if (got.trust === 'few') parts[part].few += 1
+    if (got.trust === 'spread') parts[part].spread += 1
     return got.value
   }
   const perJamo = (part: FloorCountPart, from: Record<string, number>, given: PerJamo | undefined, target: string, id: string) =>
@@ -108,7 +110,7 @@ export function floorBundleOf(bundle: NotoPresetModelBundle, level: FloorLevel, 
   for (const [medial, roles] of Object.entries(bundle.thickness)) {
     thickness[medial] = Object.fromEntries(Object.entries(roles).map(([role, value]) => [role, typeof value === 'number' ? take('base', zone.thickness[medial]?.[role], value) : value]))
   }
-  const count = (Object.values(parts) as AvgFloorCount[]).reduce((sum, part) => ({ filled: sum.filled + part.filled, borrowed: sum.borrowed + part.borrowed, why: sum.why + part.why }), zero())
+  const count = (Object.values(parts) as AvgFloorCount[]).reduce((sum, part) => ({ filled: sum.filled + part.filled, borrowed: sum.borrowed + part.borrowed, why: sum.why + part.why, few: sum.few + part.few, spread: sum.spread + part.spread }), zero())
   const made: FloorResult = { bundle: { ...bundle, model: { ...bundle.model, targets }, thickness } as NotoPresetModelBundle, count, parts }
   cache?.set(key, made)
   return made
