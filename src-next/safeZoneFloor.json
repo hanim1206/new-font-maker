@@ -966,5 +966,2823 @@
     "why": null
    }
   }
+ },
+ "medialEffects": {
+  "final.roleFaces.bottom": {
+   "bottom-final": {
+    "ㅗ": {
+     "value": -0.6,
+     "why": null
+    },
+    "ㅛ": {
+     "value": 4.7,
+     "why": null
+    },
+    "ㅡ": {
+     "value": -0.7,
+     "why": null
+    }
+   },
+   "mixed-final": {
+    "ㅘ": {
+     "value": 0.1,
+     "why": null
+    },
+    "ㅙ": {
+     "value": 0.5,
+     "why": null
+    },
+    "ㅚ": {
+     "value": -0.5,
+     "why": null
+    },
+    "ㅝ": {
+     "value": 0.2,
+     "why": null
+    },
+    "ㅞ": {
+     "value": 0.3,
+     "why": null
+    },
+    "ㅟ": {
+     "value": -3.9,
+     "why": null
+    },
+    "ㅢ": {
+     "value": -0.1,
+     "why": null
+    }
+   },
+   "right-final": {
+    "ㅏ": {
+     "value": -0.2,
+     "why": null
+    },
+    "ㅐ": {
+     "value": -0.2,
+     "why": null
+    },
+    "ㅑ": {
+     "value": 1.2,
+     "why": null
+    },
+    "ㅒ": {
+     "value": 5.4,
+     "why": null
+    },
+    "ㅓ": {
+     "value": -0.1,
+     "why": null
+    },
+    "ㅔ": {
+     "value": 0.0,
+     "why": null
+    },
+    "ㅕ": {
+     "value": 1.1,
+     "why": null
+    },
+    "ㅖ": {
+     "value": 5.0,
+     "why": null
+    },
+    "ㅣ": {
+     "value": -0.2,
+     "why": null
+    }
+   }
+  },
+  "final.roleFaces.left": {
+   "bottom-final": {
+    "ㅗ": {
+     "value": 0.3,
+     "why": null
+    },
+    "ㅛ": {
+     "value": 0.1,
+     "why": null
+    },
+    "ㅠ": {
+     "value": -1.9,
+     "why": null
+    },
+    "ㅡ": {
+     "value": -0.3,
+     "why": null
+    }
+   },
+   "mixed-final": {
+    "ㅘ": {
+     "value": -13.3,
+     "why": null
+    },
+    "ㅙ": {
+     "value": 9.4,
+     "why": null
+    },
+    "ㅚ": {
+     "value": 0.4,
+     "why": null
+    },
+    "ㅝ": {
+     "value": -2.3,
+     "why": null
+    },
+    "ㅞ": {
+     "value": 8.5,
+     "why": null
+    },
+    "ㅟ": {
+     "value": -2.3,
+     "why": null
+    },
+    "ㅢ": {
+     "value": 1.6,
+     "why": null
+    }
+   },
+   "right-final": {
+    "ㅏ": {
+     "value": -18.1,
+     "why": null
+    },
+    "ㅐ": {
+     "value": 7.0,
+     "why": null
+    },
+    "ㅑ": {
+     "value": -18.3,
+     "why": null
+    },
+    "ㅒ": {
+     "value": 10.6,
+     "why": null
+    },
+    "ㅓ": {
+     "value": -1.3,
+     "why": null
+    },
+    "ㅔ": {
+     "value": 7.8,
+     "why": null
+    },
+    "ㅕ": {
+     "value": -0.7,
+     "why": null
+    },
+    "ㅖ": {
+     "value": 9.4,
+     "why": null
+    },
+    "ㅣ": {
+     "value": 1.3,
+     "why": null
+    }
+   }
+  },
+  "final.roleFaces.right": {
+   "bottom-final": {
+    "ㅗ": {
+     "value": 1.1,
+     "why": null
+    },
+    "ㅛ": {
+     "value": -0.9,
+     "why": null
+    },
+    "ㅠ": {
+     "value": -1.3,
+     "why": null
+    },
+    "ㅡ": {
+     "value": -0.1,
+     "why": null
+    }
+   },
+   "mixed-final": {
+    "ㅘ": {
+     "value": -22.9,
+     "why": null
+    },
+    "ㅙ": {
+     "value": 24.4,
+     "why": null
+    },
+    "ㅚ": {
+     "value": 0.5,
+     "why": null
+    },
+    "ㅝ": {
+     "value": 1.0,
+     "why": null
+    },
+    "ㅞ": {
+     "value": 24.5,
+     "why": null
+    },
+    "ㅟ": {
+     "value": -0.0,
+     "why": null
+    },
+    "ㅢ": {
+     "value": 1.7,
+     "why": null
+    }
+   },
+   "right-final": {
+    "ㅏ": {
+     "value": -32.2,
+     "why": null
+    },
+    "ㅐ": {
+     "value": 19.4,
+     "why": null
+    },
+    "ㅑ": {
+     "value": -33.1,
+     "why": null
+    },
+    "ㅒ": {
+     "value": 19.6,
+     "why": null
+    },
+    "ㅓ": {
+     "value": -2.1,
+     "why": null
+    },
+    "ㅔ": {
+     "value": 19.7,
+     "why": null
+    },
+    "ㅕ": {
+     "value": -3.0,
+     "why": null
+    },
+    "ㅖ": {
+     "value": 19.9,
+     "why": null
+    },
+    "ㅣ": {
+     "value": -3.4,
+     "why": null
+    }
+   }
+  },
+  "final.roleFaces.top": {
+   "bottom-final": {
+    "ㅗ": {
+     "value": -0.7,
+     "why": null
+    },
+    "ㅛ": {
+     "value": 4.5,
+     "why": null
+    },
+    "ㅡ": {
+     "value": -3.3,
+     "why": null
+    }
+   },
+   "mixed-final": {
+    "ㅘ": {
+     "value": -4.6,
+     "why": null
+    },
+    "ㅙ": {
+     "value": -1.2,
+     "why": null
+    },
+    "ㅚ": {
+     "value": -3.5,
+     "why": null
+    },
+    "ㅝ": {
+     "value": 22.8,
+     "why": null
+    },
+    "ㅞ": {
+     "value": 21.8,
+     "why": null
+    },
+    "ㅟ": {
+     "value": 3.4,
+     "why": null
+    },
+    "ㅢ": {
+     "value": -0.2,
+     "why": null
+    }
+   },
+   "right-final": {
+    "ㅏ": {
+     "value": -2.6,
+     "why": null
+    },
+    "ㅐ": {
+     "value": 0.1,
+     "why": null
+    },
+    "ㅑ": {
+     "value": 0.8,
+     "why": null
+    },
+    "ㅒ": {
+     "value": 5.3,
+     "why": null
+    },
+    "ㅓ": {
+     "value": -2.3,
+     "why": null
+    },
+    "ㅔ": {
+     "value": 0.8,
+     "why": null
+    },
+    "ㅕ": {
+     "value": -0.1,
+     "why": null
+    },
+    "ㅖ": {
+     "value": 5.3,
+     "why": null
+    },
+    "ㅣ": {
+     "value": -2.0,
+     "why": null
+    }
+   }
+  },
+  "initial.roleFaces.bottom": {
+   "bottom": {
+    "ㅗ": {
+     "value": 4.8,
+     "why": null
+    },
+    "ㅛ": {
+     "value": 0.8,
+     "why": null
+    },
+    "ㅜ": {
+     "value": -84.3,
+     "why": null
+    },
+    "ㅠ": {
+     "value": -84.5,
+     "why": null
+    },
+    "ㅡ": {
+     "value": 20.3,
+     "why": null
+    }
+   },
+   "bottom-final": {
+    "ㅗ": {
+     "value": -4.1,
+     "why": null
+    },
+    "ㅛ": {
+     "value": -0.0,
+     "why": null
+    },
+    "ㅠ": {
+     "value": 0.7,
+     "why": null
+    },
+    "ㅡ": {
+     "value": 2.2,
+     "why": null
+    }
+   },
+   "mixed": {
+    "ㅘ": {
+     "value": 11.5,
+     "why": null
+    },
+    "ㅙ": {
+     "value": 5.6,
+     "why": null
+    },
+    "ㅚ": {
+     "value": 10.3,
+     "why": null
+    },
+    "ㅝ": {
+     "value": -71.3,
+     "why": null
+    },
+    "ㅞ": {
+     "value": -71.3,
+     "why": null
+    },
+    "ㅟ": {
+     "value": -59.4,
+     "why": null
+    },
+    "ㅢ": {
+     "value": 21.1,
+     "why": null
+    }
+   },
+   "mixed-final": {
+    "ㅘ": {
+     "value": 2.2,
+     "why": null
+    },
+    "ㅙ": {
+     "value": 3.9,
+     "why": null
+    },
+    "ㅚ": {
+     "value": 0.7,
+     "why": null
+    },
+    "ㅝ": {
+     "value": -30.8,
+     "why": null
+    },
+    "ㅞ": {
+     "value": -28.6,
+     "why": null
+    },
+    "ㅟ": {
+     "value": -22.2,
+     "why": null
+    },
+    "ㅢ": {
+     "value": 6.1,
+     "why": null
+    }
+   },
+   "right": {
+    "ㅏ": {
+     "value": -1.1,
+     "why": null
+    },
+    "ㅐ": {
+     "value": -3.7,
+     "why": null
+    },
+    "ㅑ": {
+     "value": -1.0,
+     "why": null
+    },
+    "ㅒ": {
+     "value": 2.6,
+     "why": null
+    },
+    "ㅕ": {
+     "value": -1.9,
+     "why": null
+    },
+    "ㅣ": {
+     "value": -1.4,
+     "why": null
+    }
+   },
+   "right-final": {
+    "ㅏ": {
+     "value": -6.0,
+     "why": null
+    },
+    "ㅐ": {
+     "value": -6.1,
+     "why": null
+    },
+    "ㅑ": {
+     "value": -1.9,
+     "why": null
+    },
+    "ㅒ": {
+     "value": -1.1,
+     "why": null
+    },
+    "ㅓ": {
+     "value": -0.0,
+     "why": null
+    },
+    "ㅔ": {
+     "value": 4.3,
+     "why": null
+    },
+    "ㅕ": {
+     "value": 7.4,
+     "why": null
+    },
+    "ㅖ": {
+     "value": 11.5,
+     "why": null
+    },
+    "ㅣ": {
+     "value": -4.7,
+     "why": null
+    }
+   }
+  },
+  "initial.roleFaces.left": {
+   "bottom": {
+    "ㅗ": {
+     "value": 1.4,
+     "why": null
+    },
+    "ㅛ": {
+     "value": 0.1,
+     "why": null
+    },
+    "ㅜ": {
+     "value": 4.6,
+     "why": null
+    },
+    "ㅠ": {
+     "value": 4.5,
+     "why": null
+    },
+    "ㅡ": {
+     "value": 2.0,
+     "why": null
+    }
+   },
+   "bottom-final": {
+    "ㅗ": {
+     "value": -0.5,
+     "why": null
+    },
+    "ㅛ": {
+     "value": -1.0,
+     "why": null
+    },
+    "ㅠ": {
+     "value": -0.1,
+     "why": null
+    },
+    "ㅡ": {
+     "value": 0.9,
+     "why": null
+    }
+   },
+   "mixed": {
+    "ㅘ": {
+     "value": -16.5,
+     "why": null
+    },
+    "ㅙ": {
+     "value": -25.4,
+     "why": null
+    },
+    "ㅚ": {
+     "value": 2.1,
+     "why": null
+    },
+    "ㅝ": {
+     "value": 4.7,
+     "why": null
+    },
+    "ㅞ": {
+     "value": -22.1,
+     "why": null
+    },
+    "ㅟ": {
+     "value": 9.0,
+     "why": null
+    },
+    "ㅢ": {
+     "value": -1.2,
+     "why": null
+    }
+   },
+   "mixed-final": {
+    "ㅘ": {
+     "value": -5.6,
+     "why": null
+    },
+    "ㅙ": {
+     "value": -22.6,
+     "why": null
+    },
+    "ㅚ": {
+     "value": 1.3,
+     "why": null
+    },
+    "ㅝ": {
+     "value": -0.9,
+     "why": null
+    },
+    "ㅞ": {
+     "value": -15.2,
+     "why": null
+    },
+    "ㅟ": {
+     "value": 1.8,
+     "why": null
+    },
+    "ㅢ": {
+     "value": 0.9,
+     "why": null
+    }
+   },
+   "right": {
+    "ㅏ": {
+     "value": 0.0,
+     "why": null
+    },
+    "ㅐ": {
+     "value": -1.6,
+     "why": null
+    },
+    "ㅑ": {
+     "value": 0.0,
+     "why": null
+    },
+    "ㅒ": {
+     "value": -2.6,
+     "why": null
+    },
+    "ㅕ": {
+     "value": 3.9,
+     "why": null
+    },
+    "ㅣ": {
+     "value": 13.9,
+     "why": null
+    }
+   },
+   "right-final": {
+    "ㅏ": {
+     "value": 0.2,
+     "why": null
+    },
+    "ㅐ": {
+     "value": -1.0,
+     "why": null
+    },
+    "ㅑ": {
+     "value": -1.6,
+     "why": null
+    },
+    "ㅒ": {
+     "value": -1.2,
+     "why": null
+    },
+    "ㅓ": {
+     "value": 1.4,
+     "why": null
+    },
+    "ㅔ": {
+     "value": -1.1,
+     "why": null
+    },
+    "ㅕ": {
+     "value": 1.5,
+     "why": null
+    },
+    "ㅖ": {
+     "value": 0.5,
+     "why": null
+    },
+    "ㅣ": {
+     "value": 7.7,
+     "why": null
+    }
+   }
+  },
+  "initial.roleFaces.right": {
+   "bottom": {
+    "ㅗ": {
+     "value": -0.7,
+     "why": null
+    },
+    "ㅛ": {
+     "value": -0.6,
+     "why": null
+    },
+    "ㅜ": {
+     "value": -3.8,
+     "why": null
+    },
+    "ㅠ": {
+     "value": -4.1,
+     "why": null
+    },
+    "ㅡ": {
+     "value": -0.6,
+     "why": null
+    }
+   },
+   "bottom-final": {
+    "ㅗ": {
+     "value": -5.3,
+     "why": null
+    },
+    "ㅛ": {
+     "value": -1.3,
+     "why": null
+    },
+    "ㅠ": {
+     "value": -0.4,
+     "why": null
+    },
+    "ㅡ": {
+     "value": -0.5,
+     "why": null
+    }
+   },
+   "mixed": {
+    "ㅘ": {
+     "value": -8.4,
+     "why": null
+    },
+    "ㅙ": {
+     "value": -103.4,
+     "why": null
+    },
+    "ㅚ": {
+     "value": 9.7,
+     "why": null
+    },
+    "ㅝ": {
+     "value": 1.0,
+     "why": null
+    },
+    "ㅞ": {
+     "value": -98.5,
+     "why": null
+    },
+    "ㅟ": {
+     "value": 4.8,
+     "why": null
+    },
+    "ㅢ": {
+     "value": 3.8,
+     "why": null
+    }
+   },
+   "mixed-final": {
+    "ㅘ": {
+     "value": -3.7,
+     "why": null
+    },
+    "ㅙ": {
+     "value": -92.3,
+     "why": null
+    },
+    "ㅚ": {
+     "value": 2.3,
+     "why": null
+    },
+    "ㅝ": {
+     "value": 1.0,
+     "why": null
+    },
+    "ㅞ": {
+     "value": -86.3,
+     "why": null
+    },
+    "ㅟ": {
+     "value": 3.9,
+     "why": null
+    },
+    "ㅢ": {
+     "value": 4.9,
+     "why": null
+    }
+   },
+   "right": {
+    "ㅏ": {
+     "value": 0.4,
+     "why": null
+    },
+    "ㅐ": {
+     "value": -74.7,
+     "why": null
+    },
+    "ㅑ": {
+     "value": 0.6,
+     "why": null
+    },
+    "ㅒ": {
+     "value": -74.9,
+     "why": null
+    },
+    "ㅕ": {
+     "value": 0.2,
+     "why": null
+    },
+    "ㅣ": {
+     "value": 20.4,
+     "why": null
+    }
+   },
+   "right-final": {
+    "ㅏ": {
+     "value": 13.4,
+     "why": null
+    },
+    "ㅐ": {
+     "value": -73.5,
+     "why": null
+    },
+    "ㅑ": {
+     "value": 11.9,
+     "why": null
+    },
+    "ㅒ": {
+     "value": -73.3,
+     "why": null
+    },
+    "ㅓ": {
+     "value": 4.9,
+     "why": null
+    },
+    "ㅔ": {
+     "value": -77.0,
+     "why": null
+    },
+    "ㅕ": {
+     "value": 1.9,
+     "why": null
+    },
+    "ㅖ": {
+     "value": -72.0,
+     "why": null
+    },
+    "ㅣ": {
+     "value": 21.6,
+     "why": null
+    }
+   }
+  },
+  "initial.roleFaces.top": {
+   "bottom": {
+    "ㅗ": {
+     "value": 1.0,
+     "why": null
+    },
+    "ㅛ": {
+     "value": 0.2,
+     "why": null
+    },
+    "ㅜ": {
+     "value": -30.0,
+     "why": null
+    },
+    "ㅠ": {
+     "value": -28.4,
+     "why": null
+    },
+    "ㅡ": {
+     "value": 4.6,
+     "why": null
+    }
+   },
+   "bottom-final": {
+    "ㅗ": {
+     "value": -1.5,
+     "why": null
+    },
+    "ㅛ": {
+     "value": 3.7,
+     "why": null
+    },
+    "ㅠ": {
+     "value": 3.0,
+     "why": null
+    },
+    "ㅡ": {
+     "value": -0.3,
+     "why": null
+    }
+   },
+   "mixed": {
+    "ㅘ": {
+     "value": -1.3,
+     "why": null
+    },
+    "ㅙ": {
+     "value": 7.5,
+     "why": null
+    },
+    "ㅚ": {
+     "value": -1.5,
+     "why": null
+    },
+    "ㅝ": {
+     "value": -25.1,
+     "why": null
+    },
+    "ㅞ": {
+     "value": -9.4,
+     "why": null
+    },
+    "ㅟ": {
+     "value": -23.7,
+     "why": null
+    },
+    "ㅢ": {
+     "value": 5.6,
+     "why": null
+    }
+   },
+   "mixed-final": {
+    "ㅘ": {
+     "value": -1.4,
+     "why": null
+    },
+    "ㅙ": {
+     "value": 7.5,
+     "why": null
+    },
+    "ㅚ": {
+     "value": -0.7,
+     "why": null
+    },
+    "ㅝ": {
+     "value": -7.8,
+     "why": null
+    },
+    "ㅞ": {
+     "value": 1.5,
+     "why": null
+    },
+    "ㅟ": {
+     "value": -9.2,
+     "why": null
+    },
+    "ㅢ": {
+     "value": 0.1,
+     "why": null
+    }
+   },
+   "right": {
+    "ㅏ": {
+     "value": 0.7,
+     "why": null
+    },
+    "ㅐ": {
+     "value": 11.3,
+     "why": null
+    },
+    "ㅑ": {
+     "value": 1.0,
+     "why": null
+    },
+    "ㅒ": {
+     "value": 17.2,
+     "why": null
+    },
+    "ㅕ": {
+     "value": 1.8,
+     "why": null
+    },
+    "ㅣ": {
+     "value": 0.9,
+     "why": null
+    }
+   },
+   "right-final": {
+    "ㅏ": {
+     "value": -2.6,
+     "why": null
+    },
+    "ㅐ": {
+     "value": 7.5,
+     "why": null
+    },
+    "ㅑ": {
+     "value": 2.3,
+     "why": null
+    },
+    "ㅒ": {
+     "value": 13.6,
+     "why": null
+    },
+    "ㅓ": {
+     "value": -2.8,
+     "why": null
+    },
+    "ㅔ": {
+     "value": 9.0,
+     "why": null
+    },
+    "ㅕ": {
+     "value": 2.4,
+     "why": null
+    },
+    "ㅖ": {
+     "value": 9.8,
+     "why": null
+    },
+    "ㅣ": {
+     "value": -2.0,
+     "why": null
+    }
+   }
+  },
+  "medial.baseStem.face": {
+   "bottom": {
+    "ㅗ": {
+     "value": 0.3,
+     "why": null
+    },
+    "ㅜ": {
+     "value": -0.2,
+     "why": null
+    }
+   },
+   "bottom-final": {
+    "ㅗ": {
+     "value": 0.0,
+     "why": null
+    }
+   },
+   "mixed": {
+    "ㅙ": {
+     "value": -52.7,
+     "why": null
+    },
+    "ㅚ": {
+     "value": 20.7,
+     "why": null
+    },
+    "ㅝ": {
+     "value": 6.3,
+     "why": null
+    },
+    "ㅞ": {
+     "value": -56.2,
+     "why": null
+    },
+    "ㅟ": {
+     "value": 14.9,
+     "why": null
+    }
+   },
+   "mixed-final": {
+    "ㅙ": {
+     "value": -43.1,
+     "why": null
+    },
+    "ㅚ": {
+     "value": 17.5,
+     "why": null
+    },
+    "ㅝ": {
+     "value": -3.6,
+     "why": null
+    },
+    "ㅞ": {
+     "value": -44.5,
+     "why": null
+    },
+    "ㅟ": {
+     "value": 10.4,
+     "why": null
+    }
+   }
+  },
+  "medial.baseStem.spanFrom": {
+   "bottom": {
+    "ㅗ": {
+     "value": -30.5,
+     "why": null
+    },
+    "ㅜ": {
+     "value": 30.0,
+     "why": null
+    }
+   },
+   "bottom-final": {
+    "ㅗ": {
+     "value": -63.8,
+     "why": null
+    }
+   },
+   "mixed": {
+    "ㅙ": {
+     "value": -22.4,
+     "why": null
+    },
+    "ㅚ": {
+     "value": -19.3,
+     "why": null
+    },
+    "ㅝ": {
+     "value": 35.3,
+     "why": null
+    },
+    "ㅞ": {
+     "value": 20.2,
+     "why": null
+    },
+    "ㅟ": {
+     "value": 38.9,
+     "why": null
+    }
+   },
+   "mixed-final": {
+    "ㅙ": {
+     "value": -32.0,
+     "why": null
+    },
+    "ㅚ": {
+     "value": -39.3,
+     "why": null
+    },
+    "ㅝ": {
+     "value": 39.9,
+     "why": null
+    },
+    "ㅞ": {
+     "value": 36.2,
+     "why": null
+    },
+    "ㅟ": {
+     "value": 60.3,
+     "why": null
+    }
+   }
+  },
+  "medial.baseStem.spanTo": {
+   "bottom": {
+    "ㅗ": {
+     "value": -75.0,
+     "why": null
+    },
+    "ㅜ": {
+     "value": 77.1,
+     "why": null
+    }
+   },
+   "bottom-final": {
+    "ㅗ": {
+     "value": -64.1,
+     "why": null
+    }
+   },
+   "mixed": {
+    "ㅙ": {
+     "value": -85.2,
+     "why": null
+    },
+    "ㅚ": {
+     "value": -74.4,
+     "why": null
+    },
+    "ㅝ": {
+     "value": 111.4,
+     "why": null
+    },
+    "ㅞ": {
+     "value": 77.2,
+     "why": null
+    },
+    "ㅟ": {
+     "value": 113.4,
+     "why": null
+    }
+   },
+   "mixed-final": {
+    "ㅙ": {
+     "value": -37.1,
+     "why": null
+    },
+    "ㅚ": {
+     "value": -44.0,
+     "why": null
+    },
+    "ㅝ": {
+     "value": 43.1,
+     "why": null
+    },
+    "ㅞ": {
+     "value": 46.5,
+     "why": null
+    },
+    "ㅟ": {
+     "value": 65.2,
+     "why": null
+    }
+   }
+  },
+  "medial.baseStem.visibleLength": {
+   "bottom": {
+    "ㅗ": {
+     "value": -48.5,
+     "why": null
+    },
+    "ㅜ": {
+     "value": 52.4,
+     "why": null
+    }
+   },
+   "bottom-final": {
+    "ㅗ": {
+     "value": -0.9,
+     "why": null
+    }
+   },
+   "mixed": {
+    "ㅙ": {
+     "value": -68.1,
+     "why": null
+    },
+    "ㅚ": {
+     "value": -58.1,
+     "why": null
+    },
+    "ㅝ": {
+     "value": 81.2,
+     "why": null
+    },
+    "ㅞ": {
+     "value": 63.2,
+     "why": null
+    },
+    "ㅟ": {
+     "value": 71.0,
+     "why": null
+    }
+   },
+   "mixed-final": {
+    "ㅙ": {
+     "value": -10.3,
+     "why": null
+    },
+    "ㅚ": {
+     "value": -8.1,
+     "why": null
+    },
+    "ㅝ": {
+     "value": 25.3,
+     "why": null
+    },
+    "ㅞ": {
+     "value": 29.1,
+     "why": null
+    },
+    "ㅟ": {
+     "value": 5.9,
+     "why": null
+    }
+   }
+  },
+  "medial.innerPillar.face": {
+   "mixed": {
+    "ㅙ": {
+     "value": -6.5,
+     "why": null
+    },
+    "ㅞ": {
+     "value": 7.7,
+     "why": null
+    }
+   },
+   "mixed-final": {
+    "ㅙ": {
+     "value": -8.0,
+     "why": null
+    },
+    "ㅞ": {
+     "value": 9.0,
+     "why": null
+    }
+   },
+   "right": {
+    "ㅐ": {
+     "value": -8.3,
+     "why": null
+    },
+    "ㅒ": {
+     "value": -10.1,
+     "why": null
+    }
+   },
+   "right-final": {
+    "ㅐ": {
+     "value": -10.5,
+     "why": null
+    },
+    "ㅒ": {
+     "value": -12.2,
+     "why": null
+    },
+    "ㅔ": {
+     "value": 7.1,
+     "why": null
+    },
+    "ㅖ": {
+     "value": 9.7,
+     "why": null
+    }
+   }
+  },
+  "medial.innerPillar.spanFrom": {
+   "mixed": {
+    "ㅙ": {
+     "value": 0.1,
+     "why": null
+    },
+    "ㅞ": {
+     "value": -0.4,
+     "why": null
+    }
+   },
+   "mixed-final": {
+    "ㅙ": {
+     "value": -0.1,
+     "why": null
+    },
+    "ㅞ": {
+     "value": 0.1,
+     "why": null
+    }
+   },
+   "right": {
+    "ㅐ": {
+     "value": -0.3,
+     "why": null
+    },
+    "ㅒ": {
+     "value": 5.0,
+     "why": null
+    }
+   },
+   "right-final": {
+    "ㅐ": {
+     "value": -5.4,
+     "why": null
+    },
+    "ㅒ": {
+     "value": 0.2,
+     "why": null
+    },
+    "ㅔ": {
+     "value": 1.0,
+     "why": null
+    },
+    "ㅖ": {
+     "value": 1.1,
+     "why": null
+    }
+   }
+  },
+  "medial.innerPillar.spanTo": {
+   "mixed": {
+    "ㅙ": {
+     "value": -0.1,
+     "why": null
+    },
+    "ㅞ": {
+     "value": 0.0,
+     "why": null
+    }
+   },
+   "mixed-final": {
+    "ㅙ": {
+     "value": -17.5,
+     "why": null
+    },
+    "ㅞ": {
+     "value": 17.4,
+     "why": null
+    }
+   },
+   "right": {
+    "ㅐ": {
+     "value": -0.0,
+     "why": null
+    },
+    "ㅒ": {
+     "value": 6.0,
+     "why": null
+    }
+   },
+   "right-final": {
+    "ㅐ": {
+     "value": -3.2,
+     "why": null
+    },
+    "ㅒ": {
+     "value": 0.8,
+     "why": null
+    },
+    "ㅔ": {
+     "value": -0.5,
+     "why": null
+    },
+    "ㅖ": {
+     "value": 2.9,
+     "why": null
+    }
+   }
+  },
+  "medial.innerPillar.visibleLength": {
+   "mixed": {
+    "ㅙ": {
+     "value": -34.4,
+     "why": null
+    },
+    "ㅞ": {
+     "value": 33.7,
+     "why": null
+    }
+   },
+   "mixed-final": {
+    "ㅙ": {
+     "value": -50.3,
+     "why": null
+    },
+    "ㅞ": {
+     "value": 51.0,
+     "why": null
+    }
+   },
+   "right": {
+    "ㅐ": {
+     "value": -31.1,
+     "why": null
+    }
+   },
+   "right-final": {
+    "ㅐ": {
+     "value": -27.5,
+     "why": null
+    },
+    "ㅔ": {
+     "value": 38.3,
+     "why": null
+    },
+    "ㅖ": {
+     "value": 38.1,
+     "why": null
+    }
+   }
+  },
+  "medial.leftStem.face": {
+   "bottom": {
+    "ㅛ": {
+     "value": 6.8,
+     "why": null
+    },
+    "ㅠ": {
+     "value": -6.4,
+     "why": null
+    }
+   },
+   "bottom-final": {
+    "ㅛ": {
+     "value": 2.5,
+     "why": null
+    },
+    "ㅠ": {
+     "value": -2.4,
+     "why": null
+    }
+   }
+  },
+  "medial.leftStem.spanFrom": {
+   "bottom": {
+    "ㅛ": {
+     "value": -22.9,
+     "why": null
+    },
+    "ㅠ": {
+     "value": 22.7,
+     "why": null
+    }
+   },
+   "bottom-final": {
+    "ㅛ": {
+     "value": -60.0,
+     "why": null
+    },
+    "ㅠ": {
+     "value": 61.1,
+     "why": null
+    }
+   }
+  },
+  "medial.leftStem.spanTo": {
+   "bottom": {
+    "ㅛ": {
+     "value": -73.6,
+     "why": null
+    },
+    "ㅠ": {
+     "value": 75.6,
+     "why": null
+    }
+   },
+   "bottom-final": {
+    "ㅛ": {
+     "value": -63.9,
+     "why": null
+    },
+    "ㅠ": {
+     "value": 65.4,
+     "why": null
+    }
+   }
+  },
+  "medial.leftStem.visibleLength": {
+   "bottom": {
+    "ㅛ": {
+     "value": -55.0,
+     "why": null
+    },
+    "ㅠ": {
+     "value": 55.6,
+     "why": null
+    }
+   },
+   "bottom-final": {
+    "ㅛ": {
+     "value": -2.6,
+     "why": null
+    },
+    "ㅠ": {
+     "value": 2.1,
+     "why": null
+    }
+   }
+  },
+  "medial.lowerBeam.face": {
+   "mixed": {
+    "ㅙ": {
+     "value": 10.4,
+     "why": null
+    },
+    "ㅝ": {
+     "value": -12.4,
+     "why": null
+    },
+    "ㅞ": {
+     "value": -31.6,
+     "why": null
+    }
+   },
+   "mixed-final": {
+    "ㅙ": {
+     "value": -9.9,
+     "why": null
+    },
+    "ㅝ": {
+     "value": 9.5,
+     "why": null
+    },
+    "ㅞ": {
+     "value": 9.0,
+     "why": null
+    }
+   },
+   "right": {
+    "ㅑ": {
+     "value": 18.9,
+     "why": null
+    },
+    "ㅒ": {
+     "value": 26.1,
+     "why": null
+    },
+    "ㅕ": {
+     "value": -28.1,
+     "why": null
+    }
+   },
+   "right-final": {
+    "ㅑ": {
+     "value": 6.9,
+     "why": null
+    },
+    "ㅒ": {
+     "value": 11.4,
+     "why": null
+    },
+    "ㅕ": {
+     "value": -11.5,
+     "why": null
+    },
+    "ㅖ": {
+     "value": -3.7,
+     "why": null
+    }
+   }
+  },
+  "medial.lowerBeam.spanFrom": {
+   "mixed": {
+    "ㅙ": {
+     "value": -182.8,
+     "why": null
+    },
+    "ㅝ": {
+     "value": 286.1,
+     "why": null
+    },
+    "ㅞ": {
+     "value": 183.2,
+     "why": null
+    }
+   },
+   "mixed-final": {
+    "ㅙ": {
+     "value": -182.6,
+     "why": null
+    },
+    "ㅝ": {
+     "value": 280.7,
+     "why": null
+    },
+    "ㅞ": {
+     "value": 189.4,
+     "why": null
+    }
+   },
+   "right": {
+    "ㅑ": {
+     "value": 165.6,
+     "why": null
+    },
+    "ㅒ": {
+     "value": 33.6,
+     "why": null
+    },
+    "ㅕ": {
+     "value": -31.3,
+     "why": null
+    }
+   },
+   "right-final": {
+    "ㅑ": {
+     "value": 154.4,
+     "why": null
+    },
+    "ㅒ": {
+     "value": 27.9,
+     "why": null
+    },
+    "ㅕ": {
+     "value": -28.8,
+     "why": null
+    },
+    "ㅖ": {
+     "value": -121.8,
+     "why": null
+    }
+   }
+  },
+  "medial.lowerBeam.spanTo": {
+   "mixed": {
+    "ㅝ": {
+     "value": 118.2,
+     "why": null
+    },
+    "ㅞ": {
+     "value": -19.8,
+     "why": null
+    }
+   },
+   "mixed-final": {
+    "ㅝ": {
+     "value": 105.5,
+     "why": null
+    },
+    "ㅞ": {
+     "value": -4.7,
+     "why": null
+    }
+   },
+   "right": {
+    "ㅑ": {
+     "value": 126.5,
+     "why": null
+    },
+    "ㅒ": {
+     "value": 23.6,
+     "why": null
+    },
+    "ㅕ": {
+     "value": -16.7,
+     "why": null
+    }
+   },
+   "right-final": {
+    "ㅑ": {
+     "value": 121.9,
+     "why": null
+    },
+    "ㅒ": {
+     "value": 23.1,
+     "why": null
+    },
+    "ㅕ": {
+     "value": -20.9,
+     "why": null
+    },
+    "ㅖ": {
+     "value": -141.0,
+     "why": null
+    }
+   }
+  },
+  "medial.lowerBeam.visibleLength": {
+   "mixed": {
+    "ㅝ": {
+     "value": 89.0,
+     "why": null
+    },
+    "ㅞ": {
+     "value": 42.4,
+     "why": null
+    }
+   },
+   "mixed-final": {
+    "ㅝ": {
+     "value": 84.3,
+     "why": null
+    },
+    "ㅞ": {
+     "value": 44.8,
+     "why": null
+    }
+   },
+   "right": {
+    "ㅑ": {
+     "value": 4.5,
+     "why": null
+    },
+    "ㅒ": {
+     "value": -9.8,
+     "why": null
+    },
+    "ㅕ": {
+     "value": 48.1,
+     "why": null
+    }
+   },
+   "right-final": {
+    "ㅑ": {
+     "value": 4.6,
+     "why": null
+    },
+    "ㅒ": {
+     "value": -4.9,
+     "why": null
+    },
+    "ㅕ": {
+     "value": 46.9,
+     "why": null
+    },
+    "ㅖ": {
+     "value": -8.9,
+     "why": null
+    }
+   }
+  },
+  "medial.outerPillar.face": {
+   "mixed": {
+    "ㅙ": {
+     "value": 23.7,
+     "why": null
+    },
+    "ㅚ": {
+     "value": 1.1,
+     "why": null
+    },
+    "ㅝ": {
+     "value": 1.7,
+     "why": null
+    },
+    "ㅞ": {
+     "value": 24.2,
+     "why": null
+    },
+    "ㅟ": {
+     "value": -0.4,
+     "why": null
+    },
+    "ㅢ": {
+     "value": -6.6,
+     "why": null
+    }
+   },
+   "mixed-final": {
+    "ㅙ": {
+     "value": 33.2,
+     "why": null
+    },
+    "ㅚ": {
+     "value": 0.2,
+     "why": null
+    },
+    "ㅝ": {
+     "value": 1.7,
+     "why": null
+    },
+    "ㅞ": {
+     "value": 34.0,
+     "why": null
+    },
+    "ㅟ": {
+     "value": 1.2,
+     "why": null
+    },
+    "ㅢ": {
+     "value": 0.5,
+     "why": null
+    }
+   },
+   "right": {
+    "ㅏ": {
+     "value": -47.7,
+     "why": null
+    },
+    "ㅐ": {
+     "value": 28.3,
+     "why": null
+    },
+    "ㅑ": {
+     "value": -48.4,
+     "why": null
+    },
+    "ㅒ": {
+     "value": 27.0,
+     "why": null
+    },
+    "ㅕ": {
+     "value": -7.0,
+     "why": null
+    },
+    "ㅣ": {
+     "value": -6.5,
+     "why": null
+    }
+   },
+   "right-final": {
+    "ㅏ": {
+     "value": -37.8,
+     "why": null
+    },
+    "ㅐ": {
+     "value": 23.6,
+     "why": null
+    },
+    "ㅑ": {
+     "value": -38.9,
+     "why": null
+    },
+    "ㅒ": {
+     "value": 24.1,
+     "why": null
+    },
+    "ㅔ": {
+     "value": 20.3,
+     "why": null
+    },
+    "ㅕ": {
+     "value": -6.3,
+     "why": null
+    },
+    "ㅖ": {
+     "value": 20.6,
+     "why": null
+    },
+    "ㅣ": {
+     "value": -7.1,
+     "why": null
+    }
+   }
+  },
+  "medial.outerPillar.spanFrom": {
+   "mixed": {
+    "ㅙ": {
+     "value": 0.4,
+     "why": null
+    },
+    "ㅚ": {
+     "value": -0.4,
+     "why": null
+    },
+    "ㅝ": {
+     "value": -0.4,
+     "why": null
+    },
+    "ㅞ": {
+     "value": 0.5,
+     "why": null
+    },
+    "ㅟ": {
+     "value": -0.4,
+     "why": null
+    },
+    "ㅢ": {
+     "value": 5.5,
+     "why": null
+    }
+   },
+   "mixed-final": {
+    "ㅙ": {
+     "value": 0.0,
+     "why": null
+    },
+    "ㅚ": {
+     "value": -5.6,
+     "why": null
+    },
+    "ㅝ": {
+     "value": 0.1,
+     "why": null
+    },
+    "ㅞ": {
+     "value": 0.2,
+     "why": null
+    },
+    "ㅟ": {
+     "value": -4.9,
+     "why": null
+    },
+    "ㅢ": {
+     "value": -0.1,
+     "why": null
+    }
+   },
+   "right": {
+    "ㅏ": {
+     "value": 0.3,
+     "why": null
+    },
+    "ㅐ": {
+     "value": 0.3,
+     "why": null
+    },
+    "ㅑ": {
+     "value": 0.3,
+     "why": null
+    },
+    "ㅒ": {
+     "value": 6.0,
+     "why": null
+    },
+    "ㅕ": {
+     "value": 0.0,
+     "why": null
+    },
+    "ㅣ": {
+     "value": 0.0,
+     "why": null
+    }
+   },
+   "right-final": {
+    "ㅏ": {
+     "value": 0.0,
+     "why": null
+    },
+    "ㅐ": {
+     "value": -0.6,
+     "why": null
+    },
+    "ㅑ": {
+     "value": 0.0,
+     "why": null
+    },
+    "ㅒ": {
+     "value": 5.0,
+     "why": null
+    },
+    "ㅔ": {
+     "value": 5.0,
+     "why": null
+    },
+    "ㅕ": {
+     "value": 0.0,
+     "why": null
+    },
+    "ㅖ": {
+     "value": 6.2,
+     "why": null
+    },
+    "ㅣ": {
+     "value": 0.0,
+     "why": null
+    }
+   }
+  },
+  "medial.outerPillar.spanTo": {
+   "mixed": {
+    "ㅙ": {
+     "value": -0.9,
+     "why": null
+    },
+    "ㅚ": {
+     "value": -0.1,
+     "why": null
+    },
+    "ㅝ": {
+     "value": 0.1,
+     "why": null
+    },
+    "ㅞ": {
+     "value": -0.6,
+     "why": null
+    },
+    "ㅟ": {
+     "value": 0.1,
+     "why": null
+    },
+    "ㅢ": {
+     "value": 5.1,
+     "why": null
+    }
+   },
+   "mixed-final": {
+    "ㅙ": {
+     "value": -1.2,
+     "why": null
+    },
+    "ㅚ": {
+     "value": -5.6,
+     "why": null
+    },
+    "ㅝ": {
+     "value": 31.0,
+     "why": null
+    },
+    "ㅞ": {
+     "value": 31.0,
+     "why": null
+    },
+    "ㅟ": {
+     "value": 8.4,
+     "why": null
+    },
+    "ㅢ": {
+     "value": -2.8,
+     "why": null
+    }
+   },
+   "right": {
+    "ㅏ": {
+     "value": 0.3,
+     "why": null
+    },
+    "ㅐ": {
+     "value": -0.5,
+     "why": null
+    },
+    "ㅑ": {
+     "value": 0.3,
+     "why": null
+    },
+    "ㅒ": {
+     "value": 7.5,
+     "why": null
+    },
+    "ㅕ": {
+     "value": 0.2,
+     "why": null
+    },
+    "ㅣ": {
+     "value": 0.1,
+     "why": null
+    }
+   },
+   "right-final": {
+    "ㅏ": {
+     "value": -2.4,
+     "why": null
+    },
+    "ㅐ": {
+     "value": 0.5,
+     "why": null
+    },
+    "ㅑ": {
+     "value": -2.2,
+     "why": null
+    },
+    "ㅒ": {
+     "value": 3.6,
+     "why": null
+    },
+    "ㅔ": {
+     "value": 4.7,
+     "why": null
+    },
+    "ㅕ": {
+     "value": -0.1,
+     "why": null
+    },
+    "ㅖ": {
+     "value": 7.8,
+     "why": null
+    },
+    "ㅣ": {
+     "value": -6.9,
+     "why": null
+    }
+   }
+  },
+  "medial.outerPillar.visibleLength": {
+   "mixed": {
+    "ㅙ": {
+     "value": -0.7,
+     "why": null
+    },
+    "ㅚ": {
+     "value": 0.9,
+     "why": null
+    },
+    "ㅝ": {
+     "value": 0.7,
+     "why": null
+    },
+    "ㅞ": {
+     "value": -0.9,
+     "why": null
+    },
+    "ㅟ": {
+     "value": 0.7,
+     "why": null
+    },
+    "ㅢ": {
+     "value": -0.2,
+     "why": null
+    }
+   },
+   "mixed-final": {
+    "ㅙ": {
+     "value": -1.5,
+     "why": null
+    },
+    "ㅚ": {
+     "value": -2.9,
+     "why": null
+    },
+    "ㅝ": {
+     "value": 30.8,
+     "why": null
+    },
+    "ㅞ": {
+     "value": 30.7,
+     "why": null
+    },
+    "ㅟ": {
+     "value": 11.6,
+     "why": null
+    },
+    "ㅢ": {
+     "value": -2.9,
+     "why": null
+    }
+   },
+   "right": {
+    "ㅏ": {
+     "value": -67.9,
+     "why": null
+    },
+    "ㅐ": {
+     "value": -0.4,
+     "why": null
+    },
+    "ㅑ": {
+     "value": -132.6,
+     "why": null
+    },
+    "ㅒ": {
+     "value": 2.5,
+     "why": null
+    },
+    "ㅕ": {
+     "value": -0.1,
+     "why": null
+    },
+    "ㅣ": {
+     "value": -0.1,
+     "why": null
+    }
+   },
+   "right-final": {
+    "ㅏ": {
+     "value": -70.1,
+     "why": null
+    },
+    "ㅐ": {
+     "value": 0.2,
+     "why": null
+    },
+    "ㅑ": {
+     "value": -134.7,
+     "why": null
+    },
+    "ㅒ": {
+     "value": -1.6,
+     "why": null
+    },
+    "ㅔ": {
+     "value": 1.5,
+     "why": null
+    },
+    "ㅕ": {
+     "value": -1.8,
+     "why": null
+    },
+    "ㅖ": {
+     "value": 1.2,
+     "why": null
+    },
+    "ㅣ": {
+     "value": -7.0,
+     "why": null
+    }
+   }
+  },
+  "medial.primaryBeam.face": {
+   "bottom": {
+    "ㅗ": {
+     "value": 3.2,
+     "why": null
+    },
+    "ㅛ": {
+     "value": 3.7,
+     "why": null
+    },
+    "ㅜ": {
+     "value": -197.9,
+     "why": null
+    },
+    "ㅠ": {
+     "value": -196.2,
+     "why": null
+    },
+    "ㅡ": {
+     "value": -0.9,
+     "why": null
+    }
+   },
+   "bottom-final": {
+    "ㅗ": {
+     "value": 10.2,
+     "why": null
+    },
+    "ㅛ": {
+     "value": 16.6,
+     "why": null
+    },
+    "ㅠ": {
+     "value": -12.5,
+     "why": null
+    },
+    "ㅡ": {
+     "value": -0.5,
+     "why": null
+    }
+   },
+   "mixed": {
+    "ㅚ": {
+     "value": 16.3,
+     "why": null
+    },
+    "ㅟ": {
+     "value": -140.0,
+     "why": null
+    },
+    "ㅢ": {
+     "value": 2.9,
+     "why": null
+    }
+   },
+   "mixed-final": {
+    "ㅚ": {
+     "value": 12.2,
+     "why": null
+    },
+    "ㅟ": {
+     "value": -38.3,
+     "why": null
+    },
+    "ㅢ": {
+     "value": 3.9,
+     "why": null
+    }
+   },
+   "right": {
+    "ㅏ": {
+     "value": 10.7,
+     "why": null
+    },
+    "ㅐ": {
+     "value": 8.2,
+     "why": null
+    }
+   },
+   "right-final": {
+    "ㅏ": {
+     "value": -0.5,
+     "why": null
+    },
+    "ㅐ": {
+     "value": 4.3,
+     "why": null
+    },
+    "ㅔ": {
+     "value": 3.5,
+     "why": null
+    }
+   }
+  },
+  "medial.primaryBeam.spanFrom": {
+   "bottom": {
+    "ㅗ": {
+     "value": -0.0,
+     "why": null
+    },
+    "ㅛ": {
+     "value": -0.0,
+     "why": null
+    },
+    "ㅜ": {
+     "value": -0.2,
+     "why": null
+    },
+    "ㅠ": {
+     "value": -0.2,
+     "why": null
+    },
+    "ㅡ": {
+     "value": -0.0,
+     "why": null
+    }
+   },
+   "bottom-final": {
+    "ㅗ": {
+     "value": -0.0,
+     "why": null
+    },
+    "ㅛ": {
+     "value": -0.0,
+     "why": null
+    },
+    "ㅠ": {
+     "value": -0.0,
+     "why": null
+    },
+    "ㅡ": {
+     "value": -0.0,
+     "why": null
+    }
+   },
+   "mixed": {
+    "ㅚ": {
+     "value": 2.7,
+     "why": null
+    },
+    "ㅟ": {
+     "value": -3.9,
+     "why": null
+    },
+    "ㅢ": {
+     "value": -0.2,
+     "why": null
+    }
+   },
+   "mixed-final": {
+    "ㅚ": {
+     "value": -0.0,
+     "why": null
+    },
+    "ㅟ": {
+     "value": -1.4,
+     "why": null
+    },
+    "ㅢ": {
+     "value": 0.0,
+     "why": null
+    }
+   },
+   "right": {
+    "ㅏ": {
+     "value": 168.4,
+     "why": null
+    },
+    "ㅐ": {
+     "value": 42.4,
+     "why": null
+    }
+   },
+   "right-final": {
+    "ㅏ": {
+     "value": 160.6,
+     "why": null
+    },
+    "ㅐ": {
+     "value": 31.8,
+     "why": null
+    },
+    "ㅔ": {
+     "value": -127.1,
+     "why": null
+    }
+   }
+  },
+  "medial.primaryBeam.spanTo": {
+   "bottom": {
+    "ㅗ": {
+     "value": -0.0,
+     "why": null
+    },
+    "ㅛ": {
+     "value": -0.0,
+     "why": null
+    },
+    "ㅜ": {
+     "value": -0.6,
+     "why": null
+    },
+    "ㅠ": {
+     "value": -0.6,
+     "why": null
+    },
+    "ㅡ": {
+     "value": -0.0,
+     "why": null
+    }
+   },
+   "bottom-final": {
+    "ㅗ": {
+     "value": 0.0,
+     "why": null
+    },
+    "ㅛ": {
+     "value": -0.6,
+     "why": null
+    },
+    "ㅠ": {
+     "value": -0.6,
+     "why": null
+    },
+    "ㅡ": {
+     "value": -0.5,
+     "why": null
+    }
+   },
+   "right": {
+    "ㅏ": {
+     "value": 131.9,
+     "why": null
+    },
+    "ㅐ": {
+     "value": 17.2,
+     "why": null
+    }
+   },
+   "right-final": {
+    "ㅏ": {
+     "value": 126.9,
+     "why": null
+    },
+    "ㅐ": {
+     "value": 16.7,
+     "why": null
+    },
+    "ㅔ": {
+     "value": -148.8,
+     "why": null
+    }
+   }
+  },
+  "medial.primaryBeam.visibleLength": {
+   "bottom": {
+    "ㅗ": {
+     "value": -77.2,
+     "why": null
+    },
+    "ㅜ": {
+     "value": -1.1,
+     "why": null
+    },
+    "ㅠ": {
+     "value": -1.1,
+     "why": null
+    },
+    "ㅡ": {
+     "value": 0.9,
+     "why": null
+    }
+   },
+   "bottom-final": {
+    "ㅗ": {
+     "value": -80.7,
+     "why": null
+    },
+    "ㅠ": {
+     "value": -2.5,
+     "why": null
+    },
+    "ㅡ": {
+     "value": -2.5,
+     "why": null
+    }
+   },
+   "right": {
+    "ㅏ": {
+     "value": 4.3,
+     "why": null
+    },
+    "ㅐ": {
+     "value": -14.1,
+     "why": null
+    }
+   },
+   "right-final": {
+    "ㅏ": {
+     "value": 5.3,
+     "why": null
+    },
+    "ㅐ": {
+     "value": -7.8,
+     "why": null
+    },
+    "ㅔ": {
+     "value": -8.3,
+     "why": null
+    }
+   }
+  },
+  "medial.rightStem.face": {
+   "bottom": {
+    "ㅛ": {
+     "value": -5.5,
+     "why": null
+    },
+    "ㅠ": {
+     "value": 6.4,
+     "why": null
+    }
+   },
+   "bottom-final": {
+    "ㅛ": {
+     "value": -3.7,
+     "why": null
+    },
+    "ㅠ": {
+     "value": 4.3,
+     "why": null
+    }
+   }
+  },
+  "medial.rightStem.spanFrom": {
+   "bottom": {
+    "ㅛ": {
+     "value": -21.6,
+     "why": null
+    },
+    "ㅠ": {
+     "value": 22.3,
+     "why": null
+    }
+   },
+   "bottom-final": {
+    "ㅛ": {
+     "value": -60.3,
+     "why": null
+    },
+    "ㅠ": {
+     "value": 61.9,
+     "why": null
+    }
+   }
+  },
+  "medial.rightStem.spanTo": {
+   "bottom": {
+    "ㅛ": {
+     "value": -73.9,
+     "why": null
+    },
+    "ㅠ": {
+     "value": 75.9,
+     "why": null
+    }
+   },
+   "bottom-final": {
+    "ㅛ": {
+     "value": -63.3,
+     "why": null
+    },
+    "ㅠ": {
+     "value": 65.4,
+     "why": null
+    }
+   }
+  },
+  "medial.rightStem.visibleLength": {
+   "bottom": {
+    "ㅛ": {
+     "value": -54.0,
+     "why": null
+    },
+    "ㅠ": {
+     "value": 53.2,
+     "why": null
+    }
+   },
+   "bottom-final": {
+    "ㅛ": {
+     "value": -0.9,
+     "why": null
+    },
+    "ㅠ": {
+     "value": 0.6,
+     "why": null
+    }
+   }
+  },
+  "medial.upperBeam.face": {
+   "mixed": {
+    "ㅙ": {
+     "value": -55.9,
+     "why": null
+    },
+    "ㅝ": {
+     "value": 60.9,
+     "why": null
+    },
+    "ㅞ": {
+     "value": 49.5,
+     "why": null
+    }
+   },
+   "mixed-final": {
+    "ㅙ": {
+     "value": -63.0,
+     "why": null
+    },
+    "ㅝ": {
+     "value": 58.5,
+     "why": null
+    },
+    "ㅞ": {
+     "value": 59.5,
+     "why": null
+    }
+   },
+   "right": {
+    "ㅑ": {
+     "value": -2.8,
+     "why": null
+    },
+    "ㅒ": {
+     "value": 3.6,
+     "why": null
+    },
+    "ㅕ": {
+     "value": 0.2,
+     "why": null
+    }
+   },
+   "right-final": {
+    "ㅑ": {
+     "value": -2.6,
+     "why": null
+    },
+    "ㅒ": {
+     "value": -0.5,
+     "why": null
+    },
+    "ㅕ": {
+     "value": -2.4,
+     "why": null
+    },
+    "ㅖ": {
+     "value": 6.5,
+     "why": null
+    }
+   }
+  },
+  "medial.upperBeam.spanFrom": {
+   "mixed": {
+    "ㅙ": {
+     "value": 277.2,
+     "why": null
+    },
+    "ㅝ": {
+     "value": -277.8,
+     "why": null
+    },
+    "ㅞ": {
+     "value": -285.2,
+     "why": null
+    }
+   },
+   "mixed-final": {
+    "ㅙ": {
+     "value": 277.3,
+     "why": null
+    },
+    "ㅝ": {
+     "value": -282.3,
+     "why": null
+    },
+    "ㅞ": {
+     "value": -276.6,
+     "why": null
+    }
+   },
+   "right": {
+    "ㅑ": {
+     "value": 162.2,
+     "why": null
+    },
+    "ㅒ": {
+     "value": 34.5,
+     "why": null
+    },
+    "ㅕ": {
+     "value": -32.1,
+     "why": null
+    }
+   },
+   "right-final": {
+    "ㅑ": {
+     "value": 155.1,
+     "why": null
+    },
+    "ㅒ": {
+     "value": 27.5,
+     "why": null
+    },
+    "ㅕ": {
+     "value": -28.5,
+     "why": null
+    },
+    "ㅖ": {
+     "value": -117.9,
+     "why": null
+    }
+   }
+  },
+  "medial.upperBeam.spanTo": {
+   "right": {
+    "ㅑ": {
+     "value": 122.6,
+     "why": null
+    },
+    "ㅒ": {
+     "value": 24.8,
+     "why": null
+    },
+    "ㅕ": {
+     "value": -18.0,
+     "why": null
+    }
+   },
+   "right-final": {
+    "ㅑ": {
+     "value": 122.5,
+     "why": null
+    },
+    "ㅒ": {
+     "value": 23.2,
+     "why": null
+    },
+    "ㅕ": {
+     "value": -21.0,
+     "why": null
+    },
+    "ㅖ": {
+     "value": -142.0,
+     "why": null
+    }
+   }
+  },
+  "medial.upperBeam.visibleLength": {
+   "right": {
+    "ㅑ": {
+     "value": 5.4,
+     "why": null
+    },
+    "ㅒ": {
+     "value": -9.9,
+     "why": null
+    },
+    "ㅕ": {
+     "value": 45.2,
+     "why": null
+    }
+   },
+   "right-final": {
+    "ㅑ": {
+     "value": 4.7,
+     "why": null
+    },
+    "ㅒ": {
+     "value": -4.9,
+     "why": null
+    },
+    "ㅕ": {
+     "value": 46.0,
+     "why": null
+    },
+    "ㅖ": {
+     "value": -9.1,
+     "why": null
+    }
+   }
+  }
  }
 }

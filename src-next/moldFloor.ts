@@ -57,6 +57,8 @@ export interface SafeZoneFloor {
   source: string
   targets: Record<string, Record<string, SafeZoneValue>>
   thickness: Record<string, Record<string, SafeZoneValue>>
+  /** 홀자별 덧값(섞임홀자 줄기 자리). 타깃 → 짜임 → 홀자. 없으면 노토 덧값. */
+  medialEffects?: Record<string, Record<string, Record<string, SafeZoneValue>>>
 }
 export const SAFE_ZONE_FLOOR = safeZone as SafeZoneFloor
 
@@ -78,7 +80,10 @@ export function avgFloorOf(bundle: NotoPresetModelBundle, zone: SafeZoneFloor = 
   }
   const targets: NotoPresetModelBundle['model']['targets'] = {}
   for (const [target, { layers }] of Object.entries(base.model.targets)) {
-    targets[target] = { layers: Object.fromEntries(Object.entries(layers).map(([id, layer]) => [id, { ...layer, representative: take(zone.targets[target]?.[id], layer.representative) }])) }
+    targets[target] = { layers: Object.fromEntries(Object.entries(layers).map(([id, layer]) => {
+      const medial = Object.fromEntries(Object.entries(layer.effects.medial).map(([jamo, value]) => [jamo, take(zone.medialEffects?.[target]?.[id]?.[jamo], value)]))
+      return [id, { ...layer, representative: take(zone.targets[target]?.[id], layer.representative), effects: { ...layer.effects, medial } }]
+    })) }
   }
   const thickness: NotoPresetModelBundle['thickness'] = {}
   for (const [medial, roles] of Object.entries(base.thickness)) {
