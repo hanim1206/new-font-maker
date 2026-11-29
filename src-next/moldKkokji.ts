@@ -1,3 +1,4 @@
+import { off } from './moldOff'
 import { flattenStrokeCenterline } from '../src/services/brushGeometry'
 import { resolveGlyphInkPrimitives } from '../src/services/glyphInkResolver'
 import type { GlobalStyle } from '../src/stores/globalStyleStore'
@@ -82,9 +83,9 @@ export function whiteCenterOf(span: readonly [number, number], band: readonly [n
  */
 export function kkokjiSyllable(syllable: DecomposedSyllable, boxes: Boxes, style: InkStyle, multiplier: number, rel?: number): { syllable: DecomposedSyllable; fit: KkokjiFit | null } {
   const ju = syllable.jungseong, ch = boxes.CH
-  if (!ju || !ch || !UP_TICK.has(ju.char) || !syllable.choseong) return { syllable, fit: null }
+  if (off('kkokji') || !ju || !ch || !UP_TICK.has(ju.char) || !syllable.choseong) return { syllable, fit: null }
   const part: Part = MIXED.has(ju.char) ? 'JU_H' : 'JU'
-  const prims = resolveGlyphInkPrimitives({ syllable, placement: { kind: 'boxes', boxes }, weightMultiplier: 1, globalLinecap: style.linecap, globalLinejoin: style.linejoin, horizontalInkBounds: { min: 0, max: 1 } }).primitives
+  const prims = resolveGlyphInkPrimitives({ bendEase: off('giyeokBend') ? false : undefined, syllable, placement: { kind: 'boxes', boxes }, weightMultiplier: 1, globalLinecap: style.linecap, globalLinejoin: style.linejoin, horizontalInkBounds: { min: 0, max: 1 } }).primitives
   const em = prims.map((p) => ({ p, points: flattenStrokeCenterline(p.stroke as StrokeDataV2, p.box), thickness: p.stroke.thickness * multiplier }))
   const vowel = em.filter(({ p }) => p.source.part === part && p.stroke.points.length === 2 && !p.stroke.points.some((q) => q.handleIn || q.handleOut))
   const dir = (pts: readonly Pt[]) => { const a = pts[0], b = pts[pts.length - 1]; return { a, b, dx: b.x - a.x, dy: b.y - a.y } }

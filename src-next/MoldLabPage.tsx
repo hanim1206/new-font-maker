@@ -1,4 +1,5 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import { beginOffScope, endOffScope, off, useBoardOff } from './moldOff'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import { Check, ChevronRight, Dices, RotateCcw, Undo2 } from 'lucide-react'
 import { SvgRenderer } from '../src/renderers/SvgRenderer'
@@ -34,6 +35,7 @@ import { captureOrigin, dropOrigin, MoldOriginContext, readOrigin, restoreOrigin
 import { SAMPLE_SENTENCES } from './sampleSentences'
 import { consonantBoxesOf, consonantShapesOf, drawnStem, LAYOUTS, mastersOf, penThicknessOf, shapeConsonants, shownRunsOf, STEMS, stemInfo, type ShownRuns, vowelStemKeys, withPenThicknessVowels, type DrawnStem, type StemKind } from './strokeLab'
 import { MoldRubPlate } from './MoldRubPlate'
+import { MoldLadderPanel } from './MoldLadderPanel'
 import { thinBudget, thinSyllable, type BudgetStroke } from './moldBudget'
 import { engineGapOf } from './moldGap'
 import { kkokjiSyllable } from './moldKkokji'
@@ -79,10 +81,12 @@ interface Drawn {
  * 끄면 예전 길(획이 붙기 직전에 글줄 전체가 멈춤, 엔진 900까지).
  */
 const BALLOON_WEIGHT = true
-/** 굵을 때 900 쌓임 규칙(`moldStack900.ts`)으로 푼다. 끄면 예전 풍선 · 쌓인 획 법칙 셈. */
-const STACK_900 = true
-/** 고른 틈을 그린 가로획 두께에서 셈(`evenGapOfBar`, 2026-11-27). 실험실 주소에 `?evenGap=stem`이면 옛 식(기둥, C029 스위치). */
-const EVEN_GAP_FROM_BAR = typeof window === 'undefined' || new URLSearchParams(window.location.search).get('evenGap') !== 'stem'
+/** 굵을 때 900 쌓임 규칙(`moldStack900.ts`)으로 푼다. 사다리에서 끄면 예전 풍선 · 쌓인 획 법칙 셈. */
+const STACK_900 = () => !off('stack900')
+/** 굽은 ㄱ 덜 굽히기(`easeBendForFamily`). 사다리에서 끄면 `false`라 저장소 굽음 그대로. */
+const bendEaseNow = () => (off('giyeokBend') ? false as const : undefined)
+/** 고른 틈을 그린 가로획 두께에서 셈(`evenGapOfBar`, 2026-11-27). 사다리에서 `evenGap`을 끄면(주소 `?evenGap=stem`도) 옛 식(기둥, C029 스위치). */
+const EVEN_GAP_FROM_BAR = () => !off('evenGap')
 
 /** 굵게 할 때 자소 칸을 키워 보는 비율(작은 것부터). 거북이 표: 굵기 1%p마다 자소가 0.3~0.6% 커진다 — 900(두께 ×1.95)이면 4%쯤, 넉넉히 12%까지. */
 const JAMO_GROWS: readonly number[] = [1, 1.03, 1.06, 1.09, 1.12]
@@ -91,7 +95,7 @@ const SLOT_COLOR: Record<SimsPart, string> = { CH: EDIT_COLOR.editSlotCh, JU: ED
 
 /** 풀린 상자로 중심선을 얻는다(굵기 배율 1). 틈 재기용. */
 function gapStrokesOf(syllable: DecomposedSyllable, boxes: NonNullable<Parameters<typeof resolveGlyphInkPrimitives>[0]['placement']>, linecap: Parameters<typeof resolveGlyphInkPrimitives>[0]['globalLinecap'], linejoin: Parameters<typeof resolveGlyphInkPrimitives>[0]['globalLinejoin']): GapStroke[] {
-  const result = resolveGlyphInkPrimitives({ syllable, placement: boxes, weightMultiplier: 1, globalLinecap: linecap, globalLinejoin: linejoin, horizontalInkBounds: { min: 0, max: 1 } })
+  const result = resolveGlyphInkPrimitives({ bendEase: bendEaseNow(), syllable, placement: boxes, weightMultiplier: 1, globalLinecap: linecap, globalLinejoin: linejoin, horizontalInkBounds: { min: 0, max: 1 } })
   return result.primitives.map((primitive) => ({ points: primitive.stroke.points, closed: primitive.stroke.closed, box: primitive.box, thickness: primitive.stroke.thickness, part: primitive.source.part }))
 }
 
@@ -139,7 +143,7 @@ interface MoldFence { on: boolean; line: FenceLine; scale: number }
 
 /** 렌더러와 같은 입구로 풀어 잰다(획 긋기 시험판의 `FencedGlyph`와 같은 길). */
 function fenceMeasured(syllable: DecomposedSyllable, placement: GlyphInkPlacement, style: GlobalStyle) {
-  const result = resolveGlyphInkPrimitives({ syllable, placement, weightMultiplier: weightToMultiplier(style.weight), globalLinecap: style.linecap, globalLinejoin: style.linejoin, horizontalInkBounds: { min: 0, max: 1 } })
+  const result = resolveGlyphInkPrimitives({ bendEase: bendEaseNow(), syllable, placement, weightMultiplier: weightToMultiplier(style.weight), globalLinecap: style.linecap, globalLinejoin: style.linejoin, horizontalInkBounds: { min: 0, max: 1 } })
   const strokes = result.primitives.map((primitive) => ({ part: primitive.source.part, box: primitive.box, points: primitive.stroke.points, closed: primitive.stroke.closed, thickness: primitive.stroke.thickness * primitive.weightMultiplier }))
   return { measure: measureGlyph(strokes), clearances: partClearances(strokes) }
 }
@@ -152,6 +156,7 @@ const fenceBody = (padding: Padding) => GOTHIC_FENCE.engine.body * Math.max(0.5,
  */
 function fencedBoxes(input: { syllable: DecomposedSyllable; baseSyllable: DecomposedSyllable; boxes: Partial<Record<Part, BoxConfig>>; style: GlobalStyle; padding: Padding; fence: MoldFence }) {
   const { syllable, baseSyllable, boxes, style, padding, fence } = input
+  if (off('fence')) return { boxes, pulls: [] as FencePull[], need: 1 } // 사다리에서 울타리를 끄면 당기지 않는다.
   const at = (target: DecomposedSyllable, ratio: number) => fenceMeasured(target, { kind: 'boxes', boxes: ratio === 1 ? boxes : scaledBoxes(boxes, ratio) }, style)
   const reference = at(baseSyllable, 1)
   const placed = at(syllable, 1)
@@ -333,14 +338,14 @@ function strokeOfSyllable(syllable: DecomposedSyllable, part: Part, id: string):
 }
 
 function haloStrokesOf(syllable: DecomposedSyllable, boxes: Partial<Record<Part, BoxConfig>>, style: { linecap: GlobalStyle['linecap']; linejoin: GlobalStyle['linejoin'] }, multiplier: number, thickOf?: (part: Part) => { v: number; h: number }): HaloStroke[] {
-  return resolveGlyphInkPrimitives({ syllable, placement: { kind: 'boxes', boxes }, weightMultiplier: 1, globalLinecap: style.linecap, globalLinejoin: style.linejoin, horizontalInkBounds: { min: 0, max: 1 } })
+  return resolveGlyphInkPrimitives({ bendEase: bendEaseNow(), syllable, placement: { kind: 'boxes', boxes }, weightMultiplier: 1, globalLinecap: style.linecap, globalLinejoin: style.linejoin, horizontalInkBounds: { min: 0, max: 1 } })
     .primitives.map((primitive) => ({ part: primitive.source.part, points: flattenStrokeCenterline(primitive.stroke as StrokeDataV2, primitive.box), thickness: primitive.stroke.thickness * multiplier, closed: primitive.stroke.closed, cap: (primitive.stroke as StrokeDataV2).linecap ?? style.linecap, ...(thickOf ? { thick: thickOf(primitive.source.part) } : {}) }))
 }
 const haloAttr = (fit: HaloFit | null) => fit ? `${fit.err.toFixed(4)} ${fit.ease.toFixed(4)} ${fit.widen.toFixed(3)} ${fit.push.toFixed(4)} ${fit.stem.toFixed(4)} ${fit.gap.toFixed(4)}` : undefined
 
 /** 글자 잉크의 가로 끝(글자 칸 0~1). 중심선 ± 반 두께로 잰다(자간 바닥용, 대비 · 붓은 굵은 쪽으로 넉넉히). */
 function inkSpanOf(syllable: DecomposedSyllable, boxes: Partial<Record<Part, BoxConfig>>, halfOf: (part: Part, thickness: number) => number, linecap: StrokeDataV2['linecap'], linejoin: StrokeDataV2['linejoin']): { left: number; right: number; stroke: number } | null {
-  const result = resolveGlyphInkPrimitives({ syllable, placement: { kind: 'boxes', boxes }, weightMultiplier: 1, globalLinecap: linecap, globalLinejoin: linejoin, horizontalInkBounds: { min: -1, max: 2 } })
+  const result = resolveGlyphInkPrimitives({ bendEase: bendEaseNow(), syllable, placement: { kind: 'boxes', boxes }, weightMultiplier: 1, globalLinecap: linecap, globalLinejoin: linejoin, horizontalInkBounds: { min: -1, max: 2 } })
   let left = Infinity, right = -Infinity, stroke = 0
   for (const primitive of result.primitives) {
     const half = halfOf(primitive.source.part, primitive.stroke.thickness)
@@ -364,7 +369,19 @@ function urlLook(): Look | null {
     return out
   } catch { return null }
 }
-function MoldGlyph({ char, size, edits, look, drawn, sel, highlight, shownStroke, testId, weightCap = Infinity, onCap, fence, onFence, onBake, onHalo, stackHeight, onStart }: { onHalo?: (push: number) => void; stackHeight?: number; onStart?: (height: number) => void; char: string; size: number; edits: LayoutEdits; look: Look; drawn?: Drawn; sel?: Region | null; highlight?: readonly Part[]; shownStroke?: (key: string) => ShownRuns; testId?: string; weightCap?: number; onCap?: (ratio: number) => void; fence?: MoldFence; onFence?: (need: number, pulls: readonly FencePull[]) => void; onBake?: (item: BakeTarget) => void }) {
+type MoldGlyphProps = { onHalo?: (push: number) => void; stackHeight?: number; onStart?: (height: number) => void; char: string; size: number; edits: LayoutEdits; look: Look; drawn?: Drawn; sel?: Region | null; highlight?: readonly Part[]; shownStroke?: (key: string) => ShownRuns; testId?: string; weightCap?: number; onCap?: (ratio: number) => void; fence?: MoldFence; onFence?: (need: number, pulls: readonly FencePull[]) => void; onBake?: (item: BakeTarget) => void }
+/**
+ * 빚기 글자 하나. 보정 사다리(`moldOff.ts`)의 끈 목록이 바뀌면 통째로 다시 그린다(속 셈이 모두 그 목록을 읽기 때문).
+ * `offs`를 주면 판 전체 목록 대신 그 목록으로 그린다(사다리 비교 그림).
+ */
+export function MoldGlyph({ offs, ...props }: MoldGlyphProps & { offs?: string }) {
+  const board = useBoardOff()
+  const key = offs ?? board
+  return <MoldGlyphBody key={key} offKey={key} {...props} />
+}
+function MoldGlyphBody({ offKey, char, size, edits, look, drawn, sel, highlight, shownStroke, testId, weightCap = Infinity, onCap, fence, onFence, onBake, onHalo, stackHeight, onStart }: MoldGlyphProps & { offKey: string }) {
+  // 이 글자를 그리는 동안만 끈 목록을 바꿔 끼운다. 셈은 모두 이 몸 안(렌더 중)에서 돈다.
+  beginOffScope(offKey)
   const { syllable: raw, effective, placement, padding, schema } = useGlyphBase(char, drawn)
   const base = useGlyphBase(char, undefined)
   // 무게중심(거북이 A안): ㅏ · ㅓ 곁줄기 높이는 획에서, 첫닿자 밑변 · 보는 칸에서(`impressBoxes`) 옮긴다.
@@ -380,7 +397,7 @@ function MoldGlyph({ char, size, edits, look, drawn, sel, highlight, shownStroke
     // 풍선 굵기는 자소마다 안으로 당기므로(`solveBalloon`), 글자 통째로 안으로 당기는 셈(`lookScale`)에는 굵기를 안 넣는다.
     const boxes = moldedBoxes(placement.boxes, raw.layoutType, edits, { ...sizedLook, jamo: Math.min(1, lookOf(look, 'jamo')), ...(heavyOn ? { weight: 1, weightBase: 1 } : {}) }, char)
     // 허리선 → 곁줄기 길이 → 줄기마다(휨 · 길이 · 틈) → 부리 → 붓촉 순서로 획을 고친다(획 다듬기 값은 획 모양만 바꾸고 칸은 두지 않는다).
-    const waisted = armSyllable(waistSyllable(raw, waistLift(look, placement.boxes, raw.layoutType), boxes), boxes)
+    const waisted0 = waistSyllable(raw, waistLift(look, placement.boxes, raw.layoutType), boxes), waisted = off('arm') ? waisted0 : armSyllable(waisted0, boxes)
     const stroked = serifSyllable(stemSyllable(branchSyllable(waisted, lookOf(look, 'branch'), { boxes, ink: weightToMultiplier(MOLD_BASE_WEIGHT), linecap: effective.linecap }), look), lookOf(look, 'serif'), boxes)
     return { boxes, syllable: stroked }
   }, [placement, raw, edits, look, sizedLook, char, heavyOn, effective.linecap])
@@ -426,7 +443,7 @@ function MoldGlyph({ char, size, edits, look, drawn, sel, highlight, shownStroke
   // - 굵을 때: 글줄에서 가장 많이 줄여야 하는 글자에 맞춰 모두 줄이면 굵어질 자리가 없어 ㅏ · ㅐ 곁줄기가 기둥에 묻혔다(다람쥐 검수 2026-11-24).
   // - 처음 굵기 이하: 그은 획이 조금만 휘어도 틈 비율이 기본 획보다 낮아 거의 늘 끝(0.8배)까지 줄었다. 글자가 굵기 1에서 1.5로 넘어갈 때
   //   잉크 키 0.76 → 0.98로 튀었다(자동 검사 2026-11-24). 줄이지 않아도 하니무스 모양 글줄에서 자소가 안 닿는다.
-  const fenceNow = useMemo(() => fence && STACK_900 ? { ...fence, scale: 1 } : fence, [fence])
+  const fenceNow = useMemo(() => fence && STACK_900() ? { ...fence, scale: 1 } : fence, [fence])
   const fenced = useMemo(() => fenceNow && grown.boxes ? fencedBoxes({ syllable, baseSyllable: drawn ? base.syllable : syllable, boxes: grown.boxes, style: effective, padding, fence: fenceNow }) : null, [fenceNow, grown.boxes, syllable, base.syllable, drawn, effective, padding])
   useEffect(() => { if (fenced) onFence?.(fenced.need, fenced.pulls) }, [onFence, fenced])
   const fencedOut = fenced?.boxes ?? grown.boxes
@@ -465,23 +482,23 @@ function MoldGlyph({ char, size, edits, look, drawn, sel, highlight, shownStroke
   const boxes = balloon.boxes
   // 대비를 안 만졌으면 폰트 패턴(`contrastPatternOf`). 굵을 때는 바탕을 대비 0으로 두고 900 쌓임이 패턴 대비를 맡는다(`contrastRange`).
   const patternContrast = look.contrast === undefined
-  const round = lookOf(look, 'round'), contrast = heavyOn && patternContrast ? 0 : lookOf(look, 'contrast'), nib = lookOf(look, 'nib')
+  const round = lookOf(look, 'round'), contrast = (heavyOn || off('pattern')) && patternContrast ? 0 : lookOf(look, 'contrast'), nib = lookOf(look, 'nib')
   // 좁은 칸 굵기 예산(줄 끝 균형 규칙 ①, `moldBudget.ts`): 자소 칸이 작아져 한 자소 안 나란한 획 틈이 바닥 아래로 가면 그 획부터 가늘어진다.
   // 기준은 엔진 처음 칸(대비 0)의 틈 — 처음 모습은 그대로다. 풍선 굵기도 이 가늘어진 획에서 시작한다.
   const budget = useMemo(() => {
     if (placement.kind !== 'boxes' || !boxes) return { syllable: balloon.syllable, factors: {} as Record<string, number>, boxes }
     const m = weightToMultiplier(ratio === 1 ? effective.weight : scaledWeight(effective.weight, ratio))
-    const strokesOn = (on: Partial<Record<Part, BoxConfig>>): BudgetStroke[] => resolveGlyphInkPrimitives({ syllable: balloon.syllable, placement: { kind: 'boxes', boxes: on }, weightMultiplier: 1, globalLinecap: effective.linecap, globalLinejoin: effective.linejoin, horizontalInkBounds: { min: 0, max: 1 } })
+    const strokesOn = (on: Partial<Record<Part, BoxConfig>>): BudgetStroke[] => resolveGlyphInkPrimitives({ bendEase: bendEaseNow(), syllable: balloon.syllable, placement: { kind: 'boxes', boxes: on }, weightMultiplier: 1, globalLinecap: effective.linecap, globalLinejoin: effective.linejoin, horizontalInkBounds: { min: 0, max: 1 } })
       .primitives.map((primitive) => ({ part: primitive.source.part, id: primitive.source.strokeId, points: flattenStrokeCenterline(primitive.stroke as StrokeDataV2, primitive.box), closed: primitive.stroke.closed, thickness: primitive.stroke.thickness * m }))
     // 먼저 넓힌다(하니무스 2026-11-22): 자소 칸이 옆 자소 칸 · 글자 칸 끝까지 빈 자리만큼.
     const rooms = roomsOf(boxes)
     const room = Object.fromEntries(Object.entries(rooms).map(([part, r]) => [part, { x: 1 + (r.left + r.right) / Math.max(boxes[part as Part]!.width, 1e-6), y: 1 + (r.up + r.down) / Math.max(boxes[part as Part]!.height, 1e-6) }]))
-    const { factors, widen } = thinBudget(strokesOn(boxes), strokesOn(fencedStart ?? placement.boxes), contrast, room)
+    const { factors, widen } = off('budget') ? { factors: {}, widen: {} } : thinBudget(strokesOn(boxes), strokesOn(fencedStart ?? placement.boxes), contrast, room)
     return { syllable: thinSyllable(balloon.syllable, factors), factors, boxes: widenedBoxes(boxes, widen, rooms) }
   }, [placement, boxes, balloon.syllable, effective, ratio, contrast, fencedStart])
   const budgetBoxes = budget.boxes
   // 900 쌓임 규칙은 틈을 규칙(머리 → 가로획 → 속 → 틈 순서)으로 낸다. 붙을 획을 미리 가늘게 하는 예산(`thinBudget`)을 거치면 그은 획처럼 넓은 획에서 글자마다 두께가 달라진다(하니무스 2026-11-24).
-  const heavyBase = STACK_900 ? balloon.syllable : budget.syllable
+  const heavyBase = STACK_900() ? balloon.syllable : budget.syllable
   // 흐림 선(새 틈 규칙 1단계, `moldHalo.ts`): 처음 굵기 이하는 그리는 칸 그대로 재서 닿자 뼈대를 넓히거나 기둥을 민다.
   const halo = useMemo(() => {
     if (heavyOn || placement.kind !== 'boxes' || !budgetBoxes) return null
@@ -499,7 +516,7 @@ function MoldGlyph({ char, size, edits, look, drawn, sel, highlight, shownStroke
   // 풍선에 넣을 획 · 칸(굵기 값과 무관 — 글줄 멈춤을 잴 때도 같이 쓴다).
   const heavyInput = useMemo(() => {
     if (!heavyOn || !budgetBoxes) return null
-    const result = resolveGlyphInkPrimitives({ syllable: heavyBase, placement: { kind: 'boxes', boxes: budgetBoxes }, weightMultiplier: 1, globalLinecap: effective.linecap, globalLinejoin: effective.linejoin, horizontalInkBounds: { min: 0, max: 1 } })
+    const result = resolveGlyphInkPrimitives({ bendEase: bendEaseNow(), syllable: heavyBase, placement: { kind: 'boxes', boxes: budgetBoxes }, weightMultiplier: 1, globalLinecap: effective.linecap, globalLinejoin: effective.linejoin, horizontalInkBounds: { min: 0, max: 1 } })
     const strokes: BalloonStroke[] = result.primitives.map((primitive) => ({ part: primitive.source.part, points: flattenStrokeCenterline(primitive.stroke as StrokeDataV2, primitive.box), closed: primitive.stroke.closed, thickness: primitive.stroke.thickness }))
     // 칸은 획이 실제로 놓인 상자로(엔진이 부위 칸 안에서 다시 놓을 수 있다). 한 부위에 상자가 여럿이면 합친다.
     const placed: Partial<Record<Part, BoxConfig>> = {}
@@ -530,7 +547,7 @@ function MoldGlyph({ char, size, edits, look, drawn, sel, highlight, shownStroke
   // 굵기 값과 무관하게 한 번 잰다(굵기 끝까지 걸음으로 훑어 바닥을 지키는 가장 굵은 값) — 지금 굵기로 재면 멈춤 → 굵기 → 멈춤이 물린다.
   const heavyCap = useMemo(() => {
     // 900 쌓임 규칙(`moldStack900.ts`)은 넘치면 글자 안에서 양보 순서대로 받는다 — 글줄을 멈추지 않는다.
-    if (!heavyInput || !onCap || STACK_900) return Infinity
+    if (!heavyInput || !onCap || STACK_900()) return Infinity
     const { strokes, solveAt, wantOf } = heavyInput
     // 닫힌 획만 있는 자소(ㅇ)는 뺀다 — 고리 두께는 속이 정한다(거북이 자도 ㅇ은 기울기 45° 안쪽만 재고 기준에 안 넣었다).
     const present = (['CH', 'JU', 'JO'] as const).filter((g) => strokes.some((stroke) => balloonGroupOf(stroke.part) === g && !stroke.closed))
@@ -548,7 +565,7 @@ function MoldGlyph({ char, size, edits, look, drawn, sel, highlight, shownStroke
   useEffect(() => { onCap?.(heavyOn ? heavyCap : capRatio) }, [onCap, heavyOn, heavyCap, capRatio])
   // 900 쌓임 규칙(하니무스 2026-11-24): 상자를 안 거친 처음 잉크 뼈대에서. 노토 700 수준 두께까지는 중심선 그대로 굵히고, 그 위는 세로만 안쪽으로.
   const stackStart = useMemo(() => {
-    if (!STACK_900 || !heavyInput) return null
+    if (!STACK_900() || !heavyInput) return null
     const k = heavyThicknessOf(Math.min(wanted, Math.max(1, weightCap)))
     const center = Math.min(k, BLACK_CENTER), m = weightToMultiplier(MOLD_BASE_WEIGHT)
     const strokes: StackStroke[] = heavyInput.result.primitives.map((primitive, index) => {
@@ -568,8 +585,8 @@ function MoldGlyph({ char, size, edits, look, drawn, sel, highlight, shownStroke
     // 고른 틈은 그릴 가로획에서: 만진 대비는 가로 ÷ 세로에 (base.h ÷ base.v, `hScale`) × (붓 대비 가로 ÷ 세로)를 더 곱한다. 고딕 비율은 굵기마다 폰트 패턴.
     const ib = heavyInput.base, widthOf = contrastWidthOf(contrast), hScale = ib.h / ib.v
     const barScale = contrast === 0 ? 1 : hScale * (widthOf({ x: 1, y: 0 }, false) / widthOf({ x: 0, y: 1 }, false))
-    const out = solveStack900({ char, strokes: stackStart.strokes, height: stackHeight, inward: k / center, reach: Math.max(0, Math.min(1, (k - 1) / (BLACK_RATIO - 1))), ...(patternContrast ? { contrastRange: CONTRAST_PATTERN_RANGE } : {}), hScale,
-      gapFromBar: EVEN_GAP_FROM_BAR, barScale, gothicRange: CONTRAST_PATTERN_RANGE })
+    const out = solveStack900({ char, strokes: stackStart.strokes, height: stackHeight, inward: k / center, reach: Math.max(0, Math.min(1, (k - 1) / (BLACK_RATIO - 1))), ...(patternContrast ? { contrastRange: off('pattern') ? [1, 1] as const : CONTRAST_PATTERN_RANGE } : {}), hScale,
+      gapFromBar: EVEN_GAP_FROM_BAR(), barScale, gothicRange: CONTRAST_PATTERN_RANGE })
     // 옮긴 꼭짓점을 자소 칸 좌표로 돌려 획을 바꿔 끼운다(id 그대로).
     // 한 줄짜리 칸(ㅡ의 키, ㅣ의 너비)은 칸 좌표로 못 옮긴다 — 그 축은 칸을 통째로 옮긴다(그 부위 점들의 평균 이동).
     const THIN_BOX = 0.02
@@ -607,7 +624,7 @@ function MoldGlyph({ char, size, edits, look, drawn, sel, highlight, shownStroke
       if (!still) reshape.set(`${part}|${primitive.source.strokeId}`, { pieces: [{ ...base, points }] })
     })
     const syllable = stretchedSyllable(heavyBase, reshape)
-    const result = resolveGlyphInkPrimitives({ syllable, placement: { kind: 'boxes', boxes }, weightMultiplier: 1, globalLinecap: effective.linecap, globalLinejoin: effective.linejoin, horizontalInkBounds: { min: 0, max: 1 } })
+    const result = resolveGlyphInkPrimitives({ bendEase: bendEaseNow(), syllable, placement: { kind: 'boxes', boxes }, weightMultiplier: 1, globalLinecap: effective.linecap, globalLinejoin: effective.linejoin, horizontalInkBounds: { min: 0, max: 1 } })
     const strokes: BalloonStroke[] = result.primitives.map((primitive) => ({ part: primitive.source.part, points: flattenStrokeCenterline(primitive.stroke as StrokeDataV2, primitive.box), closed: primitive.stroke.closed, thickness: primitive.stroke.thickness }))
     const placed: Partial<Record<Part, BoxConfig>> = {}
     for (const primitive of result.primitives) {
@@ -709,12 +726,12 @@ function MoldGlyph({ char, size, edits, look, drawn, sel, highlight, shownStroke
     // 조건 없이 모든 짜임: 위(첫닿자 → 보)를 먼저, 그다음 옆(첫닿자 → 오른쪽 홀자). 여유는 짜임마다(`HALO_SIDE_BY` · `HALO_TOP_BY`).
     const m = weightToMultiplier(MOLD_BASE_WEIGHT), thickOf = (part: Part) => solved.thick[balloonGroupOf(part)]
     const rule = { ease: lookOf(look, 'ease'), spread: lookOf(look, 'spread'), grown: solved.thick.JU.v / base.v }
-    const side = haloSideOf(budget.syllable), above = haloTopOf(budget.syllable)
+    const side = off('haloSide') ? null : haloSideOf(budget.syllable), above = off('haloTop') ? null : haloTopOf(budget.syllable)
     const topFit = above ? haloTopFit(haloStrokesOf(syllableOut, out, effective, m, thickOf), rule, above) : null
     const topped = topBoxes(out, topFit)
     const fit: HaloFit | null = side ? haloFit(haloStrokesOf(syllableOut, topped, effective, m, thickOf), rule, side) : null
     const pillarBoxes = haloBoxes(topped, fit)
-    const top = syllableOut.jongseong && pillarBoxes.JO ? haloFinalFit(haloStrokesOf(syllableOut, pillarBoxes, effective, weightToMultiplier(MOLD_BASE_WEIGHT), (part) => solved.thick[balloonGroupOf(part)]), finalEaseOf(syllableOut)) : null
+    const top = !off('haloFinal') && syllableOut.jongseong && pillarBoxes.JO ? haloFinalFit(haloStrokesOf(syllableOut, pillarBoxes, effective, weightToMultiplier(MOLD_BASE_WEIGHT), (part) => solved.thick[balloonGroupOf(part)]), finalEaseOf(syllableOut)) : null
     return { boxes: finalBoxes(pillarBoxes, top), thick: solved.thick, syllable: syllableOut, halo: fit, final: top }
   }, [heavyInput, stacked, budgetBoxes, heavyBase, effective, contrast, wanted, weightCap, look])
   const globalStyle = useMemo(() => {
@@ -766,7 +783,7 @@ function MoldGlyph({ char, size, edits, look, drawn, sel, highlight, shownStroke
   }, [placement.kind, heavy, halo, budgetBoxes, budget.syllable, globalStyle.weight, contrast, effective.linecap, effective.linejoin])
   const room = scale + balloon.spread.left + spreadRight + stackWiden
   const tracked = room + lookOf(look, 'tracking') + effective.letterSpacing
-  const inkFloor = inkSpan ? 2 * Math.max(0.5 - inkSpan.left, inkSpan.right - 0.5) + engineGapOf(inkSpan.stroke) : 0
+  const inkFloor = inkSpan && !off('inkFloor') ? 2 * Math.max(0.5 - inkSpan.left, inkSpan.right - 0.5) + engineGapOf(inkSpan.stroke) : 0
   const slotEm = tracked >= room ? tracked : Math.max(tracked, Math.min(room, inkFloor))
   const slot = { width: size * slotEm, marginInline: 0, // 가운데 맞춤이라 왼쪽 · 오른쪽 넓힘의 차이만큼 한쪽에 여백을 두어 글자를 그 쪽으로 민다.
     paddingLeft: Math.max(0, size * (balloon.spread.left - spreadRight)), paddingRight: Math.max(0, size * (spreadRight - balloon.spread.left)), boxSizing: 'border-box' as const }
@@ -795,7 +812,7 @@ function MoldGlyph({ char, size, edits, look, drawn, sel, highlight, shownStroke
     // 자소마다 가로 · 세로 굵기가 다르다. 엔진의 대비(토막 방향별 두께)를 자소마다 따로 줘서 겹쳐 그린다.
     const flat = globalStyle.strokeStyle.mode !== 'brush' || globalStyle.strokeStyle.brush.tip !== 'round'
     const layers = (['CH', 'JU', 'JO'] as const).filter((group) => (group === 'CH' ? budget.syllable.choseong : group === 'JU' ? budget.syllable.jungseong : budget.syllable.jongseong))
-    return <span className={styles.glyph} style={slot} data-testid={testId} data-char={char} data-halo={haloAttr(haloFitNow)} data-final={finalNow ? `${finalNow.err.toFixed(4)} ${finalNow.move.toFixed(4)}` : undefined} data-fence={fenced ? fenced.need.toFixed(3) : undefined} data-kkokji={kkokji?.fit ? kkokji.fit.shift.toFixed(4) : undefined} data-heavy={layers.map((group) => `${group}:${heavy.thick[group].v.toFixed(3)}/${heavy.thick[group].h.toFixed(3)}`).join(' ')}>
+    const out = <span className={styles.glyph} style={slot} data-testid={testId} data-char={char} data-halo={haloAttr(haloFitNow)} data-final={finalNow ? `${finalNow.err.toFixed(4)} ${finalNow.move.toFixed(4)}` : undefined} data-fence={fenced ? fenced.need.toFixed(3) : undefined} data-kkokji={kkokji?.fit ? kkokji.fit.shift.toFixed(4) : undefined} data-heavy={layers.map((group) => `${group}:${heavy.thick[group].v.toFixed(3)}/${heavy.thick[group].h.toFixed(3)}`).join(' ')}>
       {layers.map((group, at) => {
         // 납작 붓: 기둥은 세로 두께 그대로(타원 가로 폭 몫만큼 붓을 키운다), 가로는 붓 각도가 저절로 가늘게 한다.
         const brush = globalStyle.strokeStyle.mode === 'brush' ? globalStyle.strokeStyle.brush : null
@@ -812,12 +829,15 @@ function MoldGlyph({ char, size, edits, look, drawn, sel, highlight, shownStroke
             clipGlyphs={false}
             strokeColorOf={strokeColorOf}
             horizontalInkBounds={HEAVY_INK_BOUNDS}
+            bendEase={bendEaseNow()}
           />
         </span>
       })}
     </span>
+    endOffScope()
+    return out
   }
-  return <span className={styles.glyph} style={slot} data-testid={testId} data-char={char} data-halo={haloAttr(haloFitNow)} data-final={finalNow ? `${finalNow.err.toFixed(4)} ${finalNow.move.toFixed(4)}` : undefined} data-fence={fenced ? fenced.need.toFixed(3) : undefined} data-kkokji={kkokji?.fit ? kkokji.fit.shift.toFixed(4) : undefined} data-budget={Object.entries(budget.factors).map(([key, f]) => `${key}:${f.toFixed(2)}`).join(' ') || undefined}>
+  const tail = <span className={styles.glyph} style={slot} data-testid={testId} data-char={char} data-halo={haloAttr(haloFitNow)} data-final={finalNow ? `${finalNow.err.toFixed(4)} ${finalNow.move.toFixed(4)}` : undefined} data-fence={fenced ? fenced.need.toFixed(3) : undefined} data-kkokji={kkokji?.fit ? kkokji.fit.shift.toFixed(4) : undefined} data-budget={Object.entries(budget.factors).map(([key, f]) => `${key}:${f.toFixed(2)}`).join(' ') || undefined}>
     <SvgRenderer
       syllable={shownCut(kkokji?.syllable ?? budget.syllable, shownStroke)}
       schema={placement.kind === 'schema' ? placement.schema : undefined}
@@ -827,8 +847,11 @@ function MoldGlyph({ char, size, edits, look, drawn, sel, highlight, shownStroke
       overflow="visible"
       clipGlyphs={false}
       strokeColorOf={strokeColorOf}
+      bendEase={bendEaseNow()}
     />
   </span>
+  endOffScope()
+  return tail
 }
 
 /** 판에 까는 점선 길잡이(획 긋기 시험판과 같은 모양). */
@@ -953,7 +976,7 @@ type Grab =
   | { kind: 'tap'; x0: number; y0: number; moved: boolean }
 
 function inkStrokes(syllable: DecomposedSyllable, boxes: Partial<Record<Part, BoxConfig>>, style: GlobalStyle, multiplier: number) {
-  const result = resolveGlyphInkPrimitives({ syllable, placement: { kind: 'boxes', boxes }, weightMultiplier: multiplier, globalLinecap: style.linecap, globalLinejoin: style.linejoin, horizontalInkBounds: { min: 0, max: 1 } })
+  const result = resolveGlyphInkPrimitives({ bendEase: bendEaseNow(), syllable, placement: { kind: 'boxes', boxes }, weightMultiplier: multiplier, globalLinecap: style.linecap, globalLinejoin: style.linejoin, horizontalInkBounds: { min: 0, max: 1 } })
   return result.primitives.map((primitive) => ({ part: primitive.source.part, box: primitive.box, points: primitive.stroke.points, closed: primitive.stroke.closed, thickness: primitive.stroke.thickness * primitive.weightMultiplier }))
 }
 
@@ -1488,6 +1511,8 @@ export function MoldLabPage() {
   // 눈금을 미는 동안 버벅임(하니무스 2026-11-27 "랜더를 우선으로"): 눈금 · 휠 숫자는 바로, 판 글자는 한 박자 늦게(끊어 그려 손을 안 막는다).
   const rubLook = useDeferredValue(look)
   const rubGlyph = useCallback((char: string, size: number) => <MoldGlyph char={char} size={size} edits={compare ? NO_EDITS : edits} look={compare ? NO_LOOK : rubLook} drawn={compare ? undefined : drawn} weightCap={weightCap} stackHeight={stackHeight} fence={compare ? undefined : fence} />, [compare, NO_EDITS, NO_LOOK, edits, rubLook, drawn, weightCap, stackHeight, fence])
+  // 보정 사다리 비교 그림: 판 글자와 같은 값으로, 끈 목록만 따로(`offs`).
+  const ladderGlyph = useCallback((char: string, size: number, offs: string) => <MoldGlyph char={char} size={size} edits={edits} look={rubLook} drawn={drawn} weightCap={weightCap} stackHeight={stackHeight} fence={fence} offs={offs} />, [edits, rubLook, drawn, weightCap, stackHeight, fence])
   const stepIndex = STEP_ORDER.indexOf(step)
   const changed = Object.keys(edits).length + Object.values(look).filter((value) => value !== undefined).length + Object.keys(raws).filter((key) => raws[key as StemKind]).length
 
@@ -1539,6 +1564,7 @@ export function MoldLabPage() {
     {step === 'draw' && <DrawStep raws={raws} setRaws={setRaws} stems={stems} onDone={() => setStep('shape')} />}
     {step !== 'draw' && <>
       {step === 'shape' && <MoldRubPlate locks={weightLock !== undefined ? { weight: weightLock } : undefined} look={look} home={homeLook} setLook={setLook} onBegin={remember} renderGlyph={rubGlyph} note={rubNote} />}
+      {step === 'shape' && <MoldLadderPanel render={ladderGlyph} />}
       {step === 'part' && <>
         <nav className={styles.layouts} aria-label="짜임" data-testid="mold-layouts">
           <span className={styles.layoutCount}>짜임 {PART_LAYOUTS.findIndex((item) => item.layout === layoutOfFocus) + 1}/6</span>

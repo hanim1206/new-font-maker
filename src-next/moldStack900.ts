@@ -1,3 +1,4 @@
+import { off } from './moldOff'
 import type { Part } from '../src/types'
 import { THIN_FLOOR, WIDEN_MAX } from './moldBudget'
 
@@ -405,17 +406,17 @@ export function solveStack900(input: StackInput): StackResult {
   st = spreadStems(st, side, V)
   const hs = input.hScale ?? 1
   const thick = { v: V, h: hs > 1 ? Math.min(f, contrast * V * hs) : Math.min(f, contrast * V) * hs }
-  if (jamo) st = narrowRound(st, jamo, 1 - (1 - NARROW_ROUND) * reach)
-  if (jamo && 'ㅝㅞ'.includes(jamo.jung)) st = cutBarBeforeSide(st, thick, G)
+  if (jamo && !off('narrowRound')) st = narrowRound(st, jamo, 1 - (1 - NARROW_ROUND) * reach)
+  if (jamo && 'ㅝㅞ'.includes(jamo.jung) && !off('arm900')) st = cutBarBeforeSide(st, thick, G)
   // 옆 틈(마주 선 세로 줄기)은 기둥으로 센 `side`, 가로로 쌓인 속 · ㅜ 보와 곁줄기 위아래 틈은 가로획으로 센 `G`(하니무스 2026-11-27 "저 얇네").
   // 마지막에 속(마주 선 세로 줄기 사이 흰 틈)을 고른 틈까지 지킨다. 지키는 순서 틈 → 굵기 → 칸(하니무스 2026-11-22):
   // 칸(글자 폭)이 먼저 `WIDEN_MAX`까지 넓어지고, 그래도 모자라면 그 자소 세로만 `THIN_FLOOR`까지 가늘어지고, 그래도 모자라면 칸을 더 넓힌다.
   // 예전에는 ㅃ만 두 ㅂ 사이를 벌리려고 ㅂ 폭을 줄여(`splitDouble`) 굵기 끝에서 ㅂ 속이 막혔다(다람쥐 극단 검수 2026-11-27).
   // 가로로 마주 선 막대(ㄹ · ㅂ 속)는 키가 정해져 있어 칸을 못 넓힌다 — 그 자소 가로만 가늘게 한다(축을 바꿔 같은 셈).
   const apart = new Set<Part>(jamo && CLUSTER_FINALS.includes(jamo.jong) ? ['JO'] : [])
-  const kept = keepCounters(st, st0, side, thick, true, INNER_COUNTER, apart)
+  const kept = off('counterV') ? { strokes: st, yieldV: {} as Yield, widen: 0 } : keepCounters(st, st0, side, thick, true, INNER_COUNTER, apart)
   const swap = (s: StackStroke) => mapStroke(s, (p) => ({ x: p.y, y: p.x }))
-  const keptH = keepCounters(kept.strokes.map(swap), st0.map(swap), G, { v: thick.h, h: thick.v }, false, INNER_COUNTER_H, apart)
+  const keptH = off('counterH') ? { strokes: kept.strokes.map(swap), yieldV: {} as Yield, widen: 0 } : keepCounters(kept.strokes.map(swap), st0.map(swap), G, { v: thick.h, h: thick.v }, false, INNER_COUNTER_H, apart)
   return { strokes: kept.strokes, thick, gap: G, bars, ...(Object.keys(kept.yieldV).length ? { yieldV: kept.yieldV } : {}), ...(Object.keys(keptH.yieldV).length ? { yieldH: keptH.yieldV } : {}), ...(kept.widen > 1e-6 ? { widenEm: kept.widen } : {}) }
 }
 
