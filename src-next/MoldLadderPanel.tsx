@@ -10,7 +10,7 @@ import { Pressable } from './components/ui/pressable'
 import { Switch } from './components/ui/switch'
 import { ALL_OFF, LADDER, LADDER_FLOORS, LADDER_GROUPS, toggled, type LadderFloor, type LadderItem } from './moldLadder'
 import { boardOff, keyOf, setOff, useBoardOff } from './moldOff'
-import { FLOOR_NAMES, SAFE_ZONE_FLOOR, avgFloorOf, floorKindOf, withFloorKind, type FloorKind } from './moldFloor'
+import { FLOOR_LAYERS, FLOOR_NAMES, SAFE_ZONE_FLOOR, floorAvgOf, floorBundleOf, floorKindOf, floorLevelOf, withFloorKind, withFloorLevel, type FloorLevel } from './moldFloor'
 import { useNotoModel } from './notoModel'
 import styles from './MoldLabPage.module.css'
 
@@ -124,22 +124,28 @@ export function MoldLadderPanel({ render, char, setChar }: { render: Render; cha
   const board = useBoardOff()
   const offList = board ? board.split(',') : []
   const onCount = LADDER.filter((item) => !offList.includes(item.off)).length
-  // 바닥: 평균 칸(본문 고딕 평균) / 민짜 칸(노토 자소별 덧값을 뺌, 견주기용) / 노토 칸(지금까지의 바닥). 바닥은 「보정 없음」에도 남는다(하니무스 2026-11-29).
+  // 바닥 층과 값 출처(`moldFloor.ts`). 바닥은 「보정 없음」에도 남는다(하니무스 2026-11-29).
+  const level = floorLevelOf(offList)
+  const useAvg = floorAvgOf(offList)
   const kind = floorKindOf(offList)
-  const withFloor = (list: readonly string[], to: FloorKind = kind) => withFloorKind(list, to)
-  const otherKind: FloorKind = kind === 'noto' ? 'avg' : 'noto'
+  const withFloor = (list: readonly string[]) => withFloorLevel(list, level, useAvg)
+  const floorName = kind ? FLOOR_NAMES[kind] : `${level}층 ${FLOOR_LAYERS[level].name} · ${useAvg ? '평균 값' : '노토 값'}`
+  const otherName = level === 3 && !useAvg ? FLOOR_NAMES.avg : FLOOR_NAMES.noto
   const zero = keyOf(withFloor(ALL_OFF))
-  const otherZero = keyOf(withFloor(ALL_OFF, otherKind))
+  const otherZero = keyOf(level === 3 && !useAvg ? withFloorKind(ALL_OFF, 'avg') : withFloorKind(ALL_OFF, 'noto'))
   const { bundle } = useNotoModel()
-  const avgCount = useMemo(() => (bundle ? avgFloorOf(bundle).count : null), [bundle])
+  const floorCount = useMemo(() => (bundle && useAvg ? floorBundleOf(bundle, level, true) : null), [bundle, level, useAvg])
+  // 층 쌓기(하니무스 2026-11-29 「완전 민자부터 보정완성된것까지」 「하나씩 쌓아갈때마다 칸에서 어떻게 글자가 달라지는지」): 0~3층은 보정 없이, 마지막은 3층 + 보정 전체.
+  const stack = useMemo(() => [...([0, 1, 2, 3] as FloorLevel[]).map((l) => keyOf(withFloorLevel(ALL_OFF, l, useAvg))), keyOf(withFloorLevel([], 3, useAvg))], [useAvg])
+  const stackCounts = useMemo(() => (bundle && useAvg ? ([0, 1, 2, 3] as FloorLevel[]).map((l) => floorBundleOf(bundle, 3, true).parts[(['base', 'medial', 'jamo', 'pair'] as const)[l]]) : null), [bundle, useAvg])
   // 줄마다 "그 줄만 뒤집은" 그림을 그려 지금 그림과 견준다.
   const flips = useMemo(() => LADDER.map((item) => keyOf(toggled(offList, item.off))), [board]) // eslint-disable-line react-hooks/exhaustive-deps
   const [bits, setBits] = useState<Record<string, Uint8Array>>({})
   const reporters = useMemo(() => {
     const out: Record<string, (b: Uint8Array) => void> = {}
-    for (const key of new Set([board, zero, otherZero, ...flips])) out[key] = (b) => setBits((now) => ({ ...now, [`${char}|${key}`]: b }))
+    for (const key of new Set([board, zero, otherZero, ...stack, ...flips])) out[key] = (b) => setBits((now) => ({ ...now, [`${char}|${key}`]: b }))
     return out
-  }, [board, zero, otherZero, flips, char])
+  }, [board, zero, otherZero, stack, flips, char])
   const got = (key: string) => bits[`${char}|${key}`]
   const now = got(board)
   const set = (list: readonly string[]) => setOff(list)
@@ -163,11 +169,11 @@ export function MoldLadderPanel({ render, char, setChar }: { render: Render; cha
       </div>
       <div className={styles.ladderSteps} data-testid="ladder-floor">
         <span className={styles.ladderFloorLabel}>바닥</span>
-        {(['flat', 'avg', 'noto'] as const).map((to) => <Button key={to} variant="chip" size="chip-sm" onClick={() => set(withFloor(boardOff(), to))} aria-pressed={kind === to} data-testid={`ladder-floor-${to}`}>{FLOOR_NAMES[to]}</Button>)}
+        {(['flat', 'avg', 'noto'] as const).map((to) => <Button key={to} variant="chip" size="chip-sm" onClick={() => set(withFloorKind(boardOff(), to))} aria-pressed={kind === to} data-testid={`ladder-floor-${to}`}>{FLOOR_NAMES[to]}</Button>)}
       </div>
-      <p className={styles.ladderSource} data-testid="ladder-source">바닥 출처 · {kind === 'avg'
-        ? <>평균 칸 = {SAFE_ZONE_FLOOR.source}. {avgCount ? <>칸 {avgCount.filled + avgCount.borrowed}개 중 평균 값 {avgCount.filled}개(그중 「왜」 붙은 것 {avgCount.why}개, 나머지는 임시){avgCount.borrowed > 0 && <>, <b>{avgCount.borrowed}개는 아직 노토 값을 빌림</b></>}.</> : '불러오는 중.'} 닿자마다 덧값과 자모쌍 보정항은 뺐음. 홀자마다 덧값(섞임홀자 줄기 자리)도 평균 값(없는 칸은 노토).</>
-        : <>짜임마다 대푯값 하나는 노토에서 잰 값. 닿자마다 덧값과 자모쌍 보정항은 {kind === 'flat' ? '뺐음(민짜 칸, 견주기용). 홀자마다 덧값(섞임홀자 줄기 자리)은 노토 값 그대로' : '노토에서 잰 값 그대로(노토 칸) — 노토 디자이너의 시각 보정이 바닥에 깔려 있음'}.</>}</p>
+      <p className={styles.ladderSource} data-testid="ladder-source">바닥 출처 · {floorName}: {FLOOR_LAYERS.filter((l) => l.level <= level).map((l) => l.adds).join(' + ')}. 값은 {useAvg
+        ? <>{SAFE_ZONE_FLOOR.source}{floorCount && <> — {floorCount.count.filled + floorCount.count.borrowed}칸 중 평균 {floorCount.count.filled}칸(「왜」 {floorCount.count.why}칸, 나머지 임시){floorCount.count.borrowed > 0 && <>, <b>{floorCount.count.borrowed}칸은 노토 값을 빌림</b></>}</>}.</>
+        : <>노토에서 잰 값{level === 3 ? ' — 노토 디자이너의 시각 보정이 바닥에 깔려 있음' : ''}.</>}</p>
     </div>
     {open && <div className={styles.ladderBody}>
       <div className={styles.ladderCompare}>
@@ -176,10 +182,41 @@ export function MoldLadderPanel({ render, char, setChar }: { render: Render; cha
           <Input value={draft ?? char} onFocus={(event) => event.currentTarget.select()} onChange={(event) => { const text = event.target.value; setDraft(text); const last = [...text].reverse().find((c) => /[가-힣]/.test(c)); if (last) setChar(last) }} onBlur={() => setDraft(null)} data-testid="ladder-char" />
           <span>판에서 글자를 톡 누르면 바뀝니다</span>
         </label>
-        <figure className={styles.ladderFig}><div className={styles.ladderGlyph}>{render(char, SHOWN, zero)}</div><figcaption>보정 없음 · {FLOOR_NAMES[kind]}</figcaption></figure>
+        <figure className={styles.ladderFig}><div className={styles.ladderGlyph}>{render(char, SHOWN, zero)}</div><figcaption>보정 없음 · {floorName}</figcaption></figure>
         <figure className={styles.ladderFig}><div className={styles.ladderGlyph}>{render(char, SHOWN, board)}</div><figcaption>지금 · 켬 {onCount}</figcaption></figure>
         <figure className={styles.ladderFig}><DiffCanvas before={got(zero)} after={now} /><figcaption><span className={styles.ladderGrew}>파랑</span> 늘어난 곳 · <span className={styles.ladderShrank}>빨강</span> 줄어든 곳</figcaption></figure>
-        <figure className={styles.ladderFig} data-testid="ladder-other-floor"><div className={styles.ladderGlyph}>{render(char, SHOWN, otherZero)}</div><figcaption>견주기 · {FLOOR_NAMES[otherKind]}, 보정 없음</figcaption></figure>
+        <figure className={styles.ladderFig} data-testid="ladder-other-floor"><div className={styles.ladderGlyph}>{render(char, SHOWN, otherZero)}</div><figcaption>견주기 · {otherName}, 보정 없음</figcaption></figure>
+      </div>
+      <div className={styles.ladderStack} data-testid="ladder-stack">
+        <div className={styles.ladderStackBar}>
+          <h3 className={styles.ladderGroupName}>층 쌓기 · 완전 민짜에서 보정 완성까지</h3>
+          <span className={styles.ladderFloorLabel}>값</span>
+          {([false, true] as const).map((a) => <Button key={String(a)} variant="chip" size="chip-sm" onClick={() => set(withFloorLevel(boardOff(), level, a))} aria-pressed={useAvg === a} data-testid={`ladder-stack-${a ? 'avg' : 'noto'}`}>{a ? '평균 값' : '노토 값'}</Button>)}
+        </div>
+        <div className={styles.ladderStackRow}>
+          {stack.map((key, at) => {
+            const layer = FLOOR_LAYERS[at]
+            const before = at > 0 ? got(stack[at - 1]) : undefined, after = got(key)
+            const share = before && after ? changedShare(before, after) : undefined
+            const counted = layer && stackCounts ? stackCounts[at] : null
+            const pick = () => set(at < 4 ? withFloorLevel(ALL_OFF, at as FloorLevel, useAvg) : withFloorLevel([], 3, useAvg))
+            const on = at < 4 ? board === key : board === key
+            return <figure key={key} className={styles.ladderStackFig} data-on={on || undefined} data-testid={`ladder-stack-${at}`}>
+              <Pressable className={styles.ladderStackPick} onClick={pick} aria-label={`${at}층 고르기`}>
+                {at === 0 ? <div className={styles.ladderGlyph}>{render(char, SHOWN, key)}</div> : <DiffCanvas before={before} after={after} />}
+              </Pressable>
+              <figcaption>
+                <b>{at}. {layer ? layer.name : '+ 보정 전체'}</b>
+                <span>{layer ? layer.adds : `엔진 보정 ${LADDER.length}개(사다리 줄)`}</span>
+                {layer && <code>{layer.object}</code>}
+                {at > 0 && <span>{share === undefined ? '…' : share < 0.0005 ? '이 글자엔 안 바뀜' : `앞 층보다 ${(share * 100).toFixed(1)}% 바뀜`}</span>}
+                {counted && <span>평균 {counted.filled} · 노토 빌림 {counted.borrowed}{counted.why ? ` · 왜 ${counted.why}` : ''}</span>}
+                {!useAvg && layer && <span>노토 값</span>}
+              </figcaption>
+            </figure>
+          })}
+        </div>
+        <p className={styles.ladderNote}>칸마다 앞 층과 겹쳐 <span className={styles.ladderGrew}>파랑</span>은 늘어난 곳, <span className={styles.ladderShrank}>빨강</span>은 줄어든 곳. 그림을 누르면 판이 그 층으로 바뀝니다. 0층은 섞임홀자(과 · 귀)가 부서지는 게 정상입니다 — 홀자 덧값이 줄기 자리를 잡아 줍니다.</p>
       </div>
       <div className={styles.ladderFilter}>
         <span>{char} 에 도는 보정 {LADDER.length - idleCount}개</span>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { NotoPresetModelBundle } from './notoPreset'
-import { avgFloorOf, floorKindOf, withFloorKind } from './moldFloor'
+import { avgFloorOf, floorBundleOf, floorKindOf, floorLevelOf, withFloorKind, withFloorLevel } from './moldFloor'
 
 const bundle = {
   model: { targets: { 't.a': { layers: { right: { representative: 100, effects: { initial: { ㄱ: 5 }, medial: { ㅘ: -40 }, final: {} }, defaultThreshold: 10, confidence: 'normal', interaction: { applied: true } } } } } },
@@ -23,5 +23,16 @@ describe('평균 칸 바닥', () => {
     expect(floorKindOf(avg)).toBe('avg')
     expect(floorKindOf(withFloorKind(avg, 'flat'))).toBe('flat')
     expect(withFloorKind(avg, 'noto')).toEqual(['evenGap'])
+  })
+  it('층을 쌓을수록 덧값이 하나씩 들어간다', () => {
+    const at = (level: 0 | 1 | 2 | 3) => floorBundleOf(bundle, level, false).bundle.model.targets['t.a'].layers.right
+    expect(at(0).effects).toEqual({ initial: {}, medial: {}, final: {} })
+    expect(at(1).effects.medial).toEqual({ ㅘ: -40 })
+    expect(at(1).effects.initial).toEqual({})
+    expect(at(2).effects.initial).toEqual({ ㄱ: 5 })
+    expect(at(2).interaction?.applied).toBe(false)
+    expect(at(3).interaction?.applied).toBe(true)
+    expect(floorLevelOf(withFloorLevel(['evenGap'], 0, true))).toBe(0)
+    expect(floorKindOf(withFloorLevel([], 2, false))).toBeNull()
   })
 })

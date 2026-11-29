@@ -1,6 +1,6 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { beginOffScope, endOffScope, off, useBoardOff } from './moldOff'
-import { AVG_FLOOR_SWITCH, FLOOR_SWITCH, avgFloorOf, flatFloorOf } from './moldFloor'
+import { AVG_FLOOR_SWITCH, floorBundleOf, type FloorLevel } from './moldFloor'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import { Check, ChevronRight, Dices, RotateCcw, Undo2 } from 'lucide-react'
 import { SvgRenderer } from '../src/renderers/SvgRenderer'
@@ -133,11 +133,11 @@ function useGlyphBase(char: string, drawn: Drawn | undefined) {
   const effective = useMemo(() => moldBaseStyle(stored), [stored])
   const padding = useMemo(() => mergePadding(globalPadding, paddingOverrides[syllable.layoutType]), [globalPadding, paddingOverrides, syllable.layoutType])
   const schema = useMemo(() => ({ ...schemas[syllable.layoutType], padding, designBodyPadding: padding }), [schemas, syllable.layoutType, padding])
-  // 사다리 바닥: `avgFloor`면 평균 칸(본문 고딕 평균), `notoJamo`를 끄면 노토 자소별 덧값을 뺀 민짜 칸에서 그린다(`moldFloor.ts`).
+  // 사다리 바닥 층(`moldFloor.ts`): 0 완전 민짜 · 1 + 홀자 덧값 · 2 + 닿자 덧값 · 3 + 자모쌍(노토 칸), `avgFloor`면 평균 값. 예전 설명: 노토 자소별 덧값을 뺀 민짜 칸에서 그린다(`moldFloor.ts`).
   const { bundle } = useNotoModel()
-  const flatFloor = off(FLOOR_SWITCH)
+  const level: FloorLevel = off('floorBare') ? 0 : off('notoJamo') ? 1 : off('floorPairless') ? 2 : 3
   const avgFloor = off(AVG_FLOOR_SWITCH)
-  const floorModel = useMemo(() => (!bundle ? undefined : avgFloor ? avgFloorOf(bundle).bundle : flatFloor ? flatFloorOf(bundle) : undefined), [flatFloor, avgFloor, bundle])
+  const floorModel = useMemo(() => (!bundle || (level === 3 && !avgFloor) ? undefined : floorBundleOf(bundle, level, avgFloor).bundle), [level, avgFloor, bundle])
   const { placement } = useContextPlacement(syllable, schema, effective, origin?.layout, floorModel)
   return { syllable, effective, placement, padding, schema }
 }

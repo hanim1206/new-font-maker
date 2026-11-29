@@ -2,94 +2,114 @@ import type { NotoPresetModelBundle } from './notoPreset'
 import safeZone from './safeZoneFloor.json'
 
 /**
- * 사다리 바닥 고르기(하니무스 2026-11-29 「민짜 칸 0번 + 노토 칸 견주기」).
+ * 사다리 바닥(하니무스 2026-11-29). 칸 값은 네 층을 쌓아 만든다 — 사다리는 「완전 민짜 → 보정 완성」을 층마다 보여 준다.
  *
- * 칸 값 = 짜임 대푯값 + 자소별 덧값(노토에서 잼) + 자모쌍 셀 보정항(노토에서 잼). 뒤의 둘은 노토 디자이너가 글자마다 맞춘 자리라
- * 그대로 두면 「보정 없음」에도 노토의 시각 보정이 깔린다. `notoJamo`를 끄면 닿자별 덧값과 셀 보정항을 0으로 둔 「민짜 칸」에서 그린다.
- * 홀자별 덧값(섞임홀자마다 다른 줄기 자리)은 남긴다 — 노토에서 잰 값이지만 빼면 글자가 부서진다.
- * 짜임 대푯값은 아직 노토 값이다(여러 폰트 패밀리 값으로 바꾸는 건 다음 일).
+ * 0 완전 민짜   = 짜임 칸 대푯값(짜임 6 × 타깃 40) + 홀자 두께만. 섞임홀자(과 · 귀)는 부서진다.
+ * 1 + 홀자 덧값 = `effects.medial`(홀자마다 줄기 자리). 「민짜 칸」 단추가 여기.
+ * 2 + 닿자 덧값 = `effects.initial` · `effects.final`(첫닿자 · 받침마다 칸 크기).
+ * 3 + 자모쌍 보정항 = `interaction.cells`(첫닿자×홀자 · 홀자×받침 짝마다). 「노토 칸」이 여기 — 지금 제품 바닥.
+ * (4 + 보정 전체 = 엔진 보정, 사다리 줄. 바닥 밖이다.)
+ *
+ * 값 출처는 둘: 노토(코퍼스에서 잰 값) / 평균(본문 고딕 설계 뿌리 8개 가운데, `safeZoneFloor.json`). 평균 값이 없는 칸은 노토를 빌린다.
+ * 스위치(끈 목록 이름): `floorBare`=0층 · `notoJamo`=1층 · `floorPairless`=2층 · 없음=3층, `avgFloor`=평균 값.
  */
+export type FloorLevel = 0 | 1 | 2 | 3
 export const FLOOR_SWITCH = 'notoJamo'
-
-const flat = new WeakMap<NotoPresetModelBundle, NotoPresetModelBundle>()
-
-/** 자소별 덧값 · 셀 보정항을 뺀 묶음. 같은 묶음이면 같은 객체를 돌려준다(그림 기억 열쇠가 안 흔들리게). */
-export function flatFloorOf(bundle: NotoPresetModelBundle): NotoPresetModelBundle {
-  const hit = flat.get(bundle)
-  if (hit) return hit
-  const targets: NotoPresetModelBundle['model']['targets'] = {}
-  for (const [target, { layers }] of Object.entries(bundle.model.targets)) {
-    targets[target] = {
-      layers: Object.fromEntries(Object.entries(layers).map(([id, layer]) => [id, {
-        ...layer,
-        // 홀자별 덧값은 남긴다 — ㅘ · ㅝ · ㅢ처럼 홀자마다 줄기 자리가 달라서, 빼면 섞임홀자가 닿자와 겹친다(과 · 귀). 이건 노토의 시각 보정이 아니라 홀자 모양 자리다.
-        effects: { initial: {}, medial: layer.effects.medial, final: {} },
-        interaction: layer.interaction ? { ...layer.interaction, applied: false } : layer.interaction,
-      }])),
-    }
-  }
-  const made = { ...bundle, model: { ...bundle.model, targets } } as NotoPresetModelBundle
-  flat.set(bundle, made)
-  return made
-}
-
-/**
- * 평균 칸(하니무스 2026-11-29 「기본값이 폰트 평균이면 사다리에 평균 칸 탭」). 본문용 고딕 설계 뿌리 8개의 가운데 값(뿌리마다 한 표, 노토는 그중 한 표).
- * 값은 거북이가 재서 `safeZoneFloor.json`에 넣는다 — 단위와 칸 이름은 노토 모델(`public/noto-preset/model.json`)과 같다.
- * 민짜 칸처럼 자소별 덧값 · 자모쌍 보정항은 빼고, 짜임 대푯값과 홀자 두께를 평균 값으로 바꾼다. 평균 값이 없는 칸은 노토 값을 빌린다(화면에 개수를 띄움).
- * 값마다 `why`(왜 그 값인가)를 둔다. 없으면 「임시」.
- */
 export const AVG_FLOOR_SWITCH = 'avgFloor'
+const LEVEL_SWITCHES: Record<FloorLevel, string | null> = { 0: 'floorBare', 1: FLOOR_SWITCH, 2: 'floorPairless', 3: null }
+const ALL_FLOOR_SWITCHES = ['floorBare', FLOOR_SWITCH, 'floorPairless', AVG_FLOOR_SWITCH]
 
-export type FloorKind = 'avg' | 'flat' | 'noto'
-export const floorKindOf = (list: readonly string[]): FloorKind => (list.includes(AVG_FLOOR_SWITCH) ? 'avg' : list.includes(FLOOR_SWITCH) ? 'flat' : 'noto')
-/** 바닥 스위치만 갈아 끼운다(셋 중 하나만 켜짐). */
-export const withFloorKind = (list: readonly string[], kind: FloorKind): string[] => {
-  const rest = list.filter((name) => name !== FLOOR_SWITCH && name !== AVG_FLOOR_SWITCH)
-  return kind === 'avg' ? [...rest, FLOOR_SWITCH, AVG_FLOOR_SWITCH] : kind === 'flat' ? [...rest, FLOOR_SWITCH] : rest
+export const floorLevelOf = (list: readonly string[]): FloorLevel => (list.includes('floorBare') ? 0 : list.includes(FLOOR_SWITCH) ? 1 : list.includes('floorPairless') ? 2 : 3)
+export const floorAvgOf = (list: readonly string[]): boolean => list.includes(AVG_FLOOR_SWITCH)
+/** 바닥 스위치만 갈아 끼운다. */
+export function withFloorLevel(list: readonly string[], level: FloorLevel, useAvg: boolean): string[] {
+  const rest = list.filter((name) => !ALL_FLOOR_SWITCHES.includes(name))
+  const sw = LEVEL_SWITCHES[level]
+  return [...rest, ...(sw ? [sw] : []), ...(useAvg ? [AVG_FLOOR_SWITCH] : [])]
 }
-export const FLOOR_NAMES: Record<FloorKind, string> = { avg: '평균 칸', flat: '민짜 칸', noto: '노토 칸' }
+
+/** 바닥 고르기 단추 셋(하니무스 순서 민짜 · 평균 · 노토). 층 쌓기 줄에서 다른 층을 고르면 셋 다 안 눌린 채로 둔다. */
+export type FloorKind = 'flat' | 'avg' | 'noto'
+const KIND_OF: Record<FloorKind, { level: FloorLevel; avg: boolean }> = { flat: { level: 1, avg: false }, avg: { level: 1, avg: true }, noto: { level: 3, avg: false } }
+export const FLOOR_NAMES: Record<FloorKind, string> = { flat: '민짜 칸', avg: '평균 칸', noto: '노토 칸' }
+export function floorKindOf(list: readonly string[]): FloorKind | null {
+  const level = floorLevelOf(list), useAvg = floorAvgOf(list)
+  return (Object.keys(KIND_OF) as FloorKind[]).find((kind) => KIND_OF[kind].level === level && KIND_OF[kind].avg === useAvg) ?? null
+}
+export const withFloorKind = (list: readonly string[], kind: FloorKind): string[] => withFloorLevel(list, KIND_OF[kind].level, KIND_OF[kind].avg)
+
+/** 층 쌓기 줄에 쓰는 이름과 「어떤 객체에 어떤 값」. */
+export const FLOOR_LAYERS: { level: FloorLevel; name: string; adds: string; object: string }[] = [
+  { level: 0, name: '완전 민짜', adds: '짜임 칸 대푯값 + 홀자 두께', object: 'targets[타깃].layers[짜임].representative · thickness[홀자][역할]' },
+  { level: 1, name: '+ 홀자 덧값', adds: '홀자마다 줄기 자리(섞임홀자)', object: 'layers[짜임].effects.medial[홀자]' },
+  { level: 2, name: '+ 닿자 덧값', adds: '첫닿자 · 받침마다 칸 크기', object: 'layers[짜임].effects.initial · final[닿자]' },
+  { level: 3, name: '+ 자모쌍 보정항', adds: '자모 짝마다 덧값(노토 27칸)', object: 'layers[짜임].interaction.cells[짝]' },
+]
 
 interface SafeZoneValue { value: number; why?: string | null }
+type PerJamo = Record<string, Record<string, Record<string, SafeZoneValue>>>
 export interface SafeZoneFloor {
   schema: 'safe-zone-floor-v1'
   /** 무엇의 가운데인가(예: 본문용 고딕 설계 뿌리 8개, 보통 굵기). */
   source: string
   targets: Record<string, Record<string, SafeZoneValue>>
   thickness: Record<string, Record<string, SafeZoneValue>>
-  /** 홀자별 덧값(섞임홀자 줄기 자리). 타깃 → 짜임 → 홀자. 없으면 노토 덧값. */
-  medialEffects?: Record<string, Record<string, Record<string, SafeZoneValue>>>
+  /** 층별 덧값. 타깃 → 짜임 → 자모. 없으면 노토 덧값. */
+  medialEffects?: PerJamo
+  initialEffects?: PerJamo
+  finalEffects?: PerJamo
 }
 export const SAFE_ZONE_FLOOR = safeZone as SafeZoneFloor
 
-/** 평균 칸이 채운 칸 수 · 노토를 빌린 칸 수 · 그중 「왜」가 붙은 수. */
+/** 평균 값이 채운 칸 수 · 노토를 빌린 칸 수 · 그중 「왜」가 붙은 수. */
 export interface AvgFloorCount { filled: number; borrowed: number; why: number }
+export type FloorCountPart = 'base' | 'medial' | 'jamo' | 'pair'
+export interface FloorResult { bundle: NotoPresetModelBundle; count: AvgFloorCount; parts: Record<FloorCountPart, AvgFloorCount> }
 
-const avg = new WeakMap<NotoPresetModelBundle, { bundle: NotoPresetModelBundle; count: AvgFloorCount }>()
+const memo = new WeakMap<NotoPresetModelBundle, Map<string, FloorResult>>()
+const zero = (): AvgFloorCount => ({ filled: 0, borrowed: 0, why: 0 })
 
-export function avgFloorOf(bundle: NotoPresetModelBundle, zone: SafeZoneFloor = SAFE_ZONE_FLOOR): { bundle: NotoPresetModelBundle; count: AvgFloorCount } {
-  const hit = zone === SAFE_ZONE_FLOOR ? avg.get(bundle) : undefined
+/** 층 · 출처대로 칸 묶음을 만든다. 같은 묶음 · 같은 층이면 같은 객체(그림 기억 열쇠가 안 흔들리게). */
+export function floorBundleOf(bundle: NotoPresetModelBundle, level: FloorLevel, useAvg: boolean, zone: SafeZoneFloor = SAFE_ZONE_FLOOR): FloorResult {
+  const key = `${level}|${useAvg}`
+  const cache = zone === SAFE_ZONE_FLOOR ? (memo.get(bundle) ?? memo.set(bundle, new Map()).get(bundle)!) : null
+  const hit = cache?.get(key)
   if (hit) return hit
-  const base = flatFloorOf(bundle)
-  const count: AvgFloorCount = { filled: 0, borrowed: 0, why: 0 }
-  const take = (got: SafeZoneValue | undefined, fallback: number) => {
-    if (!got || !Number.isFinite(got.value)) { count.borrowed += 1; return fallback }
-    count.filled += 1
-    if (got.why) count.why += 1
+  const parts: Record<FloorCountPart, AvgFloorCount> = { base: zero(), medial: zero(), jamo: zero(), pair: zero() }
+  const take = (part: FloorCountPart, got: SafeZoneValue | undefined, fallback: number) => {
+    if (!useAvg) return fallback
+    if (!got || !Number.isFinite(got.value)) { parts[part].borrowed += 1; return fallback }
+    parts[part].filled += 1
+    if (got.why) parts[part].why += 1
     return got.value
   }
+  const perJamo = (part: FloorCountPart, from: Record<string, number>, given: PerJamo | undefined, target: string, id: string) =>
+    Object.fromEntries(Object.entries(from).map(([jamo, value]) => [jamo, take(part, given?.[target]?.[id]?.[jamo], value)]))
   const targets: NotoPresetModelBundle['model']['targets'] = {}
-  for (const [target, { layers }] of Object.entries(base.model.targets)) {
+  for (const [target, { layers }] of Object.entries(bundle.model.targets)) {
     targets[target] = { layers: Object.fromEntries(Object.entries(layers).map(([id, layer]) => {
-      const medial = Object.fromEntries(Object.entries(layer.effects.medial).map(([jamo, value]) => [jamo, take(zone.medialEffects?.[target]?.[id]?.[jamo], value)]))
-      return [id, { ...layer, representative: take(zone.targets[target]?.[id], layer.representative), effects: { ...layer.effects, medial } }]
+      const effects = {
+        medial: level >= 1 ? perJamo('medial', layer.effects.medial, zone.medialEffects, target, id) : {},
+        initial: level >= 2 ? perJamo('jamo', layer.effects.initial, zone.initialEffects, target, id) : {},
+        final: level >= 2 ? perJamo('jamo', layer.effects.final, zone.finalEffects, target, id) : {},
+      }
+      // 자모쌍 보정항은 평균 값이 아직 없다 — 3층이면 노토 값 그대로(평균 출처면 빌린 수로 센다).
+      if (level >= 3 && useAvg && layer.interaction?.applied) parts.pair.borrowed += layer.interaction.cells?.length ?? 0
+      const interaction = layer.interaction ? { ...layer.interaction, applied: level >= 3 ? layer.interaction.applied : false } : layer.interaction
+      return [id, { ...layer, representative: take('base', zone.targets[target]?.[id], layer.representative), effects, interaction }]
     })) }
   }
   const thickness: NotoPresetModelBundle['thickness'] = {}
-  for (const [medial, roles] of Object.entries(base.thickness)) {
-    thickness[medial] = Object.fromEntries(Object.entries(roles).map(([role, value]) => [role, typeof value === 'number' ? take(zone.thickness[medial]?.[role], value) : value]))
+  for (const [medial, roles] of Object.entries(bundle.thickness)) {
+    thickness[medial] = Object.fromEntries(Object.entries(roles).map(([role, value]) => [role, typeof value === 'number' ? take('base', zone.thickness[medial]?.[role], value) : value]))
   }
-  const made = { bundle: { ...base, model: { ...base.model, targets }, thickness } as NotoPresetModelBundle, count }
-  if (zone === SAFE_ZONE_FLOOR) avg.set(bundle, made)
+  const count = (Object.values(parts) as AvgFloorCount[]).reduce((sum, part) => ({ filled: sum.filled + part.filled, borrowed: sum.borrowed + part.borrowed, why: sum.why + part.why }), zero())
+  const made: FloorResult = { bundle: { ...bundle, model: { ...bundle.model, targets }, thickness } as NotoPresetModelBundle, count, parts }
+  cache?.set(key, made)
   return made
 }
+
+/** 1층(민짜 칸), 노토 값. */
+export const flatFloorOf = (bundle: NotoPresetModelBundle): NotoPresetModelBundle => floorBundleOf(bundle, 1, false).bundle
+/** 1층(평균 칸), 평균 값. */
+export const avgFloorOf = (bundle: NotoPresetModelBundle, zone: SafeZoneFloor = SAFE_ZONE_FLOOR): FloorResult => floorBundleOf(bundle, 1, true, zone)
