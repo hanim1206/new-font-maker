@@ -227,7 +227,7 @@ export function MoldLadderPanel({ render, char, setChar }: { render: Render; cha
                 <span>{layer ? layer.adds : `엔진 보정 ${LADDER.length}개(사다리 줄) · 이 글자엔 ${LADDER.length - idleCount}개가 돎`}</span>
                 {layer && <code>{layer.object}</code>}
                 {at > 0 && <span>{share === undefined ? '…' : share < 0.0005 ? '이 글자엔 안 바뀜' : `앞 층보다 ${(share * 100).toFixed(1)}% 바뀜`}</span>}
-                {counted && <span>평균 {counted.filled} · 노토 빌림 {counted.borrowed}{counted.few + counted.spread ? ` · 덜 믿을 칸 ${counted.few + counted.spread}` : ''}{counted.why ? ` · 왜 ${counted.why}` : ''}</span>}
+                {counted && <span>평균 {counted.filled}{counted.borrowed ? ` · 노토 빌림 ${counted.borrowed}` : ''}{counted.few + counted.spread ? ` · 덜 믿을 칸 ${counted.few + counted.spread}` : ''}{counted.why ? ` · 왜 ${counted.why}` : ''}</span>}
                 {!useAvg && layer && <span>노토 값</span>}
               </figcaption>
             </figure>
