@@ -217,23 +217,20 @@ export function MoldLadderPanel({ render, renderBoxes, char, setChar }: { render
             const counted = layer && stackCounts ? stackCounts[at] : null
             const pick = () => set(at < 4 ? withFloorLevel(ALL_OFF, at as FloorLevel, useAvg) : withFloorLevel([], 3, useAvg))
             const on = at < 4 ? board === key : board === key
-            return <figure key={key} className={styles.ladderStackFig} data-on={on || undefined} data-testid={`ladder-stack-${at}`}>
+            const detail = [layer ? layer.adds : `엔진 보정 ${LADDER.length}개(사다리 줄) · 이 글자엔 ${LADDER.length - idleCount}개가 돎`, layer?.object, counted && `평균 ${counted.filled}${counted.borrowed ? ` · 노토 빌림 ${counted.borrowed}` : ''}${counted.few + counted.spread ? ` · 덜 믿을 칸 ${counted.few + counted.spread}` : ''}`, !useAvg && layer ? '노토 값' : ''].filter(Boolean).join('\n')
+            return <figure key={key} className={styles.ladderStackFig} data-on={on || undefined} data-testid={`ladder-stack-${at}`} title={detail}>
               <Pressable className={styles.ladderStackPick} onClick={pick} aria-label={`${at}층 고르기`}>
                 <div className={styles.ladderGlyph}>{render(char, SHOWN, key)}</div>
                 <div className={styles.ladderStackDiff}>{at < 4 ? renderBoxes(char, 64, key, at > 0 ? stack[at - 1] : undefined) : <DiffCanvas before={before} after={after} />}</div>
               </Pressable>
               <figcaption>
                 <b>{at}. {layer ? layer.name : '+ 보정 전체'}</b>
-                <span>{layer ? layer.adds : `엔진 보정 ${LADDER.length}개(사다리 줄) · 이 글자엔 ${LADDER.length - idleCount}개가 돎`}</span>
-                {layer && <code>{layer.object}</code>}
-                {at > 0 && <span>{share === undefined ? '…' : share < 0.0005 ? '이 글자엔 안 바뀜' : `앞 층보다 ${(share * 100).toFixed(1)}% 바뀜`}</span>}
-                {counted && <span>평균 {counted.filled}{counted.borrowed ? ` · 노토 빌림 ${counted.borrowed}` : ''}{counted.few + counted.spread ? ` · 덜 믿을 칸 ${counted.few + counted.spread}` : ''}{counted.why ? ` · 왜 ${counted.why}` : ''}</span>}
-                {!useAvg && layer && <span>노토 값</span>}
+                {at > 0 && <span>{share === undefined ? '…' : share < 0.0005 ? '안 바뀜' : `${(share * 100).toFixed(1)}% 바뀜`}</span>}
               </figcaption>
             </figure>
           })}
         </div>
-        <p className={styles.ladderNote}>위는 그 층의 글자, 아래는 그 층의 칸 — 주황 첫닿자 · 연두 홀자 · 보라 받침, 점선은 앞 층의 칸. 4층은 보정이 칸 안 획까지 옮겨서 앞 층과 겹친 그림(<span className={styles.ladderGrew}>파랑</span> 늘어난 곳 · <span className={styles.ladderShrank}>빨강</span> 줄어든 곳). 그림을 누르면 판이 그 층으로 바뀝니다. 0층은 섞임홀자(과 · 귀)가 부서지는 게 정상입니다 — 홀자 덧값이 줄기 자리를 잡아 줍니다.</p>
+        <p className={styles.ladderNote}>주황 첫닿자 · 연두 홀자 · 보라 받침, 점선은 앞 층. 4층은 앞 층과 겹침(<span className={styles.ladderGrew}>파랑</span> 늘어남 · <span className={styles.ladderShrank}>빨강</span> 줄어듦). 그림에 마우스를 올리면 객체 · 값 출처.</p>
       </div>
       <div className={styles.ladderStack} data-testid="ladder-formula">
         <h3 className={styles.ladderGroupName}>2′ 닿자 덧값 대신 무게중심 공식 · ㅏ 받침 없는 글자 · 임시</h3>
