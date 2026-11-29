@@ -3,7 +3,7 @@ import type { NotoPresetModelBundle } from './notoPreset'
 import { avgFloorOf, floorKindOf, withFloorKind } from './moldFloor'
 
 const bundle = {
-  model: { targets: { 't.a': { layers: { right: { representative: 100, effects: { initial: { ㄱ: 5 }, medial: {}, final: {} }, defaultThreshold: 10, confidence: 'normal', interaction: { applied: true } } } } } },
+  model: { targets: { 't.a': { layers: { right: { representative: 100, effects: { initial: { ㄱ: 5 }, medial: { ㅘ: -40 }, final: {} }, defaultThreshold: 10, confidence: 'normal', interaction: { applied: true } } } } } },
   thickness: { ㅏ: { outerPillar: 0.08 } },
 } as unknown as NotoPresetModelBundle
 
@@ -13,6 +13,7 @@ describe('평균 칸 바닥', () => {
     const layer = made.model.targets['t.a'].layers.right
     expect(layer.representative).toBe(90)
     expect(layer.effects.initial).toEqual({})
+    expect(layer.effects.medial).toEqual({ ㅘ: -40 })
     expect(layer.interaction?.applied).toBe(false)
     expect(made.thickness.ㅏ.outerPillar).toBe(0.08)
     expect(count).toEqual({ filled: 1, borrowed: 1, why: 1 })

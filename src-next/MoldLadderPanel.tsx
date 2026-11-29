@@ -166,8 +166,8 @@ export function MoldLadderPanel({ render, char, setChar }: { render: Render; cha
         {(['flat', 'avg', 'noto'] as const).map((to) => <Button key={to} variant="chip" size="chip-sm" onClick={() => set(withFloor(boardOff(), to))} aria-pressed={kind === to} data-testid={`ladder-floor-${to}`}>{FLOOR_NAMES[to]}</Button>)}
       </div>
       <p className={styles.ladderSource} data-testid="ladder-source">바닥 출처 · {kind === 'avg'
-        ? <>평균 칸 = {SAFE_ZONE_FLOOR.source}. {avgCount ? <>칸 {avgCount.filled + avgCount.borrowed}개 중 평균 값 {avgCount.filled}개(그중 「왜」 붙은 것 {avgCount.why}개, 나머지는 임시){avgCount.borrowed > 0 && <>, <b>{avgCount.borrowed}개는 아직 노토 값을 빌림</b></>}.</> : '불러오는 중.'} 자소마다 덧값과 자모쌍 보정항은 뺐음.</>
-        : <>짜임마다 대푯값 하나는 노토에서 잰 값. 자소마다 덧값과 자모쌍 보정항은 {kind === 'flat' ? '뺐음(민짜 칸, 견주기용)' : '노토에서 잰 값 그대로(노토 칸) — 노토 디자이너의 시각 보정이 바닥에 깔려 있음'}.</>}</p>
+        ? <>평균 칸 = {SAFE_ZONE_FLOOR.source}. {avgCount ? <>칸 {avgCount.filled + avgCount.borrowed}개 중 평균 값 {avgCount.filled}개(그중 「왜」 붙은 것 {avgCount.why}개, 나머지는 임시){avgCount.borrowed > 0 && <>, <b>{avgCount.borrowed}개는 아직 노토 값을 빌림</b></>}.</> : '불러오는 중.'} 닿자마다 덧값과 자모쌍 보정항은 뺐음. 홀자마다 덧값(섞임홀자 줄기 자리)은 노토 값 그대로.</>
+        : <>짜임마다 대푯값 하나는 노토에서 잰 값. 닿자마다 덧값과 자모쌍 보정항은 {kind === 'flat' ? '뺐음(민짜 칸, 견주기용). 홀자마다 덧값(섞임홀자 줄기 자리)은 노토 값 그대로' : '노토에서 잰 값 그대로(노토 칸) — 노토 디자이너의 시각 보정이 바닥에 깔려 있음'}.</>}</p>
     </div>
     {open && <div className={styles.ladderBody}>
       <div className={styles.ladderCompare}>

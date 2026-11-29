@@ -5,7 +5,8 @@ import safeZone from './safeZoneFloor.json'
  * 사다리 바닥 고르기(하니무스 2026-11-29 「민짜 칸 0번 + 노토 칸 견주기」).
  *
  * 칸 값 = 짜임 대푯값 + 자소별 덧값(노토에서 잼) + 자모쌍 셀 보정항(노토에서 잼). 뒤의 둘은 노토 디자이너가 글자마다 맞춘 자리라
- * 그대로 두면 「보정 없음」에도 노토의 시각 보정이 깔린다. `notoJamo`를 끄면 둘을 0으로 둔 「민짜 칸」에서 그린다.
+ * 그대로 두면 「보정 없음」에도 노토의 시각 보정이 깔린다. `notoJamo`를 끄면 닿자별 덧값과 셀 보정항을 0으로 둔 「민짜 칸」에서 그린다.
+ * 홀자별 덧값(섞임홀자마다 다른 줄기 자리)은 남긴다 — 노토에서 잰 값이지만 빼면 글자가 부서진다.
  * 짜임 대푯값은 아직 노토 값이다(여러 폰트 패밀리 값으로 바꾸는 건 다음 일).
  */
 export const FLOOR_SWITCH = 'notoJamo'
@@ -21,7 +22,8 @@ export function flatFloorOf(bundle: NotoPresetModelBundle): NotoPresetModelBundl
     targets[target] = {
       layers: Object.fromEntries(Object.entries(layers).map(([id, layer]) => [id, {
         ...layer,
-        effects: { initial: {}, medial: {}, final: {} },
+        // 홀자별 덧값은 남긴다 — ㅘ · ㅝ · ㅢ처럼 홀자마다 줄기 자리가 달라서, 빼면 섞임홀자가 닿자와 겹친다(과 · 귀). 이건 노토의 시각 보정이 아니라 홀자 모양 자리다.
+        effects: { initial: {}, medial: layer.effects.medial, final: {} },
         interaction: layer.interaction ? { ...layer.interaction, applied: false } : layer.interaction,
       }])),
     }
