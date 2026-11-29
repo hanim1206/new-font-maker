@@ -40,6 +40,7 @@ import { MoldLadderPanel } from './MoldLadderPanel'
 import { thinBudget, thinSyllable, type BudgetStroke } from './moldBudget'
 import { engineGapOf } from './moldGap'
 import { kkokjiSyllable } from './moldKkokji'
+import { ROOM_RULE, roomBoxes, roomFit, type RoomFit } from './moldRoom'
 import { finalBoxes, finalEaseOf, HALO_ENGINE, haloBoxes, haloCorrect, haloFinalFit, haloFit, haloSideOf, haloTopFit, haloTopOf, topBoxes, type HaloFit, type HaloStroke } from './moldHalo'
 import styles from './MoldLabPage.module.css'
 
@@ -348,6 +349,7 @@ function haloStrokesOf(syllable: DecomposedSyllable, boxes: Partial<Record<Part,
   return resolveGlyphInkPrimitives({ bendEase: bendEaseNow(), syllable, placement: { kind: 'boxes', boxes }, weightMultiplier: 1, globalLinecap: style.linecap, globalLinejoin: style.linejoin, horizontalInkBounds: { min: 0, max: 1 } })
     .primitives.map((primitive) => ({ part: primitive.source.part, points: flattenStrokeCenterline(primitive.stroke as StrokeDataV2, primitive.box), thickness: primitive.stroke.thickness * multiplier, closed: primitive.stroke.closed, cap: (primitive.stroke as StrokeDataV2).linecap ?? style.linecap, ...(thickOf ? { thick: thickOf(primitive.source.part) } : {}) }))
 }
+const roomAttr = (fit: RoomFit | null | undefined) => fit ? `${fit.family} ${(fit.dx * 260).toFixed(1)} ${(fit.dy * 260).toFixed(1)} ${(fit.finalDx * 260).toFixed(1)} ${fit.ratio.toFixed(3)} ${fit.gap.toFixed(1)} ${fit.gapMin.toFixed(1)} ${fit.pushed.toFixed(1)}` : undefined
 const haloAttr = (fit: HaloFit | null) => fit ? `${fit.err.toFixed(4)} ${fit.ease.toFixed(4)} ${fit.widen.toFixed(3)} ${fit.push.toFixed(4)} ${fit.stem.toFixed(4)} ${fit.gap.toFixed(4)}` : undefined
 
 /** 글자 잉크의 가로 끝(글자 칸 0~1). 중심선 ± 반 두께로 잰다(자간 바닥용, 대비 · 붓은 굵은 쪽으로 넉넉히). */
@@ -517,6 +519,11 @@ function MoldGlyphBody({ offKey, char, size, edits, look, drawn, sel, highlight,
     const widthOf = contrastWidthOf(contrast), shape = contrast === 0 ? undefined : () => ({ v: widthOf({ x: 0, y: 1 }, false), h: widthOf({ x: 1, y: 0 }, false) })
     // 받침 위(흐림 선 셋째 방향)까지 `haloCorrect` 하나로. 내보내기(`haloPlacement.ts`)도 같은 함수를 지난다.
     // 닿자를 줄였으면(jamo < 1) 줄이기 전 모양의 넓힘까지만 넓힌다 — 「가」 ㄱ 납작 막기(2026-11-27).
+    // 틈 규칙 「남은 자리 비례」(하니무스 2026-11-30 확정, `moldRoom.ts`): 흐림 선 세 칸의 개념에 새 숫자. 처음 굵기 이하는 400 표 그대로(t = 0).
+    if (ROOM_RULE()) {
+      const fit = roomFit(budget.syllable, haloStrokesOf(budget.syllable, budgetBoxes, effective, mInk, shape), 0)
+      return { fit: null, top: null, final: null, room: fit, boxes: roomBoxes(budgetBoxes, fit) }
+    }
     return haloCorrect({ syllable: budget.syllable, boxes: budgetBoxes, strokesOn: (on) => haloStrokesOf(budget.syllable, on, effective, mInk, shape), rule: { ease: lookOf(look, 'ease'), spread: lookOf(look, 'spread'), grown: m / weightToMultiplier(MOLD_BASE_WEIGHT) }, jamo: lookOf(look, 'jamo') })
   }, [heavyOn, placement.kind, budgetBoxes, ratio, effective, budget.syllable, look, contrast, nib])
   // 풍선 굵기: 보이는 글자 그대로(풍선 닿자까지 입힌 뒤)의 중심선으로 자소마다 칸 · 굵기를 푼다. 납작 붓은 방향별 굵기가 없어 가는 쪽 하나로.
@@ -733,14 +740,21 @@ function MoldGlyphBody({ offKey, char, size, edits, look, drawn, sel, highlight,
     // 조건 없이 모든 짜임: 위(첫닿자 → 보)를 먼저, 그다음 옆(첫닿자 → 오른쪽 홀자). 여유는 짜임마다(`HALO_SIDE_BY` · `HALO_TOP_BY`).
     const m = weightToMultiplier(MOLD_BASE_WEIGHT), thickOf = (part: Part) => solved.thick[balloonGroupOf(part)]
     const rule = { ease: lookOf(look, 'ease'), spread: lookOf(look, 'spread'), grown: solved.thick.JU.v / base.v }
+    if (ROOM_RULE()) {
+      // 굵을 때도 같은 규칙: 비율 · 틈 최소값을 400 → 900 사이 몫(t)으로 잇는다(가설). 넘칠 때 칸 · 굵기 줄이기는 아직 안 넣음.
+      const kNow = stackStart?.k ?? heavyThicknessOf(Math.min(wanted, Math.max(1, weightCap)))
+      const t = Math.max(0, Math.min(1, (kNow - 1) / (BLACK_RATIO - 1)))
+      const fit = roomFit(syllableOut, haloStrokesOf(syllableOut, out, effective, m, thickOf), t)
+      return { boxes: roomBoxes(out, fit), thick: solved.thick, syllable: syllableOut, halo: null, final: null, room: fit }
+    }
     const side = off('haloSide') ? null : haloSideOf(budget.syllable), above = off('haloTop') ? null : haloTopOf(budget.syllable)
     const topFit = above ? haloTopFit(haloStrokesOf(syllableOut, out, effective, m, thickOf), rule, above) : null
     const topped = topBoxes(out, topFit)
     const fit: HaloFit | null = side ? haloFit(haloStrokesOf(syllableOut, topped, effective, m, thickOf), rule, side) : null
     const pillarBoxes = haloBoxes(topped, fit)
     const top = !off('haloFinal') && syllableOut.jongseong && pillarBoxes.JO ? haloFinalFit(haloStrokesOf(syllableOut, pillarBoxes, effective, weightToMultiplier(MOLD_BASE_WEIGHT), (part) => solved.thick[balloonGroupOf(part)]), finalEaseOf(syllableOut)) : null
-    return { boxes: finalBoxes(pillarBoxes, top), thick: solved.thick, syllable: syllableOut, halo: fit, final: top }
-  }, [heavyInput, stacked, budgetBoxes, heavyBase, effective, contrast, wanted, weightCap, look])
+    return { boxes: finalBoxes(pillarBoxes, top), thick: solved.thick, syllable: syllableOut, halo: fit, final: top, room: null }
+  }, [heavyInput, stacked, stackStart, budgetBoxes, heavyBase, effective, contrast, wanted, weightCap, look])
   const globalStyle = useMemo(() => {
     // 패턴 대비는 가로만 가늘게 — 대비가 세로를 굵히는 몫만큼 굵기를 덜어 기둥 두께는 굵기 값 그대로다.
     // 대비는 가로만 가늘게 — 만진 대비도 세로를 굵히는 몫만큼 굵기를 덜어 기둥 두께는 굵기 값 그대로(다람쥐 모순 1). 납작 붓은 대비를 안 쓴다.
@@ -774,6 +788,7 @@ function MoldGlyphBody({ offKey, char, size, edits, look, drawn, sel, highlight,
   // 흐림 선이 기둥을 민 만큼 글자 자리가 오른쪽으로 넓어진다(써 넣기에는 아직 안 들어감 — 첫닿자마다 달라서 다음 단계).
   const haloFitNow = heavy ? heavy.halo : halo?.fit ?? null
   const finalNow = heavy ? heavy.final : halo?.final ?? null
+  const roomNow = heavy ? heavy.room : halo && 'room' in halo ? halo.room : null
   const spreadRight = balloon.spread.right + (haloFitNow?.push ?? 0)
   useEffect(() => { onHalo?.(haloFitNow?.push ?? 0) }, [onHalo, haloFitNow])
   // 굵기 끝에서 속을 지키려 넓힌 잉크 폭(`solveStack900` 칸 양보)만큼 자리도 넓힌다 — 안 넓히면 이웃 글자와 닿는다(다람쥐 극단 검수 2026-11-27).
@@ -819,7 +834,7 @@ function MoldGlyphBody({ offKey, char, size, edits, look, drawn, sel, highlight,
     // 자소마다 가로 · 세로 굵기가 다르다. 엔진의 대비(토막 방향별 두께)를 자소마다 따로 줘서 겹쳐 그린다.
     const flat = globalStyle.strokeStyle.mode !== 'brush' || globalStyle.strokeStyle.brush.tip !== 'round'
     const layers = (['CH', 'JU', 'JO'] as const).filter((group) => (group === 'CH' ? budget.syllable.choseong : group === 'JU' ? budget.syllable.jungseong : budget.syllable.jongseong))
-    const out = <span className={styles.glyph} style={slot} data-testid={testId} data-char={char} data-halo={haloAttr(haloFitNow)} data-final={finalNow ? `${finalNow.err.toFixed(4)} ${finalNow.move.toFixed(4)}` : undefined} data-fence={fenced ? fenced.need.toFixed(3) : undefined} data-kkokji={kkokji?.fit ? kkokji.fit.shift.toFixed(4) : undefined} data-heavy={layers.map((group) => `${group}:${heavy.thick[group].v.toFixed(3)}/${heavy.thick[group].h.toFixed(3)}`).join(' ')}>
+    const out = <span className={styles.glyph} style={slot} data-testid={testId} data-char={char} data-halo={haloAttr(haloFitNow)} data-room={roomAttr(roomNow)} data-final={finalNow ? `${finalNow.err.toFixed(4)} ${finalNow.move.toFixed(4)}` : undefined} data-fence={fenced ? fenced.need.toFixed(3) : undefined} data-kkokji={kkokji?.fit ? kkokji.fit.shift.toFixed(4) : undefined} data-heavy={layers.map((group) => `${group}:${heavy.thick[group].v.toFixed(3)}/${heavy.thick[group].h.toFixed(3)}`).join(' ')}>
       {layers.map((group, at) => {
         // 납작 붓: 기둥은 세로 두께 그대로(타원 가로 폭 몫만큼 붓을 키운다), 가로는 붓 각도가 저절로 가늘게 한다.
         const brush = globalStyle.strokeStyle.mode === 'brush' ? globalStyle.strokeStyle.brush : null
@@ -844,7 +859,7 @@ function MoldGlyphBody({ offKey, char, size, edits, look, drawn, sel, highlight,
     endOffScope()
     return out
   }
-  const tail = <span className={styles.glyph} style={slot} data-testid={testId} data-char={char} data-halo={haloAttr(haloFitNow)} data-final={finalNow ? `${finalNow.err.toFixed(4)} ${finalNow.move.toFixed(4)}` : undefined} data-fence={fenced ? fenced.need.toFixed(3) : undefined} data-kkokji={kkokji?.fit ? kkokji.fit.shift.toFixed(4) : undefined} data-budget={Object.entries(budget.factors).map(([key, f]) => `${key}:${f.toFixed(2)}`).join(' ') || undefined}>
+  const tail = <span className={styles.glyph} style={slot} data-testid={testId} data-char={char} data-halo={haloAttr(haloFitNow)} data-room={roomAttr(roomNow)} data-final={finalNow ? `${finalNow.err.toFixed(4)} ${finalNow.move.toFixed(4)}` : undefined} data-fence={fenced ? fenced.need.toFixed(3) : undefined} data-kkokji={kkokji?.fit ? kkokji.fit.shift.toFixed(4) : undefined} data-budget={Object.entries(budget.factors).map(([key, f]) => `${key}:${f.toFixed(2)}`).join(' ') || undefined}>
     <SvgRenderer
       syllable={shownCut(kkokji?.syllable ?? budget.syllable, shownStroke)}
       schema={placement.kind === 'schema' ? placement.schema : undefined}

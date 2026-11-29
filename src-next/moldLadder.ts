@@ -13,7 +13,7 @@ export interface LadderFloor { name: string; does: string; why: string; code: st
 
 /** 명세 id → 엔진이 읽는 끄기 이름(`moldOff.ts` `off`). 보정 사전 캡처의 `?off=` 이름 그대로. */
 export const LADDER_SWITCH: Record<string, string> = {
-  'halo-side': 'haloSide', 'halo-top': 'haloTop', 'halo-final': 'haloFinal',
+  'halo-side': 'haloSide', 'halo-top': 'haloTop', 'halo-final': 'haloFinal', 'gap-floor': 'gapFloor',
   stack900: 'stack900', 'even-gap': 'evenGap', 'counter-v': 'counterV', 'counter-h': 'counterH', 'narrow-round': 'narrowRound', arm900: 'arm900',
   pattern: 'pattern', kkokji: 'kkokji', arm: 'arm', budget: 'budget',
   'final-follow': 'finalFollow', 'open-wall': 'openWall',
