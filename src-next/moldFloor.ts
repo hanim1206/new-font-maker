@@ -58,6 +58,8 @@ export interface SafeZoneFloor {
   medialEffects?: PerJamo
   initialEffects?: PerJamo
   finalEffects?: PerJamo
+  /** 자모쌍 보정항. 타깃 → 짜임 → { pair, cells: { 'ㄱ×ㅏ': 값 } }. model.json에 있는 칸만. */
+  cellTerms?: Record<string, Record<string, { pair?: string; cells: Record<string, SafeZoneValue> }>>
 }
 export const SAFE_ZONE_FLOOR = safeZone as SafeZoneFloor
 
@@ -93,9 +95,9 @@ export function floorBundleOf(bundle: NotoPresetModelBundle, level: FloorLevel, 
         initial: level >= 2 ? perJamo('jamo', layer.effects.initial, zone.initialEffects, target, id) : {},
         final: level >= 2 ? perJamo('jamo', layer.effects.final, zone.finalEffects, target, id) : {},
       }
-      // 자모쌍 보정항은 평균 값이 아직 없다 — 3층이면 노토 값 그대로(평균 출처면 빌린 수로 센다).
-      if (level >= 3 && useAvg && layer.interaction?.applied) parts.pair.borrowed += layer.interaction.cells?.length ?? 0
-      const interaction = layer.interaction ? { ...layer.interaction, applied: level >= 3 ? layer.interaction.applied : false } : layer.interaction
+      const given = zone.cellTerms?.[target]?.[id]
+      const interaction = !layer.interaction ? layer.interaction : level < 3 ? { ...layer.interaction, applied: false }
+        : { ...layer.interaction, cells: layer.interaction.applied ? layer.interaction.cells?.map((entry) => ({ ...entry, term: take('pair', given?.cells[entry.cell.join('×')], entry.term) })) : layer.interaction.cells }
       return [id, { ...layer, representative: take('base', zone.targets[target]?.[id], layer.representative), effects, interaction }]
     })) }
   }
