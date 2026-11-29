@@ -125,15 +125,13 @@ export function MoldLadderPanel({ render, renderBoxes, char, setChar }: { render
   const offList = board ? board.split(',') : []
   const onCount = LADDER.filter((item) => !offList.includes(item.off)).length
   // 바닥 층과 값 출처(`moldFloor.ts`). 바닥은 「보정 없음」에도 남는다(하니무스 2026-11-29).
+  // 노토 칸은 화면에서 뺐다(하니무스 2026-11-29 "이제 노토칸 필요 없겠어?"). 평균 칸이 노토 값 + 짝 차이로 만들어져 코드에는 밑판으로 남고, ?floor=noto로만 연다.
   const level = floorLevelOf(offList)
   const useAvg = floorAvgOf(offList)
   const kind = floorKindOf(offList)
   const withFloor = (list: readonly string[]) => withFloorLevel(list, level, useAvg)
   const formula = level === 2 && formulaOf(offList)
   const floorName = kind ? FLOOR_NAMES[kind] : `${level}층 ${FLOOR_LAYERS[level].name}${formula ? ' → 2′ 무게중심 공식' : ''} · ${useAvg ? '평균 값' : '노토 값'}`
-  const otherName = level === 3 && !useAvg ? FLOOR_NAMES.avg : FLOOR_NAMES.noto
-  const zero = keyOf(withFloor(ALL_OFF))
-  const otherZero = keyOf(level === 3 && !useAvg ? withFloorKind(ALL_OFF, 'avg') : withFloorKind(ALL_OFF, 'noto'))
   const { bundle } = useNotoModel()
   const floorCount = useMemo(() => (bundle && useAvg ? floorBundleOf(bundle, level, true) : null), [bundle, level, useAvg])
   // 층 쌓기(하니무스 2026-11-29 「완전 민자부터 보정완성된것까지」 「하나씩 쌓아갈때마다 칸에서 어떻게 글자가 달라지는지」): 0~3층은 보정 없이, 마지막은 3층 + 보정 전체.
@@ -159,9 +157,9 @@ export function MoldLadderPanel({ render, renderBoxes, char, setChar }: { render
   const [bits, setBits] = useState<Record<string, Uint8Array>>({})
   const reporters = useMemo(() => {
     const out: Record<string, (b: Uint8Array) => void> = {}
-    for (const key of new Set([board, zero, otherZero, ...stack, ...(formulaFace ? [twoKey, formulaKey] : []), ...flips])) out[key] = (b) => setBits((now) => ({ ...now, [`${char}|${key}`]: b }))
+    for (const key of new Set([board, ...stack, ...(formulaFace ? [twoKey, formulaKey] : []), ...flips])) out[key] = (b) => setBits((now) => ({ ...now, [`${char}|${key}`]: b }))
     return out
-  }, [board, zero, otherZero, stack, flips, char, formulaFace, twoKey, formulaKey])
+  }, [board, stack, flips, char, formulaFace, twoKey, formulaKey])
   const got = (key: string) => bits[`${char}|${key}`]
   const now = got(board)
   const set = (list: readonly string[]) => setOff(list)
@@ -189,7 +187,7 @@ export function MoldLadderPanel({ render, renderBoxes, char, setChar }: { render
       </div>
       <div className={styles.ladderSteps} data-testid="ladder-floor" title={sourceText}>
         <span className={styles.ladderFloorLabel}>바닥</span>
-        {(['flat', 'avg', 'noto'] as const).map((to) => <Button key={to} variant="chip" size="chip-sm" onClick={() => set(withFloorKind(boardOff(), to))} aria-pressed={kind === to} data-testid={`ladder-floor-${to}`}>{FLOOR_NAMES[to]}</Button>)}
+        {(['flat', 'avg'] as const).map((to) => <Button key={to} variant="chip" size="chip-sm" onClick={() => set(withFloorKind(boardOff(), to))} aria-pressed={kind === to} data-testid={`ladder-floor-${to}`}>{FLOOR_NAMES[to]}</Button>)}
       </div>
     </div>
     {open && <div className={styles.ladderBody}>
@@ -199,16 +197,10 @@ export function MoldLadderPanel({ render, renderBoxes, char, setChar }: { render
           <Input value={draft ?? char} onFocus={(event) => event.currentTarget.select()} onChange={(event) => { const text = event.target.value; setDraft(text); const last = [...text].reverse().find((c) => /[가-힣]/.test(c)); if (last) setChar(last) }} onBlur={() => setDraft(null)} data-testid="ladder-char" />
           <span>판에서 글자를 톡 누르면 바뀝니다</span>
         </label>
-        <figure className={styles.ladderFig}><div className={styles.ladderGlyph}>{render(char, SHOWN, zero)}</div><figcaption>보정 없음 · {floorName}</figcaption></figure>
-        <figure className={styles.ladderFig}><div className={styles.ladderGlyph}>{render(char, SHOWN, board)}</div><figcaption>지금 · 켬 {onCount}</figcaption></figure>
-        <figure className={styles.ladderFig}><DiffCanvas before={got(zero)} after={now} /><figcaption><span className={styles.ladderGrew}>파랑</span> 늘어난 곳 · <span className={styles.ladderShrank}>빨강</span> 줄어든 곳</figcaption></figure>
-        <figure className={styles.ladderFig} data-testid="ladder-other-floor"><div className={styles.ladderGlyph}>{render(char, SHOWN, otherZero)}</div><figcaption>견주기 · {otherName}, 보정 없음</figcaption></figure>
       </div>
       <div className={styles.ladderStack} data-testid="ladder-stack">
         <div className={styles.ladderStackBar}>
           <h3 className={styles.ladderGroupName}>층 쌓기 · 완전 민짜에서 보정 완성까지</h3>
-          <span className={styles.ladderFloorLabel}>값</span>
-          {([false, true] as const).map((a) => <Button key={String(a)} variant="chip" size="chip-sm" onClick={() => set(withFloorLevel(boardOff(), level, a))} aria-pressed={useAvg === a} data-testid={`ladder-stack-${a ? 'avg' : 'noto'}`}>{a ? '평균 값' : '노토 값'}</Button>)}
         </div>
         <div className={styles.ladderStackRow}>
           {stack.map((key, at) => {
