@@ -861,6 +861,25 @@ function MoldGlyphBody({ offKey, char, size, edits, look, drawn, sel, highlight,
   return tail
 }
 
+/** 사다리 층 쌓기 칸 그림(하니무스 2026-11-29 「각 박스영역을 컬러로 해서 박스로 구성된걸로」): 그 층의 첫닿자 · 홀자 · 받침 칸을 색 상자로. `before`는 앞 층 칸을 점선으로. */
+const BOX_COLOR: Record<Part, string> = { CH: EDIT_COLOR.editSlotCh, JU: EDIT_COLOR.editSlotJu, JU_H: EDIT_COLOR.editSlotJu, JU_V: EDIT_COLOR.editSlotJu, JO: EDIT_COLOR.editSlotJo }
+function useBoxesOf(char: string, drawn: Drawn | undefined, offs: string) {
+  beginOffScope(offs)
+  const { placement } = useGlyphBase(char, drawn)
+  endOffScope()
+  return placement.kind === 'boxes' ? placement.boxes : null
+}
+export function MoldBoxes({ char, size, drawn, offs, before }: { char: string; size: number; drawn?: Drawn; offs: string; before?: string }) {
+  const now = useBoxesOf(char, drawn, offs)
+  const prev = useBoxesOf(char, drawn, before ?? offs)
+  const rects = (boxes: typeof now, dashed: boolean) => boxes && (Object.entries(boxes) as [Part, BoxConfig][]).map(([part, b]) =>
+    <rect key={`${dashed}-${part}`} x={b.x * VIEW} y={b.y * VIEW} width={b.width * VIEW} height={b.height * VIEW} fill={dashed ? 'none' : BOX_COLOR[part]} fillOpacity={dashed ? undefined : 0.28} stroke={dashed ? EDIT_COLOR.editGhost : BOX_COLOR[part]} strokeWidth={dashed ? 6 : 10} strokeDasharray={dashed ? '18 14' : undefined} />)
+  return <svg width={size} height={size} viewBox={`0 0 ${VIEW} ${VIEW}`} data-testid="ladder-boxes" aria-label={`${char} 칸`}>
+    {rects(now, false)}
+    {before && before !== offs && rects(prev, true)}
+  </svg>
+}
+
 /** 판에 까는 점선 길잡이(획 긋기 시험판과 같은 모양). */
 const PAD_W = 0.75
 const VIEW = 1000
@@ -1522,6 +1541,7 @@ export function MoldLabPage({ startStep = 'draw' }: { startStep?: Step } = {}) {
   // 보정 사다리가 보는 글자: 판에서 톡 누른 글자 또는 입력칸.
   const [ladderChar, setLadderChar] = useState('를')
   // 보정 사다리 비교 그림: 판 글자와 같은 값으로, 끈 목록만 따로(`offs`).
+  const ladderBoxes = useCallback((char: string, size: number, offs: string, before?: string) => <MoldBoxes char={char} size={size} drawn={drawn} offs={offs} before={before} />, [drawn])
   const ladderGlyph = useCallback((char: string, size: number, offs: string) => <MoldGlyph char={char} size={size} edits={edits} look={rubLook} drawn={drawn} weightCap={weightCap} stackHeight={stackHeight} fence={fence} offs={offs} />, [edits, rubLook, drawn, weightCap, stackHeight, fence])
   const stepIndex = STEP_ORDER.indexOf(step)
   const changed = Object.keys(edits).length + Object.values(look).filter((value) => value !== undefined).length + Object.keys(raws).filter((key) => raws[key as StemKind]).length
@@ -1574,7 +1594,7 @@ export function MoldLabPage({ startStep = 'draw' }: { startStep?: Step } = {}) {
     {step === 'draw' && <DrawStep raws={raws} setRaws={setRaws} stems={stems} onDone={() => setStep('shape')} />}
     {step !== 'draw' && <>
       {step === 'shape' && <MoldRubPlate picked={ladderChar} onPick={setLadderChar} locks={weightLock !== undefined ? { weight: weightLock } : undefined} look={look} home={homeLook} setLook={setLook} onBegin={remember} renderGlyph={rubGlyph} note={rubNote} />}
-      {step === 'shape' && <MoldLadderPanel render={ladderGlyph} char={ladderChar} setChar={setLadderChar} />}
+      {step === 'shape' && <MoldLadderPanel render={ladderGlyph} renderBoxes={ladderBoxes} char={ladderChar} setChar={setLadderChar} />}
       {step === 'part' && <>
         <nav className={styles.layouts} aria-label="짜임" data-testid="mold-layouts">
           <span className={styles.layoutCount}>짜임 {PART_LAYOUTS.findIndex((item) => item.layout === layoutOfFocus) + 1}/6</span>

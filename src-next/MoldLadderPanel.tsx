@@ -107,7 +107,7 @@ function useWide(): boolean {
   return useSyncExternalStore((fn) => { const m = window.matchMedia(WIDE); m.addEventListener('change', fn); return () => m.removeEventListener('change', fn) }, () => window.matchMedia(WIDE).matches, () => false)
 }
 
-export function MoldLadderPanel({ render, char, setChar }: { render: Render; char: string; setChar: (char: string) => void }) {
+export function MoldLadderPanel({ render, renderBoxes, char, setChar }: { render: Render; renderBoxes: (char: string, size: number, offs: string, before?: string) => ReactNode; char: string; setChar: (char: string) => void }) {
   const wide = useWide()
   const [folded, setOpen] = useState(false)
   const open = wide || folded
@@ -220,7 +220,7 @@ export function MoldLadderPanel({ render, char, setChar }: { render: Render; cha
             return <figure key={key} className={styles.ladderStackFig} data-on={on || undefined} data-testid={`ladder-stack-${at}`}>
               <Pressable className={styles.ladderStackPick} onClick={pick} aria-label={`${at}층 고르기`}>
                 <div className={styles.ladderGlyph}>{render(char, SHOWN, key)}</div>
-                {at > 0 && <div className={styles.ladderStackDiff}><DiffCanvas before={before} after={after} /></div>}
+                <div className={styles.ladderStackDiff}>{at < 4 ? renderBoxes(char, 64, key, at > 0 ? stack[at - 1] : undefined) : <DiffCanvas before={before} after={after} />}</div>
               </Pressable>
               <figcaption>
                 <b>{at}. {layer ? layer.name : '+ 보정 전체'}</b>
@@ -233,7 +233,7 @@ export function MoldLadderPanel({ render, char, setChar }: { render: Render; cha
             </figure>
           })}
         </div>
-        <p className={styles.ladderNote}>위는 그 층의 글자, 아래 작은 그림은 앞 층과 겹친 것 — <span className={styles.ladderGrew}>파랑</span>은 늘어난 곳, <span className={styles.ladderShrank}>빨강</span>은 줄어든 곳(두 모양이 겹쳐 그려져 부서져 보일 수 있어요). 그림을 누르면 판이 그 층으로 바뀝니다. 0층은 섞임홀자(과 · 귀)가 부서지는 게 정상입니다 — 홀자 덧값이 줄기 자리를 잡아 줍니다.</p>
+        <p className={styles.ladderNote}>위는 그 층의 글자, 아래는 그 층의 칸 — 주황 첫닿자 · 연두 홀자 · 보라 받침, 점선은 앞 층의 칸. 4층은 보정이 칸 안 획까지 옮겨서 앞 층과 겹친 그림(<span className={styles.ladderGrew}>파랑</span> 늘어난 곳 · <span className={styles.ladderShrank}>빨강</span> 줄어든 곳). 그림을 누르면 판이 그 층으로 바뀝니다. 0층은 섞임홀자(과 · 귀)가 부서지는 게 정상입니다 — 홀자 덧값이 줄기 자리를 잡아 줍니다.</p>
       </div>
       <div className={styles.ladderStack} data-testid="ladder-formula">
         <h3 className={styles.ladderGroupName}>2′ 닿자 덧값 대신 무게중심 공식 · ㅏ 받침 없는 글자 · 임시</h3>
