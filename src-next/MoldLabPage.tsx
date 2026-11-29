@@ -1511,6 +1511,8 @@ export function MoldLabPage() {
   // 눈금을 미는 동안 버벅임(하니무스 2026-11-27 "랜더를 우선으로"): 눈금 · 휠 숫자는 바로, 판 글자는 한 박자 늦게(끊어 그려 손을 안 막는다).
   const rubLook = useDeferredValue(look)
   const rubGlyph = useCallback((char: string, size: number) => <MoldGlyph char={char} size={size} edits={compare ? NO_EDITS : edits} look={compare ? NO_LOOK : rubLook} drawn={compare ? undefined : drawn} weightCap={weightCap} stackHeight={stackHeight} fence={compare ? undefined : fence} />, [compare, NO_EDITS, NO_LOOK, edits, rubLook, drawn, weightCap, stackHeight, fence])
+  // 보정 사다리가 보는 글자: 판에서 톡 누른 글자 또는 입력칸.
+  const [ladderChar, setLadderChar] = useState('를')
   // 보정 사다리 비교 그림: 판 글자와 같은 값으로, 끈 목록만 따로(`offs`).
   const ladderGlyph = useCallback((char: string, size: number, offs: string) => <MoldGlyph char={char} size={size} edits={edits} look={rubLook} drawn={drawn} weightCap={weightCap} stackHeight={stackHeight} fence={fence} offs={offs} />, [edits, rubLook, drawn, weightCap, stackHeight, fence])
   const stepIndex = STEP_ORDER.indexOf(step)
@@ -1563,8 +1565,8 @@ export function MoldLabPage() {
 
     {step === 'draw' && <DrawStep raws={raws} setRaws={setRaws} stems={stems} onDone={() => setStep('shape')} />}
     {step !== 'draw' && <>
-      {step === 'shape' && <MoldRubPlate locks={weightLock !== undefined ? { weight: weightLock } : undefined} look={look} home={homeLook} setLook={setLook} onBegin={remember} renderGlyph={rubGlyph} note={rubNote} />}
-      {step === 'shape' && <MoldLadderPanel render={ladderGlyph} />}
+      {step === 'shape' && <MoldRubPlate picked={ladderChar} onPick={setLadderChar} locks={weightLock !== undefined ? { weight: weightLock } : undefined} look={look} home={homeLook} setLook={setLook} onBegin={remember} renderGlyph={rubGlyph} note={rubNote} />}
+      {step === 'shape' && <MoldLadderPanel render={ladderGlyph} char={ladderChar} setChar={setLadderChar} />}
       {step === 'part' && <>
         <nav className={styles.layouts} aria-label="짜임" data-testid="mold-layouts">
           <span className={styles.layoutCount}>짜임 {PART_LAYOUTS.findIndex((item) => item.layout === layoutOfFocus) + 1}/6</span>

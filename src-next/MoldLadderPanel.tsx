@@ -104,11 +104,12 @@ function useWide(): boolean {
   return useSyncExternalStore((fn) => { const m = window.matchMedia(WIDE); m.addEventListener('change', fn); return () => m.removeEventListener('change', fn) }, () => window.matchMedia(WIDE).matches, () => false)
 }
 
-export function MoldLadderPanel({ render }: { render: Render }) {
+export function MoldLadderPanel({ render, char, setChar }: { render: Render; char: string; setChar: (char: string) => void }) {
   const wide = useWide()
   const [folded, setOpen] = useState(false)
   const open = wide || folded
-  const [char, setChar] = useState('를')
+  // 입력칸은 한글 조합 중(ㄱ → 가 → 각)에도 자유롭게 쓰고, 완성 글자가 나오면 그 마지막 글자로 바꾼다.
+  const [draft, setDraft] = useState<string | null>(null)
   const [info, setInfo] = useState<{ title: string; sub: string; rows: [string, string][] } | null>(null)
   const openItem = (item: LadderItem) => {
     const group = LADDER_GROUPS.find((g) => g.id === item.group)
@@ -150,7 +151,8 @@ export function MoldLadderPanel({ render }: { render: Render }) {
       <div className={styles.ladderCompare}>
         <label className={styles.ladderPick}>
           <span>글자</span>
-          <Input value={char} maxLength={2} onChange={(event) => { const next = [...event.target.value].find((c) => /[가-힣]/.test(c)); if (next) setChar(next) }} data-testid="ladder-char" />
+          <Input value={draft ?? char} onFocus={(event) => event.currentTarget.select()} onChange={(event) => { const text = event.target.value; setDraft(text); const last = [...text].reverse().find((c) => /[가-힣]/.test(c)); if (last) setChar(last) }} onBlur={() => setDraft(null)} data-testid="ladder-char" />
+          <span>판에서 글자를 톡 누르면 바뀝니다</span>
         </label>
         <figure className={styles.ladderFig}><div className={styles.ladderGlyph}>{render(char, SHOWN, zero)}</div><figcaption>0번 · 보정 없음(바닥만)</figcaption></figure>
         <figure className={styles.ladderFig}><div className={styles.ladderGlyph}>{render(char, SHOWN, board)}</div><figcaption>지금 · 켬 {onCount}</figcaption></figure>
