@@ -177,17 +177,18 @@ export function MoldLadderPanel({ render, char, setChar }: { render: Render; cha
       </div>
       <div className={styles.ladderFilter}>
         <span>{char} 에 도는 보정 {LADDER.length - idleCount}개</span>
-        {idleCount > 0 && <span>회색 {idleCount}개는 이 글자엔 안 돎</span>}
+        {idleCount > 0 && <span>이 글자엔 안 도는 {idleCount}개는 숨김</span>}
       </div>
       {LADDER_GROUPS.map((group) => {
-        const items = LADDER.filter((item) => item.group === group.id)
+        // 이 글자에서 안 도는 줄은 숨긴다(하니무스 2026-11-29 "안보이게 해도 될듯. disabled말고").
+        const items = LADDER.filter((item) => item.group === group.id && !idleOf(item))
         if (!items.length) return null
         return <div key={group.id} className={styles.ladderGroup}>
           <h3 className={styles.ladderGroupName}>{group.name}</h3>
           {items.map((item) => {
             const on = !offList.includes(item.off)
             const share = shareOf(item)
-            return <div key={item.id} className={styles.ladderRow} data-on={on || undefined} data-idle={idleOf(item) || undefined} data-testid={`ladder-row-${item.off}`}>
+            return <div key={item.id} className={styles.ladderRow} data-on={on || undefined} data-testid={`ladder-row-${item.off}`}>
               <span className={styles.ladderNo}>{item.no}</span>
               <Pressable className={styles.ladderText} onClick={() => openItem(item)} aria-label={`${item.title ?? item.name} 설명 열기`} data-testid={`ladder-info-${item.off}`}>
                 <span className={styles.ladderName}>{item.title ?? item.name}{item.example && <span className={styles.ladderExample}>{item.example}</span>}<Info aria-hidden="true" className={styles.ladderInfoIcon} /></span>
@@ -196,7 +197,7 @@ export function MoldLadderPanel({ render, char, setChar }: { render: Render; cha
               </Pressable>
               <Badge variant={item.kind === '필수' ? 'default' : 'muted'}>{item.kind}</Badge>
               <Badge variant="muted" title="이 글자에서 이 줄을 뒤집으면 바뀌는 잉크 몫" data-testid={`ladder-share-${item.off}`}>{share === undefined ? '…' : share < 0.0005 ? '이 글자엔 안 돎' : `${(share * 100).toFixed(1)}%`}</Badge>
-              <Switch checked={on} disabled={idleOf(item)} onCheckedChange={() => set(toggled(boardOff(), item.off))} aria-label={`${item.name} ${on ? '끄기' : '켜기'}`} data-testid={`ladder-switch-${item.off}`} />
+              <Switch checked={on} onCheckedChange={() => set(toggled(boardOff(), item.off))} aria-label={`${item.name} ${on ? '끄기' : '켜기'}`} data-testid={`ladder-switch-${item.off}`} />
             </div>
           })}
         </div>

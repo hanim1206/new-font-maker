@@ -280,7 +280,6 @@
 .ladderGroupName { margin: 4px 0 0; color: rgb(var(--color-text-3)); font-size: var(--font-12); font-weight: var(--weight-bold); }
 .ladderRow { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto auto auto; align-items: center; gap: 6px; padding: 4px 0; border-top: 1px solid rgb(var(--color-border)); opacity: .55; }
 .ladderRow[data-on] { opacity: 1; }
-.ladderRow[data-idle] { opacity: .4; }
 .ladderFilter { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; color: rgb(var(--color-text-3)); font-size: var(--font-12); }
 .ladderNo { color: rgb(var(--color-text-3)); font-size: var(--font-12); font-variant-numeric: tabular-nums; text-align: right; }
 .ladderText { display: grid; gap: 1px; min-width: 0; text-align: left; }
