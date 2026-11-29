@@ -203,11 +203,12 @@ export function MoldLadderPanel({ render, char, setChar }: { render: Render; cha
             const on = at < 4 ? board === key : board === key
             return <figure key={key} className={styles.ladderStackFig} data-on={on || undefined} data-testid={`ladder-stack-${at}`}>
               <Pressable className={styles.ladderStackPick} onClick={pick} aria-label={`${at}층 고르기`}>
-                {at === 0 ? <div className={styles.ladderGlyph}>{render(char, SHOWN, key)}</div> : <DiffCanvas before={before} after={after} />}
+                <div className={styles.ladderGlyph}>{render(char, SHOWN, key)}</div>
+                {at > 0 && <div className={styles.ladderStackDiff}><DiffCanvas before={before} after={after} /></div>}
               </Pressable>
               <figcaption>
                 <b>{at}. {layer ? layer.name : '+ 보정 전체'}</b>
-                <span>{layer ? layer.adds : `엔진 보정 ${LADDER.length}개(사다리 줄)`}</span>
+                <span>{layer ? layer.adds : `엔진 보정 ${LADDER.length}개(사다리 줄) · 이 글자엔 ${LADDER.length - idleCount}개가 돎`}</span>
                 {layer && <code>{layer.object}</code>}
                 {at > 0 && <span>{share === undefined ? '…' : share < 0.0005 ? '이 글자엔 안 바뀜' : `앞 층보다 ${(share * 100).toFixed(1)}% 바뀜`}</span>}
                 {counted && <span>평균 {counted.filled} · 노토 빌림 {counted.borrowed}{counted.why ? ` · 왜 ${counted.why}` : ''}</span>}
@@ -216,7 +217,7 @@ export function MoldLadderPanel({ render, char, setChar }: { render: Render; cha
             </figure>
           })}
         </div>
-        <p className={styles.ladderNote}>칸마다 앞 층과 겹쳐 <span className={styles.ladderGrew}>파랑</span>은 늘어난 곳, <span className={styles.ladderShrank}>빨강</span>은 줄어든 곳. 그림을 누르면 판이 그 층으로 바뀝니다. 0층은 섞임홀자(과 · 귀)가 부서지는 게 정상입니다 — 홀자 덧값이 줄기 자리를 잡아 줍니다.</p>
+        <p className={styles.ladderNote}>위는 그 층의 글자, 아래 작은 그림은 앞 층과 겹친 것 — <span className={styles.ladderGrew}>파랑</span>은 늘어난 곳, <span className={styles.ladderShrank}>빨강</span>은 줄어든 곳(두 모양이 겹쳐 그려져 부서져 보일 수 있어요). 그림을 누르면 판이 그 층으로 바뀝니다. 0층은 섞임홀자(과 · 귀)가 부서지는 게 정상입니다 — 홀자 덧값이 줄기 자리를 잡아 줍니다.</p>
       </div>
       <div className={styles.ladderFilter}>
         <span>{char} 에 도는 보정 {LADDER.length - idleCount}개</span>
