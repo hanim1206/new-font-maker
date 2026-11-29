@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { NotoPresetModelBundle } from './notoPreset'
-import { FORMULA_RIGHT, avgFloorOf, floorBundleOf, floorKindOf, floorLevelOf, formulaBundleOf, withFloorKind, withFloorLevel, withFormula } from './moldFloor'
+import { FORMULA_RIGHT, avgFloorOf, floorBundleOf, floorKindOf, floorLevelOf, formulaBundleOf, withFloorKind, withFloorLevel, withFormula, spreadCellsOf } from './moldFloor'
 
 const bundle = {
   model: { targets: { 't.a': { layers: { right: { representative: 100, effects: { initial: { ㄱ: 5 }, medial: { ㅘ: -40 }, final: {} }, defaultThreshold: 10, confidence: 'normal', interaction: { applied: true } } } } } },
@@ -41,5 +41,13 @@ describe('평균 칸 바닥', () => {
     expect(layer.representative + layer.effects.initial.ㄱ).toBeCloseTo(FORMULA_RIGHT.faces.ㄱ.value)
     expect(floorLevelOf(withFormula(['evenGap'], false))).toBe(2)
     expect(withFloorLevel(withFormula([], false), 3, false)).toEqual([])
+  })
+
+  it('갈린 칸(spread)은 그 글자의 짜임 · 자소가 쓰는 칸만 고른다', () => {
+    const zone = { schema: 'safe-zone-floor-v1' as const, source: 's', thickness: {}, targets: { 't.a': { right: { value: 1, trust: 'spread' as const }, bottom: { value: 2, trust: 'spread' as const } } }, medialEffects: { 't.b': { 'right-final': { ㅓ: { value: 3, trust: 'spread' as const }, ㅏ: { value: 4, trust: 'spread' as const } } } }, cellTerms: { 't.c': { 'right-final': { pair: 'initial×medial', cells: { 'ㄱ×ㅓ': { value: 5, trust: 'spread' as const }, 'ㄴ×ㅓ': { value: 6, trust: 'spread' as const } } } } } }
+    expect(spreadCellsOf('가', zone).map((c) => c.value)).toEqual([1])
+    expect(spreadCellsOf('걱', zone).map((c) => c.value)).toEqual([3, 5])
+    expect(spreadCellsOf('고', zone).map((c) => c.value)).toEqual([2])
+    expect(spreadCellsOf('A', zone)).toEqual([])
   })
 })

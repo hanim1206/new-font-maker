@@ -147,3 +147,29 @@ export function formulaBundleOf(bundle: NotoPresetModelBundle, useAvg: boolean):
   cache.set(useAvg, made)
   return made
 }
+
+/** 평균 칸에서 뿌리끼리 크게 갈려 가운데값을 쓴 칸(trust spread) 가운데 이 글자가 쓰는 칸(하니무스 2026-11-29 「추천대로」: 값은 그대로, 걸린 글자만 표시). */
+export interface SpreadCell { target: string; part: string; value: number }
+const CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ', JUNG = 'ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ', JONG = ' ㄱㄲㄳㄴㄵㄶㄷㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅄㅅㅆㅇㅈㅊㅋㅌㅍㅎ'
+const PART_NAME: Record<string, string> = { targets: '짜임 대푯값', initialEffects: '첫닿자 덧값', medialEffects: '홀자 덧값', finalEffects: '받침 덧값', cellTerms: '자모쌍 보정항' }
+export function spreadCellsOf(char: string, zone: SafeZoneFloor = SAFE_ZONE_FLOOR): SpreadCell[] {
+  const code = char.charCodeAt(0) - 0xac00
+  if (!(code >= 0 && code < 11172)) return []
+  const jamo = { initial: CHO[Math.floor(code / 588)], medial: JUNG[Math.floor((code % 588) / 28)], final: code % 28 ? JONG[code % 28] : '' }
+  const layer = (jamo.medial && 'ㅘㅙㅚㅝㅞㅟㅢ'.includes(jamo.medial) ? 'mixed' : 'ㅗㅛㅜㅠㅡ'.includes(jamo.medial) ? 'bottom' : 'right') + (jamo.final ? '-final' : '')
+  const out: SpreadCell[] = []
+  const hit = (part: string, target: string, got: SafeZoneValue | undefined) => { if (got?.trust === 'spread') out.push({ target, part: PART_NAME[part], value: got.value }) }
+  for (const [target, layers] of Object.entries(zone.targets)) hit('targets', target, layers[layer])
+  for (const [part, key] of [['initialEffects', 'initial'], ['medialEffects', 'medial'], ['finalEffects', 'final']] as const) {
+    if (!jamo[key]) continue
+    for (const [target, layers] of Object.entries(zone[part] ?? {})) hit(part, target, layers[layer]?.[jamo[key]])
+  }
+  for (const [target, layers] of Object.entries(zone.cellTerms ?? {})) {
+    const term = layers[layer]
+    if (!term) continue
+    if (!term.pair) continue
+    const [a, b] = term.pair.split('×') as (keyof typeof jamo)[]
+    if (jamo[a] && jamo[b]) hit('cellTerms', target, term.cells[`${jamo[a]}×${jamo[b]}`])
+  }
+  return out
+}

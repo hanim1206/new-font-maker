@@ -10,7 +10,7 @@ import { Pressable } from './components/ui/pressable'
 import { Switch } from './components/ui/switch'
 import { ALL_OFF, LADDER, LADDER_FLOORS, LADDER_GROUPS, toggled, type LadderFloor, type LadderItem } from './moldLadder'
 import { boardOff, keyOf, setOff, useBoardOff } from './moldOff'
-import { FLOOR_LAYERS, FLOOR_NAMES, SAFE_ZONE_FLOOR, floorAvgOf, floorBundleOf, floorKindOf, FORMULA_RIGHT, formulaOf, withFormula, floorLevelOf, withFloorKind, withFloorLevel, type FloorLevel } from './moldFloor'
+import { FLOOR_LAYERS, FLOOR_NAMES, SAFE_ZONE_FLOOR, floorAvgOf, floorBundleOf, floorKindOf, FORMULA_RIGHT, formulaOf, withFormula, floorLevelOf, spreadCellsOf, withFloorKind, withFloorLevel, type FloorLevel } from './moldFloor'
 import { useNotoModel } from './notoModel'
 import styles from './MoldLabPage.module.css'
 
@@ -168,6 +168,8 @@ export function MoldLadderPanel({ render, renderBoxes, char, setChar }: { render
   const idleCount = LADDER.filter(idleOf).length
 
   // 값 출처는 화면에 글로 두지 않고 바닥 줄에 마우스를 올리면 본다(하니무스 2026-11-29 "이런거 어차피 안보여도").
+  // 뿌리끼리 크게 갈려 가운데값을 쓴 칸 중 이 글자가 쓰는 것(하니무스 2026-11-29 「추천대로」: 값은 그대로, 표시만).
+  const spread = useMemo(() => (useAvg ? spreadCellsOf(char) : []), [useAvg, char])
   const sourceText = `바닥 출처 · ${floorName}: ${FLOOR_LAYERS.filter((l) => l.level <= level).map((l) => l.adds).join(' + ')}. 값은 ${useAvg
     ? `${SAFE_ZONE_FLOOR.source}${floorCount ? ` — ${floorCount.count.filled + floorCount.count.borrowed}칸 중 평균 ${floorCount.count.filled}칸(「왜」 ${floorCount.count.why}칸, 나머지 임시)${floorCount.count.few > 0 ? `, 뿌리 2~4개로만 잰 칸 ${floorCount.count.few}` : ''}${floorCount.count.spread > 0 ? `, 뿌리끼리 많이 흩어져 가운데값을 쓴 칸 ${floorCount.count.spread}` : ''}${floorCount.count.borrowed > 0 ? `, ${floorCount.count.borrowed}칸은 노토 값을 빌림` : ''}` : ''}.`
     : `노토에서 잰 값${level === 3 ? ' — 노토 디자이너의 시각 보정이 바닥에 깔려 있음' : ''}.`}`
@@ -196,6 +198,7 @@ export function MoldLadderPanel({ render, renderBoxes, char, setChar }: { render
           <span>글자</span>
           <Input value={draft ?? char} onFocus={(event) => event.currentTarget.select()} onChange={(event) => { const text = event.target.value; setDraft(text); const last = [...text].reverse().find((c) => /[가-힣]/.test(c)); if (last) setChar(last) }} onBlur={() => setDraft(null)} data-testid="ladder-char" />
           <span>판에서 글자를 톡 누르면 바뀝니다</span>
+          {spread.length > 0 && <span className={styles.ladderSpread} title={spread.map((c) => `${c.part} · ${c.target} = ${c.value.toFixed(1)}u`).join('\n')} data-testid="ladder-spread">갈린 칸 {spread.length}</span>}
         </label>
       </div>
       <div className={styles.ladderStack} data-testid="ladder-stack">

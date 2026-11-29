@@ -320,3 +320,4 @@
   .page[data-full] > .ladder .ladderBody { max-height: none; min-height: 0; overflow-y: auto; }
   .page[data-full] > .ladder[data-side] { grid-template-rows: auto minmax(0, 1fr); }
 }
+.ladderSpread { align-self: center; color: rgb(var(--color-warning)); font-size: var(--font-12); cursor: help; }
