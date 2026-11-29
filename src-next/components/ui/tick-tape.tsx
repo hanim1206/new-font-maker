@@ -41,11 +41,13 @@ export function TickTape({ value, max, onValueChange, onBegin, onEnd, label, val
   const move = (event: React.PointerEvent<HTMLDivElement>) => {
     const d = drag.current
     if (!d || d.id !== event.pointerId) return
+    // 마우스 · 트랙패드는 단추를 뗐는데 pointerup이 안 오면 계속 잡혀 있었다(하니무스 2026-11-29). 눌린 단추가 없으면 놓는다.
+    if (event.pointerType === 'mouse' && event.buttons === 0) { up(event); return }
     const v = Math.max(-0.4, Math.min(top + 0.4, d.v - (event.clientX - d.x) / HAND))
     setLive(v)
     send(v)
   }
-  const up = (event: React.PointerEvent<HTMLDivElement>) => {
+  function up(event: React.PointerEvent<HTMLDivElement>) {
     if (!drag.current || drag.current.id !== event.pointerId) return
     drag.current = null
     setLive(null)
@@ -94,6 +96,7 @@ export function TickTape({ value, max, onValueChange, onBegin, onEnd, label, val
     onPointerMove={move}
     onPointerUp={up}
     onPointerCancel={up}
+    onLostPointerCapture={up}
     onKeyDown={onKeyDown}
     className={cn('relative h-16 cursor-ew-resize select-none overflow-hidden rounded-lg bg-surface shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30', className)}
     style={{ touchAction: 'none' }}

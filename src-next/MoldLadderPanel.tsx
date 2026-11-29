@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import { ChevronDown, ChevronUp, Info, Lock } from 'lucide-react'
 import { Badge } from './components/ui/badge'
@@ -98,8 +98,16 @@ function DiffCanvas({ before, after }: { before?: Uint8Array; after?: Uint8Array
   return <canvas ref={ref} width={N} height={N} className={styles.ladderDiff} data-testid="ladder-diff" />
 }
 
+/** 넓은 화면이면 사다리를 판 오른쪽 칸에 늘 펼친다(CSS와 같은 900px). */
+const WIDE = '(min-width: 900px)'
+function useWide(): boolean {
+  return useSyncExternalStore((fn) => { const m = window.matchMedia(WIDE); m.addEventListener('change', fn); return () => m.removeEventListener('change', fn) }, () => window.matchMedia(WIDE).matches, () => false)
+}
+
 export function MoldLadderPanel({ render }: { render: Render }) {
-  const [open, setOpen] = useState(false)
+  const wide = useWide()
+  const [folded, setOpen] = useState(false)
+  const open = wide || folded
   const [char, setChar] = useState('를')
   const [info, setInfo] = useState<{ title: string; sub: string; rows: [string, string][] } | null>(null)
   const openItem = (item: LadderItem) => {
@@ -124,11 +132,13 @@ export function MoldLadderPanel({ render }: { render: Render }) {
   const now = got(board)
   const set = (list: readonly string[]) => setOff(list)
 
-  return <section className={styles.ladder} aria-label="보정 사다리" data-testid="ladder" data-open={open || undefined}>
+  return <section className={styles.ladder} aria-label="보정 사다리" data-testid="ladder" data-open={open || undefined} data-side={wide || undefined}>
     <div className={styles.ladderBar}>
-      <Button variant="ghost" size="sm" onClick={() => setOpen(!open)} aria-expanded={open} data-testid="ladder-toggle">
-        {open ? <ChevronDown aria-hidden="true" /> : <ChevronUp aria-hidden="true" />}보정 사다리 · 켬 {onCount}/{LADDER.length}
-      </Button>
+      {wide
+        ? <h2 className={styles.ladderTitle} data-testid="ladder-toggle">보정 사다리 · 켬 {onCount}/{LADDER.length}</h2>
+        : <Button variant="ghost" size="sm" onClick={() => setOpen(!open)} aria-expanded={open} data-testid="ladder-toggle">
+          {open ? <ChevronDown aria-hidden="true" /> : <ChevronUp aria-hidden="true" />}보정 사다리 · 켬 {onCount}/{LADDER.length}
+        </Button>}
       <div className={styles.ladderSteps}>
         <Button variant="chip" size="chip-sm" onClick={() => set(ALL_OFF)} aria-pressed={onCount === 0} data-testid="ladder-zero">0번 · 보정 없음(바닥만)</Button>
         <Button variant="chip" size="chip-sm" onClick={() => set(stepDown(boardOff()))} disabled={onCount === 0} data-testid="ladder-down">한 칸 내림</Button>
