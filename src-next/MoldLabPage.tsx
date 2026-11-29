@@ -1,5 +1,6 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { beginOffScope, endOffScope, off, useBoardOff } from './moldOff'
+import { FLOOR_SWITCH, flatFloorOf } from './moldFloor'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import { Check, ChevronRight, Dices, RotateCcw, Undo2 } from 'lucide-react'
 import { SvgRenderer } from '../src/renderers/SvgRenderer'
@@ -132,7 +133,11 @@ function useGlyphBase(char: string, drawn: Drawn | undefined) {
   const effective = useMemo(() => moldBaseStyle(stored), [stored])
   const padding = useMemo(() => mergePadding(globalPadding, paddingOverrides[syllable.layoutType]), [globalPadding, paddingOverrides, syllable.layoutType])
   const schema = useMemo(() => ({ ...schemas[syllable.layoutType], padding, designBodyPadding: padding }), [schemas, syllable.layoutType, padding])
-  const { placement } = useContextPlacement(syllable, schema, effective, origin?.layout)
+  // 사다리 바닥: `notoJamo`를 끄면 노토 자소별 덧값을 뺀 민짜 칸에서 그린다(`moldFloor.ts`).
+  const { bundle } = useNotoModel()
+  const flatFloor = off(FLOOR_SWITCH)
+  const floorModel = useMemo(() => (flatFloor && bundle ? flatFloorOf(bundle) : undefined), [flatFloor, bundle])
+  const { placement } = useContextPlacement(syllable, schema, effective, origin?.layout, floorModel)
   return { syllable, effective, placement, padding, schema }
 }
 

@@ -267,7 +267,9 @@
 .ladderBar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
 .ladderSteps { display: flex; flex-wrap: wrap; gap: 4px; }
 .ladderBody { display: grid; gap: 10px; max-height: 46dvh; overflow-y: auto; padding-bottom: 6px; }
-.ladderCompare { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.ladderCompare { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.ladderFloorLabel { align-self: center; margin-right: 2px; color: rgb(var(--color-text-3)); font-size: var(--font-12); }
+.ladderSource { flex-basis: 100%; margin: 0; color: rgb(var(--color-text-3)); font-size: var(--font-12); line-height: 1.45; }
 .ladderPick { display: flex; align-items: center; gap: 6px; grid-column: 1 / -1; color: rgb(var(--color-text-3)); font-size: var(--font-12); }
 .ladderPick input { width: 72px; }
 .ladderFig { display: grid; justify-items: center; align-content: start; gap: 2px; margin: 0; text-align: center; color: rgb(var(--color-text-3)); font-size: var(--font-12); }

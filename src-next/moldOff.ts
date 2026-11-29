@@ -13,6 +13,8 @@ const fromUrl = (): string[] => {
   const q = new URLSearchParams(window.location.search)
   const list = (q.get('off') ?? '').split(',').filter(Boolean)
   if (q.get('evenGap') === 'stem' && !list.includes('evenGap')) list.push('evenGap')
+  // 사다리 바닥 `?floor=flat` = 민짜 칸(`moldFloor.ts`의 notoJamo).
+  if (q.get('floor') === 'flat' && !list.includes('notoJamo')) list.push('notoJamo')
   return list
 }
 
