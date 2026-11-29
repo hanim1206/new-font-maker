@@ -12,11 +12,11 @@ describe('평균 칸 바닥', () => {
     const { bundle: made, count } = avgFloorOf(bundle, { schema: 'safe-zone-floor-v1', source: '시험', targets: { 't.a': { right: { value: 90, why: '무게중심 거리' } } }, thickness: {}, medialEffects: { 't.a': { right: { ㅘ: { value: -30 } } } } })
     const layer = made.model.targets['t.a'].layers.right
     expect(layer.representative).toBe(90)
-    expect(layer.effects.initial).toEqual({})
+    expect(layer.effects.initial).toEqual({ ㄱ: 5 })
     expect(layer.effects.medial).toEqual({ ㅘ: -30 })
-    expect(layer.interaction?.applied).toBe(false)
+    expect(layer.interaction?.applied).toBe(true)
     expect(made.thickness.ㅏ.outerPillar).toBe(0.08)
-    expect(count).toEqual({ filled: 2, borrowed: 1, why: 1 })
+    expect(count).toEqual({ filled: 2, borrowed: 2, why: 1 })
   })
   it('바닥 스위치는 셋 중 하나만 켜진다', () => {
     const avg = withFloorKind(['evenGap', 'notoJamo'], 'avg')

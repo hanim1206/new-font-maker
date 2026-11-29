@@ -15,8 +15,8 @@ const fromUrl = (): string[] => {
   if (q.get('evenGap') === 'stem' && !list.includes('evenGap')) list.push('evenGap')
   // 사다리 바닥 `?floor=flat` = 민짜 칸(`moldFloor.ts`의 notoJamo).
   if (q.get('floor') === 'flat' && !list.includes('notoJamo')) list.push('notoJamo')
-  // `?floor=avg` = 평균 칸(민짜 칸 + avgFloor).
-  if (q.get('floor') === 'avg') { if (!list.includes('notoJamo')) list.push('notoJamo'); if (!list.includes('avgFloor')) list.push('avgFloor') }
+  // 바닥 기본 = 평균 칸(avgFloor, 하니무스 2026-11-29 「평균을 기본으로」). `?floor=noto`면 노토 칸.
+  if (q.get('floor') !== 'noto' && q.get('floor') !== 'flat' && !list.includes('avgFloor')) list.push('avgFloor')
   return list
 }
 

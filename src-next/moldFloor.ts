@@ -32,7 +32,8 @@ export function withFloorLevel(list: readonly string[], level: FloorLevel, useAv
 
 /** 바닥 고르기 단추 셋(하니무스 순서 민짜 · 평균 · 노토). 층 쌓기 줄에서 다른 층을 고르면 셋 다 안 눌린 채로 둔다. */
 export type FloorKind = 'flat' | 'avg' | 'noto'
-const KIND_OF: Record<FloorKind, { level: FloorLevel; avg: boolean }> = { flat: { level: 1, avg: false }, avg: { level: 1, avg: true }, noto: { level: 3, avg: false } }
+// 평균 칸 = 노토 칸과 같은 3층, 값만 평균(거북이 새 판이 닿자 · 받침 덧값과 자모쌍 보정항까지 채움). 하니무스 2026-11-29 「평균을 기본으로」 — 판을 처음 열면 평균 칸.
+const KIND_OF: Record<FloorKind, { level: FloorLevel; avg: boolean }> = { flat: { level: 1, avg: false }, avg: { level: 3, avg: true }, noto: { level: 3, avg: false } }
 export const FLOOR_NAMES: Record<FloorKind, string> = { flat: '민짜 칸', avg: '평균 칸', noto: '노토 칸' }
 export function floorKindOf(list: readonly string[]): FloorKind | null {
   const level = floorLevelOf(list), useAvg = floorAvgOf(list)
@@ -45,7 +46,7 @@ export const FLOOR_LAYERS: { level: FloorLevel; name: string; adds: string; obje
   { level: 0, name: '완전 민짜', adds: '짜임 칸 대푯값 + 홀자 두께', object: 'targets[타깃].layers[짜임].representative · thickness[홀자][역할]' },
   { level: 1, name: '+ 홀자 덧값', adds: '홀자마다 줄기 자리(섞임홀자)', object: 'layers[짜임].effects.medial[홀자]' },
   { level: 2, name: '+ 닿자 덧값', adds: '첫닿자 · 받침마다 칸 크기', object: 'layers[짜임].effects.initial · final[닿자]' },
-  { level: 3, name: '+ 자모쌍 보정항', adds: '자모 짝마다 덧값(노토 27칸)', object: 'layers[짜임].interaction.cells[짝]' },
+  { level: 3, name: '+ 자모쌍 보정항', adds: '자모 짝마다 덧값(27칸)', object: 'layers[짜임].interaction.cells[짝]' },
 ]
 
 interface SafeZoneValue { value: number; why?: string | null }
@@ -115,8 +116,8 @@ export function floorBundleOf(bundle: NotoPresetModelBundle, level: FloorLevel, 
 
 /** 1층(민짜 칸), 노토 값. */
 export const flatFloorOf = (bundle: NotoPresetModelBundle): NotoPresetModelBundle => floorBundleOf(bundle, 1, false).bundle
-/** 1층(평균 칸), 평균 값. */
-export const avgFloorOf = (bundle: NotoPresetModelBundle, zone: SafeZoneFloor = SAFE_ZONE_FLOOR): FloorResult => floorBundleOf(bundle, 1, true, zone)
+/** 평균 칸(3층, 평균 값). */
+export const avgFloorOf = (bundle: NotoPresetModelBundle, zone: SafeZoneFloor = SAFE_ZONE_FLOOR): FloorResult => floorBundleOf(bundle, 3, true, zone)
 
 /**
  * 2′ 층(하니무스 2026-11-29 승인, 거북이 무게중심 공식): 2층에서 ㅏ 짜임(right) 첫닿자 오른쪽 면만 공식 자리로 바꾼다.
