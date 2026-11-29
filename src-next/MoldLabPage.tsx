@@ -1270,8 +1270,9 @@ const PART_NAMES: Record<Part, string> = { CH: '첫닿자', JU: '홀자', JU_H: 
 
 interface Snapshot { edits: LayoutEdits; look: Look }
 
-export function MoldLabPage() {
-  const [step, setStep] = useState<Step>('draw')
+/** `startStep`: 처음 열 단계. 보정 작업판 미리보기는 인상 잡기(`shape`)로 연다(하니무스 2026-11-29). */
+export function MoldLabPage({ startStep = 'draw' }: { startStep?: Step } = {}) {
+  const [step, setStep] = useState<Step>(startStep)
   // `?s=문장`으로 처음 문장을 정할 수 있다(확인용).
   const [sentence, setSentence] = useState(() => new URLSearchParams(window.location.search).get('s')?.trim() || FIRST_SENTENCE)
   // 원본(`moldOrigin.ts`): 써 넣은 적이 있으면 화면은 원본 + 판 값, 판은 마지막으로 써 넣은 값에서 시작한다.
