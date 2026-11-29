@@ -1,6 +1,6 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { beginOffScope, endOffScope, off, useBoardOff } from './moldOff'
-import { AVG_FLOOR_SWITCH, floorBundleOf, type FloorLevel } from './moldFloor'
+import { AVG_FLOOR_SWITCH, FORMULA_SWITCH, floorBundleOf, formulaBundleOf, type FloorLevel } from './moldFloor'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import { Check, ChevronRight, Dices, RotateCcw, Undo2 } from 'lucide-react'
 import { SvgRenderer } from '../src/renderers/SvgRenderer'
@@ -137,7 +137,8 @@ function useGlyphBase(char: string, drawn: Drawn | undefined) {
   const { bundle } = useNotoModel()
   const level: FloorLevel = off('floorBare') ? 0 : off('notoJamo') ? 1 : off('floorPairless') ? 2 : 3
   const avgFloor = off(AVG_FLOOR_SWITCH)
-  const floorModel = useMemo(() => (!bundle || (level === 3 && !avgFloor) ? undefined : floorBundleOf(bundle, level, avgFloor).bundle), [level, avgFloor, bundle])
+  const formula = level === 2 && off(FORMULA_SWITCH)
+  const floorModel = useMemo(() => (!bundle || (level === 3 && !avgFloor) ? undefined : formula ? formulaBundleOf(bundle, avgFloor) : floorBundleOf(bundle, level, avgFloor).bundle), [level, avgFloor, formula, bundle])
   const { placement } = useContextPlacement(syllable, schema, effective, origin?.layout, floorModel)
   return { syllable, effective, placement, padding, schema }
 }

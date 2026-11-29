@@ -1,5 +1,6 @@
 import type { NotoPresetModelBundle } from './notoPreset'
 import safeZone from './safeZoneFloor.json'
+import formulaRight from './formulaInitialRight.json'
 
 /**
  * 사다리 바닥(하니무스 2026-11-29). 칸 값은 네 층을 쌓아 만든다 — 사다리는 「완전 민짜 → 보정 완성」을 층마다 보여 준다.
@@ -17,7 +18,8 @@ export type FloorLevel = 0 | 1 | 2 | 3
 export const FLOOR_SWITCH = 'notoJamo'
 export const AVG_FLOOR_SWITCH = 'avgFloor'
 const LEVEL_SWITCHES: Record<FloorLevel, string | null> = { 0: 'floorBare', 1: FLOOR_SWITCH, 2: 'floorPairless', 3: null }
-const ALL_FLOOR_SWITCHES = ['floorBare', FLOOR_SWITCH, 'floorPairless', AVG_FLOOR_SWITCH]
+export const FORMULA_SWITCH = 'floorFormula'
+const ALL_FLOOR_SWITCHES = ['floorBare', FLOOR_SWITCH, 'floorPairless', AVG_FLOOR_SWITCH, FORMULA_SWITCH]
 
 export const floorLevelOf = (list: readonly string[]): FloorLevel => (list.includes('floorBare') ? 0 : list.includes(FLOOR_SWITCH) ? 1 : list.includes('floorPairless') ? 2 : 3)
 export const floorAvgOf = (list: readonly string[]): boolean => list.includes(AVG_FLOOR_SWITCH)
@@ -115,3 +117,30 @@ export function floorBundleOf(bundle: NotoPresetModelBundle, level: FloorLevel, 
 export const flatFloorOf = (bundle: NotoPresetModelBundle): NotoPresetModelBundle => floorBundleOf(bundle, 1, false).bundle
 /** 1층(평균 칸), 평균 값. */
 export const avgFloorOf = (bundle: NotoPresetModelBundle, zone: SafeZoneFloor = SAFE_ZONE_FLOOR): FloorResult => floorBundleOf(bundle, 1, true, zone)
+
+/**
+ * 2′ 층(하니무스 2026-11-29 승인, 거북이 무게중심 공식): 2층에서 ㅏ 짜임(right) 첫닿자 오른쪽 면만 공식 자리로 바꾼다.
+ * 틈 = max(바닥 홑 8 · 쌍 5.5, 40.6 − 모양값)(글자 높이 %), ㄷ·ㅌ·ㄹ은 짧은 획 기준. 자리 = 기둥 왼쪽 면 − 틈.
+ * 임시: 기둥 자리는 노토 모델 예측, 공식 틈은 본문 고딕 평균(노토보다 넓음). ㅏ만 맞춰 봤고, 같은 덧값을 쓰는 ㅐ · ㅑ · ㅓ 칸도 같이 움직인다.
+ */
+export interface FormulaFace { value: number; why: string; diff: number }
+export const FORMULA_RIGHT = formulaRight as { source: string; target: string; context: string; faces: Record<string, FormulaFace> }
+export const formulaOf = (list: readonly string[]): boolean => list.includes(FORMULA_SWITCH)
+export const withFormula = (list: readonly string[], useAvg: boolean): string[] => [...withFloorLevel(list, 2, useAvg), FORMULA_SWITCH]
+
+const formulaMemo = new WeakMap<NotoPresetModelBundle, Map<boolean, NotoPresetModelBundle>>()
+export function formulaBundleOf(bundle: NotoPresetModelBundle, useAvg: boolean): NotoPresetModelBundle {
+  const cache = formulaMemo.get(bundle) ?? formulaMemo.set(bundle, new Map()).get(bundle)!
+  const hit = cache.get(useAvg)
+  if (hit) return hit
+  const base = floorBundleOf(bundle, 2, useAvg).bundle
+  const { target, context, faces } = FORMULA_RIGHT
+  const layer = base.model.targets[target]?.layers[context]
+  if (!layer) return base
+  const initial = { ...layer.effects.initial }
+  for (const [jamo, face] of Object.entries(faces)) initial[jamo] = face.value - layer.representative
+  const targets = { ...base.model.targets, [target]: { layers: { ...base.model.targets[target].layers, [context]: { ...layer, effects: { ...layer.effects, initial } } } } }
+  const made = { ...base, model: { ...base.model, targets } } as NotoPresetModelBundle
+  cache.set(useAvg, made)
+  return made
+}

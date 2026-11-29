@@ -10,7 +10,7 @@ import { Pressable } from './components/ui/pressable'
 import { Switch } from './components/ui/switch'
 import { ALL_OFF, LADDER, LADDER_FLOORS, LADDER_GROUPS, toggled, type LadderFloor, type LadderItem } from './moldLadder'
 import { boardOff, keyOf, setOff, useBoardOff } from './moldOff'
-import { FLOOR_LAYERS, FLOOR_NAMES, SAFE_ZONE_FLOOR, floorAvgOf, floorBundleOf, floorKindOf, floorLevelOf, withFloorKind, withFloorLevel, type FloorLevel } from './moldFloor'
+import { FLOOR_LAYERS, FLOOR_NAMES, SAFE_ZONE_FLOOR, floorAvgOf, floorBundleOf, floorKindOf, FORMULA_RIGHT, formulaOf, withFormula, floorLevelOf, withFloorKind, withFloorLevel, type FloorLevel } from './moldFloor'
 import { useNotoModel } from './notoModel'
 import styles from './MoldLabPage.module.css'
 
@@ -129,7 +129,8 @@ export function MoldLadderPanel({ render, char, setChar }: { render: Render; cha
   const useAvg = floorAvgOf(offList)
   const kind = floorKindOf(offList)
   const withFloor = (list: readonly string[]) => withFloorLevel(list, level, useAvg)
-  const floorName = kind ? FLOOR_NAMES[kind] : `${level}층 ${FLOOR_LAYERS[level].name} · ${useAvg ? '평균 값' : '노토 값'}`
+  const formula = level === 2 && formulaOf(offList)
+  const floorName = kind ? FLOOR_NAMES[kind] : `${level}층 ${FLOOR_LAYERS[level].name}${formula ? ' → 2′ 무게중심 공식' : ''} · ${useAvg ? '평균 값' : '노토 값'}`
   const otherName = level === 3 && !useAvg ? FLOOR_NAMES.avg : FLOOR_NAMES.noto
   const zero = keyOf(withFloor(ALL_OFF))
   const otherZero = keyOf(level === 3 && !useAvg ? withFloorKind(ALL_OFF, 'avg') : withFloorKind(ALL_OFF, 'noto'))
@@ -137,15 +138,30 @@ export function MoldLadderPanel({ render, char, setChar }: { render: Render; cha
   const floorCount = useMemo(() => (bundle && useAvg ? floorBundleOf(bundle, level, true) : null), [bundle, level, useAvg])
   // 층 쌓기(하니무스 2026-11-29 「완전 민자부터 보정완성된것까지」 「하나씩 쌓아갈때마다 칸에서 어떻게 글자가 달라지는지」): 0~3층은 보정 없이, 마지막은 3층 + 보정 전체.
   const stack = useMemo(() => [...([0, 1, 2, 3] as FloorLevel[]).map((l) => keyOf(withFloorLevel(ALL_OFF, l, useAvg))), keyOf(withFloorLevel([], 3, useAvg))], [useAvg])
+  // 2′ 층(하니무스 2026-11-29 승인): ㅏ 받침 없는 글자에서 2층 닿자 덧값 대신 거북이 무게중심 공식.
+  const code = char.charCodeAt(0) - 0xac00
+  const initialJamo = code >= 0 && code < 11172 ? 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ'[Math.floor(code / 588)] : ''
+  const isRightA = code >= 0 && code < 11172 && Math.floor((code % 588) / 28) === 0 && code % 28 === 0
+  const formulaFace = isRightA ? FORMULA_RIGHT.faces[initialJamo] : undefined
+  const twoKey = keyOf(withFloorLevel(ALL_OFF, 2, useAvg)), formulaKey = keyOf(withFormula(ALL_OFF, useAvg))
+  const layer2Face = useMemo(() => {
+    if (!bundle || !initialJamo) return undefined
+    const layer = floorBundleOf(bundle, 2, useAvg).bundle.model.targets[FORMULA_RIGHT.target]?.layers[FORMULA_RIGHT.context]
+    return layer ? layer.representative + (layer.effects.initial[initialJamo] ?? 0) : undefined
+  }, [bundle, useAvg, initialJamo])
+  const formulaGap = useMemo(() => {
+    const d = Object.values(FORMULA_RIGHT.faces).map((f) => Math.abs(f.diff))
+    return { near: d.filter((x) => x <= 10).length, all: d.length, mean: d.reduce((a, b) => a + b, 0) / d.length }
+  }, [])
   const stackCounts = useMemo(() => (bundle && useAvg ? ([0, 1, 2, 3] as FloorLevel[]).map((l) => floorBundleOf(bundle, 3, true).parts[(['base', 'medial', 'jamo', 'pair'] as const)[l]]) : null), [bundle, useAvg])
   // 줄마다 "그 줄만 뒤집은" 그림을 그려 지금 그림과 견준다.
   const flips = useMemo(() => LADDER.map((item) => keyOf(toggled(offList, item.off))), [board]) // eslint-disable-line react-hooks/exhaustive-deps
   const [bits, setBits] = useState<Record<string, Uint8Array>>({})
   const reporters = useMemo(() => {
     const out: Record<string, (b: Uint8Array) => void> = {}
-    for (const key of new Set([board, zero, otherZero, ...stack, ...flips])) out[key] = (b) => setBits((now) => ({ ...now, [`${char}|${key}`]: b }))
+    for (const key of new Set([board, zero, otherZero, ...stack, ...(formulaFace ? [twoKey, formulaKey] : []), ...flips])) out[key] = (b) => setBits((now) => ({ ...now, [`${char}|${key}`]: b }))
     return out
-  }, [board, zero, otherZero, stack, flips, char])
+  }, [board, zero, otherZero, stack, flips, char, formulaFace, twoKey, formulaKey])
   const got = (key: string) => bits[`${char}|${key}`]
   const now = got(board)
   const set = (list: readonly string[]) => setOff(list)
@@ -218,6 +234,28 @@ export function MoldLadderPanel({ render, char, setChar }: { render: Render; cha
           })}
         </div>
         <p className={styles.ladderNote}>위는 그 층의 글자, 아래 작은 그림은 앞 층과 겹친 것 — <span className={styles.ladderGrew}>파랑</span>은 늘어난 곳, <span className={styles.ladderShrank}>빨강</span>은 줄어든 곳(두 모양이 겹쳐 그려져 부서져 보일 수 있어요). 그림을 누르면 판이 그 층으로 바뀝니다. 0층은 섞임홀자(과 · 귀)가 부서지는 게 정상입니다 — 홀자 덧값이 줄기 자리를 잡아 줍니다.</p>
+      </div>
+      <div className={styles.ladderStack} data-testid="ladder-formula">
+        <h3 className={styles.ladderGroupName}>2′ 닿자 덧값 대신 무게중심 공식 · ㅏ 받침 없는 글자 · 임시</h3>
+        {formulaFace ? <div className={styles.ladderFormulaRow}>
+          {[{ key: twoKey, name: `2. 닿자 덧값(${useAvg ? '평균' : '노토'} 상수)` }, { key: formulaKey, name: '2′. 무게중심 공식' }].map(({ key, name }) =>
+            <figure key={key} className={styles.ladderStackFig} data-on={board === key || undefined} data-testid={key === formulaKey ? 'ladder-formula-on' : 'ladder-formula-two'}>
+              <Pressable className={styles.ladderStackPick} onClick={() => set(key === formulaKey ? withFormula(ALL_OFF, useAvg) : withFloorLevel(ALL_OFF, 2, useAvg))} aria-label={`${name} 고르기`}>
+                <div className={styles.ladderGlyph}>{render(char, SHOWN, key)}</div>
+              </Pressable>
+              <figcaption><b>{name}</b></figcaption>
+            </figure>)}
+          <figure className={styles.ladderStackFig}>
+            <div className={styles.ladderStackPick}><DiffCanvas before={got(twoKey)} after={got(formulaKey)} /></div>
+            <figcaption>
+              <b>2 → 2′</b>
+              <span>{(() => { const a = got(twoKey), b = got(formulaKey); return a && b ? `${(changedShare(a, b) * 100).toFixed(1)}% 바뀜` : '…' })()}</span>
+              <span>{initialJamo} 오른쪽 면 상수 {layer2Face?.toFixed(0) ?? '…'}u → 공식 {formulaFace.value.toFixed(0)}u ({layer2Face === undefined ? '' : `${formulaFace.value - layer2Face > 0 ? '+' : ''}${(formulaFace.value - layer2Face).toFixed(0)}u`})</span>
+              <span>{formulaFace.why}</span>
+            </figcaption>
+          </figure>
+        </div> : <p className={styles.ladderNote}>「{char}」은 ㅏ 받침 없는 글자가 아니라 공식 칸을 안 그립니다. 가 · 까 · 나 · 다 … 하 중 하나를 넣어 보세요.</p>}
+        <p className={styles.ladderNote}>공식은 ㅏ 짜임 첫닿자 오른쪽 면(initial.roleFaces.right)만 바꿉니다. 틈 = max(바닥 홑 8 · 쌍 5.5, 40.6 − 모양값), 글자 높이 %. ㄷ · ㅌ · ㄹ은 짧은 획 기준. 닿자 19개 중 {formulaGap.near}개가 노토 상수와 10u 안쪽, 평균 차이 {formulaGap.mean.toFixed(0)}u. 크게 다른 ㄸ · ㅃ · ㅍ · ㄱ · ㅆ이 공식 탓인지 면 잡는 법 탓인지는 아직 못 가름(거북이, 가설). 기둥 자리는 노토 모델 예측, 공식 틈은 본문 고딕 평균이라 노토보다 넓음.</p>
       </div>
       <div className={styles.ladderFilter}>
         <span>{char} 에 도는 보정 {LADDER.length - idleCount}개</span>

@@ -276,6 +276,7 @@
 .ladderStackFig[data-on] { outline: 2px solid rgb(var(--color-primary)); }
 .ladderStackPick { display: grid; justify-items: center; gap: 4px; width: 100%; }
 .ladderStackDiff { width: 60%; }
+.ladderFormulaRow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 6px; }
 .ladderStackDiff .ladderDiff { max-width: none; }
 .ladderStackFig figcaption { display: flex; flex-direction: column; gap: 2px; color: rgb(var(--color-text-3)); font-size: var(--font-11); line-height: 1.35; margin-top: 4px; }
 .ladderStackFig figcaption b { color: rgb(var(--color-foreground)); font-size: var(--font-12); }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { NotoPresetModelBundle } from './notoPreset'
-import { avgFloorOf, floorBundleOf, floorKindOf, floorLevelOf, withFloorKind, withFloorLevel } from './moldFloor'
+import { FORMULA_RIGHT, avgFloorOf, floorBundleOf, floorKindOf, floorLevelOf, formulaBundleOf, withFloorKind, withFloorLevel, withFormula } from './moldFloor'
 
 const bundle = {
   model: { targets: { 't.a': { layers: { right: { representative: 100, effects: { initial: { ㄱ: 5 }, medial: { ㅘ: -40 }, final: {} }, defaultThreshold: 10, confidence: 'normal', interaction: { applied: true } } } } } },
@@ -34,5 +34,12 @@ describe('평균 칸 바닥', () => {
     expect(at(3).interaction?.applied).toBe(true)
     expect(floorLevelOf(withFloorLevel(['evenGap'], 0, true))).toBe(0)
     expect(floorKindOf(withFloorLevel([], 2, false))).toBeNull()
+  })
+  it('2′ 공식 층은 ㅏ 첫닿자 오른쪽 면만 공식 자리로 바꾼다', () => {
+    const b = { model: { targets: { 'initial.roleFaces.right': { layers: { right: { representative: 560, effects: { initial: { ㄱ: -48, ㄴ: 9 }, medial: {}, final: {} } } } } } }, thickness: {} } as unknown as NotoPresetModelBundle
+    const layer = formulaBundleOf(b, false).model.targets['initial.roleFaces.right'].layers.right
+    expect(layer.representative + layer.effects.initial.ㄱ).toBeCloseTo(FORMULA_RIGHT.faces.ㄱ.value)
+    expect(floorLevelOf(withFormula(['evenGap'], false))).toBe(2)
+    expect(withFloorLevel(withFormula([], false), 3, false)).toEqual([])
   })
 })
