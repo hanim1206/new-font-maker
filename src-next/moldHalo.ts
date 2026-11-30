@@ -1,3 +1,4 @@
+import { off } from './moldOff'
 import type { BoxConfig, DecomposedSyllable, Part } from '../src/types'
 import { engineGapOf } from './moldGap'
 
@@ -555,7 +556,7 @@ export function finalBoxes(boxes: Boxes, fit: FinalFit | null): Boxes {
 export function haloCorrect(input: { syllable: DecomposedSyllable; boxes: Boxes; strokesOn: (boxes: Boxes) => HaloStroke[]; rule: HaloRule; bodyRight?: number; jamo?: number }): { fit: HaloFit | null; top: TopFit | null; final: FinalFit | null; boxes: Boxes } | null {
   const { syllable, boxes: start, strokesOn, bodyRight, jamo = 1 } = input
   let rule = input.rule
-  const side = haloSideOf(syllable), above = haloTopOf(syllable), final = !!syllable.jongseong && !!start.JO
+  const side = off('haloSide') ? null : haloSideOf(syllable), above = off('haloTop') ? null : haloTopOf(syllable), final = !off('haloFinal') && !!syllable.jongseong && !!start.JO
   if (!side && !above && !final) return null
   // 위(첫닿자 → 보)를 먼저: 첫닿자 키가 정해져야 옆 선을 읽는 높이가 정해진다.
   const top = above ? haloTopFit(strokesOn(start), rule, above) : null
@@ -563,7 +564,7 @@ export function haloCorrect(input: { syllable: DecomposedSyllable; boxes: Boxes;
   const strokes = side || bodyRight !== undefined ? strokesOn(boxes) : []
   // 닿자를 줄였으면(빚기 「닿자 크기」 < 1) 줄이기 전 모양이 넓힐 만큼까지만 넓힌다. 남는 자리로 다시 넓히면
   // 「가」 ㄱ이 키만 줄고 폭은 돌아와 납작해졌다(고양이 잰 표 44×63 → 41×54, 2026-11-27).
-  if (side && jamo < 1 && jamo > 0) rule = { ...rule, widenMax: haloFit(scaleChoseong(strokes, 1 / jamo), rule, side)?.widen ?? 1 }
+  if (side && jamo < 1 && jamo > 0 && !off('jamoWidenCap')) rule = { ...rule, widenMax: haloFit(scaleChoseong(strokes, 1 / jamo), rule, side)?.widen ?? 1 }
   let fit = side ? haloFit(strokes, rule, side) : null
   // 글자 폭이 정해진 곳(폰트 탭 · OTF)은 기둥을 글자 몸통 오른끝까지만 민다. 빚기 화면은 글자 자리를 같이 넓혀서 이 끝이 없다.
   if (fit && fit.push > 0 && bodyRight !== undefined) {

@@ -221,6 +221,7 @@
   background: rgb(var(--color-surface));
   pointer-events: none;
 }
+.rubCell[data-picked] { box-shadow: inset 0 0 0 2px rgb(var(--color-primary)); border-radius: var(--radius-md); }
 .rubEdge {
   position: absolute;
   top: 50%;
@@ -251,7 +252,7 @@
   height: 100dvh;
   min-height: 0;
   overflow: hidden;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
   align-content: stretch;
   gap: 8px;
   padding-block: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-bottom));
@@ -259,3 +260,64 @@
 .page[data-full] .eyebrow { display: none; }
 .page[data-full] .steps { margin-top: 0; }
 .moldActions[data-row] { grid-template-columns: 1fr 1fr 1.4fr; }
+
+/* 보정 사다리(2026-11-29): 문지르기 판 아래 접이식. 펼치면 판이 줄고 사다리 안에서만 스크롤. */
+.ladder { display: grid; min-height: 0; gap: 6px; padding: 4px 8px; border-radius: var(--radius-lg); background: rgb(var(--color-surface)); }
+.ladderTitle { margin: 0; padding: 6px 4px; font-size: var(--font-14); font-weight: var(--weight-bold); }
+.ladderBar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+.ladderSteps { display: flex; flex-wrap: wrap; gap: 4px; }
+.ladderBody { display: grid; gap: 10px; max-height: 46dvh; overflow-y: auto; padding-bottom: 6px; }
+.ladderCompare { display: block; }
+.ladderStack { margin: 10px 0; }
+.ladderStackBar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ladderStackBar h3 { margin-right: auto; }
+.ladderStackRow { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin-top: 6px; }
+.ladderStackFig { margin: 0; border-radius: 10px; padding: 4px; }
+.ladderStackFig[data-on] { outline: 2px solid rgb(var(--color-primary)); }
+.ladderStackPick { display: grid; justify-items: center; gap: 4px; width: 100%; }
+.ladderStackDiff { width: 60%; }
+.ladderFormulaRow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 6px; }
+.ladderStackDiff .ladderDiff { max-width: none; }
+.ladderStackFig figcaption { display: flex; flex-direction: column; gap: 2px; color: rgb(var(--color-text-3)); font-size: var(--font-11); line-height: 1.35; margin-top: 4px; }
+.ladderStackFig figcaption b { color: rgb(var(--color-foreground)); font-size: var(--font-12); }
+.ladderStackFig figcaption code { word-break: break-all; font-size: var(--font-10); }
+.ladderAll { display: inline-flex; align-items: center; gap: 6px; font: inherit; cursor: pointer; }
+.ladderFloorLabel { align-self: center; margin-right: 2px; color: rgb(var(--color-text-3)); font-size: var(--font-12); }
+.ladderSource { flex-basis: 100%; margin: 0; color: rgb(var(--color-text-3)); font-size: var(--font-12); line-height: 1.45; }
+.ladderPick { display: flex; align-items: center; gap: 6px; grid-column: 1 / -1; color: rgb(var(--color-text-3)); font-size: var(--font-12); }
+.ladderPick input { width: 72px; }
+.ladderFig { display: grid; justify-items: center; align-content: start; gap: 2px; margin: 0; text-align: center; color: rgb(var(--color-text-3)); font-size: var(--font-12); }
+.ladderGlyph, .ladderDiff { display: flex; align-items: center; justify-content: center; width: 100%; max-width: 120px; aspect-ratio: 1; height: auto; border-radius: var(--radius-md); background: rgb(var(--color-surface-2)); }
+.ladderGrew { color: rgb(var(--color-primary)); font-weight: var(--weight-bold); }
+.ladderShrank { color: rgb(var(--color-destructive)); font-weight: var(--weight-bold); }
+.ladderGroup { display: grid; gap: 2px; }
+.ladderGroupName { margin: 4px 0 0; color: rgb(var(--color-text-3)); font-size: var(--font-12); font-weight: var(--weight-bold); }
+.ladderRow { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto auto auto; align-items: center; gap: 6px; padding: 4px 0; border-top: 1px solid rgb(var(--color-border)); opacity: .55; }
+.ladderRow[data-on] { opacity: 1; }
+.ladderFilter { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; color: rgb(var(--color-text-3)); font-size: var(--font-12); }
+.ladderNo { color: rgb(var(--color-text-3)); font-size: var(--font-12); font-variant-numeric: tabular-nums; text-align: right; }
+.ladderText { display: grid; gap: 1px; min-width: 0; text-align: left; }
+.ladderName { display: inline-flex; align-items: center; gap: 4px; font-size: var(--font-14); font-weight: var(--weight-bold); }
+.ladderInfoIcon { width: 14px; height: 14px; color: rgb(var(--color-text-3)); }
+.ladderWhy { color: rgb(var(--color-text-3)); font-size: var(--font-12); line-height: 1.35; }
+.ladderCaution { color: rgb(var(--color-warning)); font-size: var(--font-12); }
+.ladderNote { margin: 0; color: rgb(var(--color-text-3)); font-size: var(--font-12); }
+.ladderProbes { position: absolute; left: -10000px; top: 0; width: 1px; height: 1px; overflow: hidden; }
+.ladderProbe { position: relative; display: flex; align-items: center; justify-content: center; width: 120px; height: 120px; }
+.ladderSpec { display: grid; gap: 6px; margin: 0; font-size: var(--font-14); }
+.ladderSpecRow { display: grid; grid-template-columns: 7.5em 1fr; gap: 10px; }
+.ladderExample { color: rgb(var(--color-text-3)); font-size: var(--font-12); font-weight: var(--weight-medium); }
+.ladderRow[data-floor] { opacity: .7; }
+.ladderSpec dt { color: rgb(var(--color-text-3)); font-weight: var(--weight-bold); }
+.ladderSpec dd { margin: 0; line-height: 1.45; }
+.ladderCode { font-size: var(--font-12); word-break: break-all; color: rgb(var(--color-text-3)); }
+
+/* 넓은 화면(하니무스 2026-11-29 "보정사다리 켜는거 우측에 띄워줘"): 인상 잡기에서 사다리를 판 오른쪽 칸에 늘 펼친다. 폰은 판 아래 접이식 그대로. */
+@media (min-width: 900px) {
+  .page[data-full] { width: min(1040px, 100%); grid-template-columns: minmax(0, 480px) minmax(0, 1fr); column-gap: 16px; }
+  .page[data-full] > * { grid-column: 1; }
+  .page[data-full] > .ladder { grid-column: 2; grid-row: 1 / -1; align-content: start; overflow: hidden; }
+  .page[data-full] > .ladder .ladderBody { max-height: none; min-height: 0; overflow-y: auto; }
+  .page[data-full] > .ladder[data-side] { grid-template-rows: auto minmax(0, 1fr); }
+}
+.ladderSpread { align-self: center; color: rgb(var(--color-warning)); font-size: var(--font-12); cursor: help; }
