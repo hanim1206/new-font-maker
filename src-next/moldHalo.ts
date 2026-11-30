@@ -441,7 +441,7 @@ function kkokjiTopOf(strokes: readonly HaloStroke[], chTop: number, chBottom: nu
     for (const [a, b] of segsOf(stroke)) {
       const l = Math.hypot(b.x - a.x, b.y - a.y)
       if (l < 1e-9 || ((b.x - a.x) / l) ** 2 > 0.1) continue
-      const top = Math.min(a.y, b.y), bot = Math.max(a.y, b.y), t = segThick(stroke, a, b)
+      const t = segThick(stroke, a, b), top = Math.min(a.y, b.y) - capReachOf(stroke, t / 2), bot = Math.max(a.y, b.y)
       // 보 위에서 끝나고(보까지 내려오는) 첫닿자 밑변 아래 가까이에서 시작하는 짧은 세로 — 기둥(ㅐ)은 첫닿자 위까지 올라가 뺀다.
       if (bot < barY - t || top > barY || top < chTop + 0.25 * (chBottom - chTop)) continue
       const x = (a.x + b.x) / 2
@@ -453,16 +453,20 @@ function kkokjiTopOf(strokes: readonly HaloStroke[], chTop: number, chBottom: nu
 /** x 띠 안에서 획 잉크의 가장 낮은 y(토막 사각형 모서리까지). */
 function inkBottomIn(strokes: readonly HaloStroke[], x0: number, x1: number): number | null {
   let low: number | null = null
-  for (const stroke of strokes) for (const [a, b] of segsOf(stroke)) {
+  for (const stroke of strokes) segsOf(stroke).forEach(([a, b], at, segs) => {
     const l = Math.hypot(b.x - a.x, b.y - a.y)
-    if (l < 1e-9) continue
-    const half = segThick(stroke, a, b) / 2, ux = (b.x - a.x) / l
-    if (Math.max(a.x, b.x) + half < x0 || Math.min(a.x, b.x) - half > x1) continue
-    const y = Math.max(a.y, b.y) + half * Math.abs(ux)
+    if (l < 1e-9) return
+    const half = segThick(stroke, a, b) / 2, ux = (b.x - a.x) / l, uy = (b.y - a.y) / l
+    if (Math.max(a.x, b.x) + half < x0 || Math.min(a.x, b.x) - half > x1) return
+    // 열린 획의 아래 끝이 각진 · 둥근 끝이면 반 두께만큼 더 나간다(굵기 끝 ㄲ 줄기 끝 — 빼고 재면 꼭지와 붙었다).
+    const lowEnd = uy >= 0 ? at === segs.length - 1 : at === 0
+    const y = Math.max(a.y, b.y) + half * Math.abs(ux) + (lowEnd ? capReachOf(stroke, half) * Math.abs(uy) : 0)
     low = low === null ? y : Math.max(low, y)
-  }
+  })
   return low
 }
+/** 열린 획 끝이 중심선 끝 너머로 나가는 길이(각진 · 둥근 끝 = 반 두께, 잘린 끝 · 닫힌 획 = 0). */
+const capReachOf = (stroke: HaloStroke, half: number) => (stroke.closed || stroke.cap === 'butt' ? 0 : half)
 /** 위 흐림 선 결과: 첫닿자 잉크 밑변을 위로 올릴 양(+ 줄임 · − 늘림, 글자 칸 좌표)과 잉크 윗변 · 밑변. */
 export interface TopFit {
   /** 선 − 보 윗변, 글자 키의 몫(+ 답답 · − 자리 남음). 고치기 전. */
@@ -507,8 +511,15 @@ export function haloTopFit(strokes: readonly HaloStroke[], rule: HaloRule, top: 
   // 늘릴 때는 보와 바닥 틈을 남기고, 어느 쪽이든 첫닿자 키의 몫 끝까지만.
   move = Math.max(move, chInk.y1 - (bar.y - TOP_FLOOR * H))
   move = Math.max(-TOP_LIMIT * height, Math.min(TOP_LIMIT * height, move))
-  // 꼭지(보 위로 선 짧은 줄기)와 첫닿자 사이에도 엔진 틈 바닥을 — 「꽤」 ㄲ 두 줄기 사이로 꼭지가 올라와 「ㅍ」처럼 읽혔다(다람쥐 검수 2026-11-28).
-  const kk = kkokjiTopOf(strokes, chInk.y0, chInk.y1, bar.y)
+  return { err, move: kkokjiMove(strokes, ch, chInk, bar.y, move), top: chInk.y0, bottom: chInk.y1 }
+}
+/**
+ * 꼭지(보 위로 선 짧은 줄기)와 첫닿자 사이에도 엔진 틈 바닥을 — 「꽤」 ㄲ 두 줄기 사이로 꼭지가 올라와 「ㅍ」처럼 읽혔다(다람쥐 검수 2026-11-28).
+ * 첫닿자 칸을 윗변을 두고 세로로 줄이는 양(`move`)을 꼭지 자리만큼 늘리고, 첫닿자 속이 엔진 틈 바닥 아래로 막히지 않을 만큼만 준다.
+ */
+function kkokjiMove(strokes: readonly HaloStroke[], ch: readonly HaloStroke[], chInk: { y0: number; y1: number }, barY: number, move: number): number {
+  const height = chInk.y1 - chInk.y0
+  const kk = kkokjiTopOf(strokes, chInk.y0, chInk.y1, barY)
   if (kk) {
     // 꼭지 위(양옆 틈 바닥만큼 넓힌 띠), 그리고 꼭지가 양쪽 줄기 사이에 끼면(꽈 · 꽝 ㄲ — 「ㅍ」처럼 읽힘) 덜 내려온 쪽 줄기까지 꼭지 위로.
     // 한쪽에만 줄기가 있는 것(고 ㄱ)은 폰트도 꼭지 옆으로 내려온다.
@@ -521,7 +532,29 @@ export function haloTopFit(strokes: readonly HaloStroke[], rule: HaloRule, top: 
   }
   // 줄일 때는 첫닿자 속이 엔진 틈 바닥 아래로 막히지 않을 만큼만.
   if (move > 0) move = Math.min(move, (1 - squashFloorOf(ch)) * height)
-  return { err, move, top: chInk.y0, bottom: chInk.y1 }
+  return move
+}
+/**
+ * 틈 규칙 「남은 자리 비례」(`moldRoom`)는 첫닿자 칸을 옮기기만 해 꼭지 자리를 못 본다 — 그 뒤에 꼭지 몫만 따로 (위 흐림 선과 같은 셈).
+ * 보는 첫닿자 가운데보다 아래에서 가장 긴 가로 토막. 꼭지가 없거나 이미 틈이 있으면 null.
+ */
+export function kkokjiFit(strokes: readonly HaloStroke[]): TopFit | null {
+  const ch = strokes.filter((s) => s.part === 'CH'), chInk = inkOf(ch)
+  if (!chInk) return null
+  let bar: { y: number; len: number } | null = null
+  for (const stroke of strokes) {
+    if (stroke.part === 'CH' || stroke.part === 'JO') continue
+    for (const [a, b] of segsOf(stroke)) {
+      const l = Math.hypot(b.x - a.x, b.y - a.y)
+      if (l < 1e-9 || ((b.y - a.y) / l) ** 2 > 0.1) continue
+      const y = Math.min(a.y, b.y) - segThick(stroke, a, b) / 2
+      if (y <= (chInk.y0 + chInk.y1) / 2) continue
+      if (!bar || l > bar.len) bar = { y, len: l }
+    }
+  }
+  if (!bar) return null
+  const move = kkokjiMove(strokes, ch, chInk, bar.y, 0)
+  return move > 1e-6 ? { err: 0, move, top: chInk.y0, bottom: chInk.y1 } : null
 }
 /** 위 흐림 선: 첫닿자 칸을 잉크 윗변을 두고 세로로만 늘이거나 줄인다. */
 export function topBoxes(boxes: Boxes, fit: TopFit | null): Boxes {
