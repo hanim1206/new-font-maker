@@ -1,3 +1,4 @@
+import { off } from './moldOff'
 import { weightToMultiplier } from '../src/utils/globalStyleUtils'
 import { BLACK_FAMILY, BLACK_STEM_GAIN, BLACK_TOTAL, ENGINE_STEM_TO_HEIGHT } from './moldStack900'
 import { HALO_ENGINE, HALO_SCALE } from './moldHalo'
@@ -795,7 +796,7 @@ export const CENTER_SHARE = { open: { up: 0.12, down: 0.23 }, closed: { up: 0.15
 /** 허리를 올릴 때 첫닿자 칸 키를 이 몫까지만 줄인다. 더 줄이면 획 두께는 그대로라 「봅」 ㅂ · 「몸」 ㅁ이 납작한 막대가 됐다(하니무스 2026-11-27 확인 그림). */
 const CENTER_CH_KEEP = 0.8
 function centerLiftRoom(lift: number, boxes: Partial<Record<Part, BoxConfig>>, layout?: LayoutType): number {
-  if (lift > 0) return boxes.CH ? Math.min(lift, (1 - CENTER_CH_KEEP) * boxes.CH.height) : lift
+  if (lift > 0) return boxes.CH && !off('centerChKeep') ? Math.min(lift, (1 - CENTER_CH_KEEP) * boxes.CH.height) : lift
   if (lift >= 0 || !layout) return lift
   // 받침 글자는 받침 칸 윗변까지 내리고, 그 너머는 받침 윗변을 같이 눌러 받침을 줄인다(`finalPushOf`) — 받침이 처음의 0.65배(닿자 크기 바닥, 폰트 측정)가 될 때까지.
   // 다람쥐 4차(허리선 0에서 「한」 ㅎ이 ㄴ과 겹침) 뒤로 받침 윗변에서 멈췄더니 받침 글자 첫닿자 밑이 0.64까지만 갔다(폰트 95% 0.664, 다람쥐 재검수 4번).
@@ -919,7 +920,7 @@ export function impressBoxes(boxes: Partial<Record<Part, BoxConfig>>, look: Look
     if (part === 'JO' && finalPush > 0) next = { ...next, y: next.y + finalPush, height: next.height - finalPush }
     // 허리를 올리면 받침 윗변도 같은 만큼 따라 오른다(밑변은 그대로) — 위 덩이와 받침 사이 틈이 그대로라 모든 받침이 같이 움직인다.
     // 예전엔 받침 칸을 두고 받침 위 흐림 선(1% 폭)만 받침을 당겨, 폭을 넘은 글자만 받침이 따라 오르고 나머지는 홀자만 올랐다(하니무스 2026-11-27).
-    if (part === 'JO' && lift > 0) next = { ...next, y: next.y - lift, height: next.height + lift }
+    if (part === 'JO' && lift > 0 && !off('finalFollow')) next = { ...next, y: next.y - lift, height: next.height + lift }
     if (lift !== 0 && layout) {
       const horizontalVowel = !isVertical(layout) && !layout.includes('jungseong-mixed')
       // 첫닿자: 윗변은 그대로, 밑변만 허리선을 따라.
@@ -993,6 +994,7 @@ export const OPEN_END = { right: 0.64, bottom: 0.65, mixed: 0.73 } as const
  * 저장 값은 예전 그대로(1 ~ 0.45) 두고, 그 사이 몫을 이 짜임의 끝(`OPEN_END`)까지로 읽는다.
  */
 export function openFactorOf(open: number, layout?: LayoutType): number {
+  if (off('openWall')) return 1 // 사다리에서 탈네모 끝 값을 끄면 네모 그대로(보정 사전 「끔」 그림과 같다).
   if (open >= 1 || !layout || layout.includes('jongseong') || !layout.startsWith('choseong-jungseong')) return 1
   const end = layout.includes('mixed') ? OPEN_END.mixed : layout.includes('horizontal') ? OPEN_END.bottom : OPEN_END.right
   const t = Math.min(1, (1 - open) / (1 - LOOK_WALL.open[0]))

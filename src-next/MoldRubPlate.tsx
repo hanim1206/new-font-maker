@@ -40,7 +40,7 @@ const RubCell = memo(function RubCell({ char, render }: { char: string; render: 
   return <>{render(char, GLYPH)}</>
 })
 
-export function MoldRubPlate({ look, home, setLook, onBegin, renderGlyph, locks, note }: {
+export function MoldRubPlate({ look, home, setLook, onBegin, renderGlyph, locks, note, picked, onPick }: {
   look: Look
   home: Look
   setLook: (next: Look) => void
@@ -49,6 +49,9 @@ export function MoldRubPlate({ look, home, setLook, onBegin, renderGlyph, locks,
   locks?: Partial<Record<RubKey, number>>
   /** 판 아래 작은 알림(굵기 멈춤 · 넓어짐 등). */
   note?: string
+  /** 톡 누른 글자(보정 사다리가 따라 본다). */
+  picked?: string
+  onPick?: (char: string) => void
 }) {
   const [sel, setSel] = useState(0)
   const key = RUB_KEYS[sel]
@@ -156,7 +159,9 @@ export function MoldRubPlate({ look, home, setLook, onBegin, renderGlyph, locks,
     }
     setEdge(0)
     if (!g.moved) {
-      const next = tapZoom(cam.zoom, cam, cellAt(event), cols, rows, size.w, size.h)
+      const at = cellAt(event), char = batch.rows[at.r]?.[at.c]
+      if (char && char.trim()) onPick?.(char)
+      const next = tapZoom(cam.zoom, cam, at, cols, rows, size.w, size.h)
       if (next) setCam({ zoom: next.zoom, ...next.cam })
       return
     }
@@ -235,7 +240,7 @@ export function MoldRubPlate({ look, home, setLook, onBegin, renderGlyph, locks,
         data-batch={batch.id}
       >
         <div ref={layerRef} className={styles.rubLayer} style={{ width: cols * BASE, height: rows * BASE }}>
-          {batch.rows.map((row, r) => row.map((char, c) => <div key={`${batch.id}-${r}-${c}`} className={styles.rubCell} style={{ left: c * BASE + GAP / 2, top: r * BASE + GAP / 2, width: BASE - GAP, height: BASE - GAP }} data-testid={`rub-cell-${r}-${c}`} data-char={char}>
+          {batch.rows.map((row, r) => row.map((char, c) => <div key={`${batch.id}-${r}-${c}`} className={styles.rubCell} style={{ left: c * BASE + GAP / 2, top: r * BASE + GAP / 2, width: BASE - GAP, height: BASE - GAP }} data-testid={`rub-cell-${r}-${c}`} data-char={char} data-picked={picked === char || undefined}>
             {near(c, r) ? <RubCell char={char} render={renderGlyph} /> : null}
           </div>))}
         </div>
