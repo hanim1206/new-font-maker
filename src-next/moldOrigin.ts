@@ -54,12 +54,17 @@ export function restoreOrigin(origin: Omit<MoldOrigin, 'saved' | 'stamp'>): void
   useJamoStore.setState({ choseong: structuredClone(origin.choseong), jungseong: structuredClone(origin.jungseong), jongseong: structuredClone(origin.jongseong) })
 }
 
+/** 원본 꼴인지(이 기기 저장분 · 계정 폰트의 `mold` 둘 다 이걸로 거른다). */
+export function isMoldOrigin(value: unknown): value is MoldOrigin {
+  const v = value as Partial<MoldOrigin> | null
+  return !!v && typeof v === 'object' && !!v.layout && !!v.choseong && !!v.jungseong && !!v.jongseong && !!v.style && !!v.saved && typeof v.stamp === 'string'
+}
 export function readOrigin(): MoldOrigin | null {
   try {
     const raw = window.localStorage.getItem(KEY)
     if (!raw) return null
-    const value = JSON.parse(raw) as MoldOrigin
-    return value && value.layout && value.choseong && value.saved && typeof value.stamp === 'string' ? value : null
+    const value: unknown = JSON.parse(raw)
+    return isMoldOrigin(value) ? value : null
   } catch {
     return null
   }

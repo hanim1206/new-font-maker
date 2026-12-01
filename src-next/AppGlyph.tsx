@@ -57,11 +57,11 @@ export function AppGlyph({ char, size, className, strokeColorOf, jungseongOverri
     globalPadding,
     paddingOverrides[syllable.layoutType],
   )
-  const { placement: modelPlacement } = useContextPlacement(syllable, schema, globalStyle)
+  const { placement: modelPlacement, hand } = useContextPlacement(syllable, schema, globalStyle)
   // 흐림 선: OTF 추출(`placementResolverOf`)과 같은 함수로 글자마다 다시 센다 — 폰트 탭 · 검수 격자와 파일이 같다.
   const { weight, linecap, linejoin, strokeStyle, halo } = globalStyle
   const bodyRight = 1 - (schema.padding?.right ?? 0)
-  const placement = useMemo(() => haloPlacementOf(syllable, modelPlacement, { weight, linecap, linejoin, strokeStyle, halo }, bodyRight), [syllable, modelPlacement, weight, linecap, linejoin, strokeStyle, halo, bodyRight])
+  const placement = useMemo(() => haloPlacementOf(syllable, modelPlacement, { weight, linecap, linejoin, strokeStyle, halo }, bodyRight, hand), [syllable, modelPlacement, weight, linecap, linejoin, strokeStyle, halo, bodyRight, hand])
   const shift = placementShift?.(syllable)
   const boxes = useMemo(() => placement.kind === 'boxes' ? shiftedBoxes(placement.boxes, shift) : undefined, [placement, shift])
 

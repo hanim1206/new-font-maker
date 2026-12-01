@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { effectiveLayoutDelta, layoutDeltaSnapshot, rulesOfPersisted, storedRules, useLayoutDeltaStore } from './layoutDeltaStore'
 import { ruleKey, ruleOfContext, withJamos } from './scopeRule'
 import type { ModelIdentity } from '../src/services/notoVariationModel'
+import { handPartsOf, markedByHand } from '../src/services/contextBoxResolver'
 
 /** 배치 Δ 저장소. 자리는 범위 규칙식 하나이고, 글자 하나의 유효 Δ는 닿는 규칙을 넓은 것부터 더한 것이다. 사용자 Δ만 든다. */
 
@@ -25,6 +26,22 @@ describe('layoutDeltaStore', () => {
     expect(at(ruleOfContext('right')).medial?.JU?.['outerPillar.center']).toBeCloseTo(0.02, 12)
     expect(effectiveLayoutDelta({ rules: rules() }, 각)).toBeUndefined()
     expect(effectiveLayoutDelta({ rules: rules() }, null)).toBeUndefined()
+  })
+
+  it('손 표시: 손으로 옮긴 칸만 달리고, 써 넣기 Δ와 더해도 남고, 되돌려 0이 되면 걷힌다', () => {
+    const { apply } = useLayoutDeltaStore.getState()
+    apply(ruleOfContext('right'), markedByHand({ faces: { CH: { left: -0.01 } }, medial: { JU: { 'outerPillar.center': 0.02 } } }))
+    expect(at(ruleOfContext('right')).hand).toEqual(['CH', 'JU'])
+    // 써 넣기(손 표시 없음)가 같은 범위에 더해도 손 표시는 그대로, 새 칸(JO)에는 안 붙는다.
+    apply(ruleOfContext('right'), { faces: { JO: { top: 0.01 } } })
+    expect(at(ruleOfContext('right')).hand).toEqual(['CH', 'JU'])
+    expect(handPartsOf(effectiveLayoutDelta({ rules: rules() }, 가)).has('JO')).toBe(false)
+    // CH를 손으로 되돌리면 CH 표시가 걷힌다.
+    apply(ruleOfContext('right'), markedByHand({ faces: { CH: { left: 0.01 } } }))
+    expect(at(ruleOfContext('right')).hand).toEqual(['JU'])
+    // 써 넣기만 한 범위에는 손 표시가 없다.
+    apply(ruleOfContext('bottom'), { faces: { CH: { left: 0.01 } } })
+    expect(handPartsOf(effectiveLayoutDelta({ rules: rules() }, 고)).size).toBe(0)
   })
 
   it('유효 Δ = 조건 없는 규칙 + 이 레이아웃', () => {

@@ -24,6 +24,13 @@ describe('틈 규칙 · 남은 자리 비례', () => {
     const boxes = roomBoxes({ CH: { x: 0.1, y: 0.2, width: 0.4, height: 0.5 } }, b)
     expect(boxes.CH!.width).toBe(0.4)
   })
+  it('사용자가 손으로 옮긴 칸은 다시 옮기지 않는다(C037)', () => {
+    const fit = roomFit(syl('ㄱ', 'ㅏ'), strokes(0.15, 0.82), 0)!
+    const ch = { x: 0.1, y: 0.2, width: 0.4, height: 0.5 }
+    expect(fit.dx).not.toBe(0)
+    expect(roomBoxes({ CH: ch }, fit, new Set(['CH'] as const)).CH).toEqual(ch)
+    expect(roomBoxes({ CH: ch }, fit, new Set(['JO'] as const)).CH).not.toEqual(ch)
+  })
   it('틈이 최소보다 좁으면 바깥으로 민다(400 11px)', () => {
     const fit = roomFit(syl('ㄱ', 'ㅏ'), strokes(0.05, 0.6, 0.55), 0)!
     expect(fit.pushed).toBeGreaterThan(0)

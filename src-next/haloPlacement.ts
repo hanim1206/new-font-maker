@@ -2,7 +2,7 @@ import { flattenStrokeCenterline } from '../src/services/brushGeometry'
 import { contrastWidthOf } from '../src/services/flatStrokeGeometry'
 import { resolveGlyphInkPrimitives } from '../src/services/glyphInkResolver'
 import type { GlobalStyle } from '../src/stores/globalStyleStore'
-import type { DecomposedSyllable, StrokeDataV2 } from '../src/types'
+import type { DecomposedSyllable, Part, StrokeDataV2 } from '../src/types'
 import { weightToMultiplier } from '../src/utils/globalStyleUtils'
 import { HALO_ENGINE, haloCorrect, type HaloStroke } from './moldHalo'
 import type { GlyphPlacement } from './notoModel'
@@ -35,7 +35,8 @@ export function haloGrownOf(style: HaloStyle): number {
  * 한 글자 배치에 흐림 선을 입힌다. 칸으로 안 풀린 글자 · 범위 밖 · 굵은 글자는 받은 그대로 돌려준다.
  * `bodyRight`(글자 칸 좌표, 1 − 오른 여백): 글자 폭이 고정이라 기둥 밀기는 여기까지만 — 옆 글자와 안 겹치게.
  */
-export function haloPlacementOf(syllable: DecomposedSyllable, placement: GlyphPlacement, style: HaloStyle, bodyRight?: number): GlyphPlacement {
+/** `keep`: 사용자가 손으로 옮긴 칸. 흐림 선이 그 칸을 다시 옮기지 않는다(C037). */
+export function haloPlacementOf(syllable: DecomposedSyllable, placement: GlyphPlacement, style: HaloStyle, bodyRight?: number, keep?: ReadonlySet<Part>): GlyphPlacement {
   if (placement.kind !== 'boxes') return placement
   const grown = haloGrownOf(style)
   if (grown > HEAVY_FROM) return placement
@@ -46,6 +47,6 @@ export function haloPlacementOf(syllable: DecomposedSyllable, placement: GlyphPl
   const strokesOn = (boxes: typeof placement.boxes): HaloStroke[] => resolveGlyphInkPrimitives({ syllable, placement: { kind: 'boxes', boxes }, weightMultiplier: 1, globalLinecap: style.linecap, globalLinejoin: style.linejoin, horizontalInkBounds: { min: 0, max: 1 } })
     .primitives.map((primitive) => ({ part: primitive.source.part, points: flattenStrokeCenterline(primitive.stroke as StrokeDataV2, primitive.box), thickness: primitive.stroke.thickness * m, closed: primitive.stroke.closed, cap: (primitive.stroke as StrokeDataV2).linecap ?? style.linecap, ...(thick ? { thick } : {}) }))
   const knobs: { ease: number; spread: number; jamo?: number } = style.halo ?? HALO_ENGINE
-  const out = haloCorrect({ syllable, boxes: placement.boxes, strokesOn, rule: { ease: knobs.ease, spread: knobs.spread, grown }, bodyRight, jamo: knobs.jamo })
+  const out = haloCorrect({ syllable, boxes: placement.boxes, strokesOn, rule: { ease: knobs.ease, spread: knobs.spread, grown }, bodyRight, jamo: knobs.jamo, keep })
   return out && out.boxes !== placement.boxes ? { kind: 'boxes', boxes: out.boxes } : placement
 }

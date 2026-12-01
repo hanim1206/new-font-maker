@@ -586,10 +586,14 @@ export function finalBoxes(boxes: Boxes, fit: FinalFit | null): Boxes {
  * 흐림 선 세 방향(첫닿자↔기둥 · 받침 위)을 한 글자 칸에 입힌다. 빚기 화면과 내보내기(`haloPlacement.ts`)가 이 한 함수를 같이 써서
  * 화면과 파일이 안 갈라진다(실험 6-앞, 2026-11-25). `strokesOn`은 그 칸에 그려질 잉크(중심선 + 두께). 고칠 것이 없으면 null.
  */
-export function haloCorrect(input: { syllable: DecomposedSyllable; boxes: Boxes; strokesOn: (boxes: Boxes) => HaloStroke[]; rule: HaloRule; bodyRight?: number; jamo?: number }): { fit: HaloFit | null; top: TopFit | null; final: FinalFit | null; boxes: Boxes } | null {
-  const { syllable, boxes: start, strokesOn, bodyRight, jamo = 1 } = input
+export function haloCorrect(input: { syllable: DecomposedSyllable; boxes: Boxes; strokesOn: (boxes: Boxes) => HaloStroke[]; rule: HaloRule; bodyRight?: number; jamo?: number; keep?: ReadonlySet<Part> }): { fit: HaloFit | null; top: TopFit | null; final: FinalFit | null; boxes: Boxes } | null {
+  const { syllable, boxes: start, strokesOn, bodyRight, jamo = 1, keep } = input
   let rule = input.rule
-  const side = off('haloSide') ? null : haloSideOf(syllable), above = off('haloTop') ? null : haloTopOf(syllable), final = !off('haloFinal') && !!syllable.jongseong && !!start.JO
+  // 사용자가 손으로 옮긴 칸(`keep`)은 안 옮긴다(C037). 위는 첫닿자, 받침 위는 받침을 옮기므로 그 방향을 건너뛴다.
+  // 옆은 두 칸을 따로: 첫닿자를 옮겼으면 넓힘만, 홀자를 옮겼으면 밂만 뺀다 — 손 안 댄 칸에는 보정이 그대로 걸린다(다람쥐 검수 2026-12-01).
+  const kept = (...parts: Part[]) => !!keep && parts.some((part) => keep.has(part))
+  const keepCh = kept('CH'), keepJu = kept('JU', 'JU_H', 'JU_V')
+  const side = off('haloSide') || (keepCh && keepJu) ? null : haloSideOf(syllable), above = off('haloTop') || kept('CH') ? null : haloTopOf(syllable), final = !off('haloFinal') && !kept('JO') && !!syllable.jongseong && !!start.JO
   if (!side && !above && !final) return null
   // 위(첫닿자 → 보)를 먼저: 첫닿자 키가 정해져야 옆 선을 읽는 높이가 정해진다.
   const top = above ? haloTopFit(strokesOn(start), rule, above) : null
@@ -599,6 +603,8 @@ export function haloCorrect(input: { syllable: DecomposedSyllable; boxes: Boxes;
   // 「가」 ㄱ이 키만 줄고 폭은 돌아와 납작해졌다(고양이 잰 표 44×63 → 41×54, 2026-11-27).
   if (side && jamo < 1 && jamo > 0 && !off('jamoWidenCap')) rule = { ...rule, widenMax: haloFit(scaleChoseong(strokes, 1 / jamo), rule, side)?.widen ?? 1 }
   let fit = side ? haloFit(strokes, rule, side) : null
+  if (fit && keepCh && fit.widen !== 1) fit = { ...fit, widen: 1 }
+  if (fit && keepJu && fit.push !== 0) fit = { ...fit, push: 0 }
   // 글자 폭이 정해진 곳(폰트 탭 · OTF)은 기둥을 글자 몸통 오른끝까지만 민다. 빚기 화면은 글자 자리를 같이 넓혀서 이 끝이 없다.
   if (fit && fit.push > 0 && bodyRight !== undefined) {
     const right = inkOf(strokes.filter((stroke) => stroke.part !== 'CH' && stroke.part !== 'JO'))?.x1 ?? -Infinity

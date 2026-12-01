@@ -252,6 +252,14 @@ describe('저장 형식 1.5', () => {
     expect(parseAndMigrateFontData({ ...withDelta, preset: 'noto-sans-kr' }).ok).toBe(false)
   })
 
+  it('1.5의 빚기 원본(mold)은 그대로 두고, 객체가 아니면 막는다', () => {
+    const mold = { layout: { rules: {} }, choseong: {}, jungseong: {}, jongseong: {}, style: {}, saved: { look: { weight: 1.2 }, edits: {}, raws: {} }, stamp: '1:a' }
+    const ok = parseAndMigrateFontData({ ...structuredClone(baseFont), mold })
+    expect(ok.ok && ok.data.mold).toEqual(mold)
+    expect(parseAndMigrateFontData({ ...structuredClone(baseFont), mold: [] }).ok).toBe(false)
+    expect(parseAndMigrateFontData({ ...structuredClone(baseFont), mold, version: '1.4.0' }).ok).toBe(false)
+  })
+
   it('모으기에 레이아웃 조정과 preset이 들어간다', () => {
     useLayoutDeltaStore.getState().restore(DELTA)
     const data = collectAccountFontData()

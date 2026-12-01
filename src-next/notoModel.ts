@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { create } from 'zustand'
-import { identityOfSyllable, resolveContextBoxes, resolveInDesignBody } from '../src/services/contextBoxResolver'
+import { handPartsOf, identityOfSyllable, resolveContextBoxes, resolveInDesignBody } from '../src/services/contextBoxResolver'
 import type { ContextBoxDelta, ContextBoxResolution } from '../src/services/contextBoxResolver'
 import type { GlyphInkPlacement } from '../src/services/notoGlyphXor'
 import { stemScaleOf } from '../src/services/strokeRenderGeometry'
 import type { ModelIdentity } from '../src/services/notoVariationModel'
 import type { GlobalStyle } from '../src/stores/globalStyleStore'
-import type { DecomposedSyllable, LayoutSchema } from '../src/types'
+import type { DecomposedSyllable, LayoutSchema, Part } from '../src/types'
 import { NOTO_FONT_PRESET } from '../src/types/database'
 import type { FontPresetId } from '../src/types/database'
 import { houseLayoutFile, isHouseLayoutModel, withHouseRepresentatives } from '../src/services/houseLayoutModel'
@@ -113,13 +113,16 @@ function resolvePlacementBoxes(reference: ContextBoxResolution | null, padding: 
  */
 type PlacementEnds = Pick<GlobalStyle, 'linecap' | 'linejoin'> & { stemScale?: number; strokeStyle?: GlobalStyle['strokeStyle'] }
 
-type PlacementResult = { placement: GlyphPlacement; resolution: ContextBoxResolution | null; referencePlacement: GlyphPlacement }
+/** `hand`: 사용자가 손으로 옮긴 칸(보정이 다시 옮기지 않는다, `haloPlacementOf`). */
+type PlacementResult = { placement: GlyphPlacement; resolution: ContextBoxResolution | null; referencePlacement: GlyphPlacement; hand: ReadonlySet<Part> }
+
+const NO_HAND: ReadonlySet<Part> = new Set()
 
 /** 가벼운 쪽: 풀린 상자를 렌더러가 받는 모양으로 싼다. `referencePlacement`는 네모꼴을 얹기 전 자리다 — Noto 고스트(기준 틀 좌표)와 견줄 때만 쓴다. */
-function placementResultOf(resolved: ReturnType<typeof resolvePlacementBoxes>, schema: LayoutSchema): PlacementResult {
+function placementResultOf(resolved: ReturnType<typeof resolvePlacementBoxes>, schema: LayoutSchema, hand: ReadonlySet<Part> = NO_HAND): PlacementResult {
   const { reference, resolution } = resolved
-  if (resolution?.complete && reference) return { placement: { kind: 'boxes', boxes: resolution.boxes }, resolution, referencePlacement: { kind: 'boxes', boxes: reference.boxes } }
-  return { placement: { kind: 'schema', schema }, resolution, referencePlacement: { kind: 'schema', schema } }
+  if (resolution?.complete && reference) return { placement: { kind: 'boxes', boxes: resolution.boxes }, resolution, referencePlacement: { kind: 'boxes', boxes: reference.boxes }, hand }
+  return { placement: { kind: 'schema', schema }, resolution, referencePlacement: { kind: 'schema', schema }, hand }
 }
 
 /**
@@ -134,7 +137,7 @@ export function contextPlacementOf(input: {
   ends: PlacementEnds
   delta: ContextBoxDelta | undefined
 }): PlacementResult {
-  return placementResultOf(resolvePlacementBoxes(resolveReferenceBoxes(input), input.schema.padding, input.syllable, input.ends), input.schema)
+  return placementResultOf(resolvePlacementBoxes(resolveReferenceBoxes(input), input.schema.padding, input.syllable, input.ends), input.schema, handPartsOf(input.delta))
 }
 
 /**
@@ -168,6 +171,7 @@ export function useContextPlacement(syllable: DecomposedSyllable, schema: Layout
   const resolved = useMemo(() => resolvePlacementBoxes(reference, stablePadding, stableSyllable, { linecap: globalStyle.linecap, linejoin: globalStyle.linejoin, stemScale }), [reference, stablePadding, stableSyllable, globalStyle.linecap, globalStyle.linejoin, stemScale])
   // 상자로 풀렸으면 스키마는 결과에 안 들어간다. 스키마 객체가 렌더마다 새것이어도 결과 객체는 그대로다.
   const schemaIfNeeded = resolved.resolution?.complete && resolved.reference ? null : schema
-  return useMemo(() => placementResultOf(resolved, schemaIfNeeded ?? schema), [resolved, schemaIfNeeded]) // eslint-disable-line react-hooks/exhaustive-deps
+  const hand = useMemo(() => handPartsOf(delta), [delta])
+  return useMemo(() => placementResultOf(resolved, schemaIfNeeded ?? schema, hand), [resolved, schemaIfNeeded, hand]) // eslint-disable-line react-hooks/exhaustive-deps
 }
 

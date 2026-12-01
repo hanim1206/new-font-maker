@@ -162,12 +162,14 @@ export function parseAndMigrateFontData(value: unknown): FontDataParseResult {
   if (value.version === FONT_DATA_VERSION) {
     allowedKeys.add('layoutDelta')
     allowedKeys.add('preset')
+    allowedKeys.add('mold')
   }
   const issues = Object.keys(value)
     .filter((key) => !allowedKeys.has(key))
     .map((key) => issue('unsupported-field', `$.${key}`, '지원하지 않는 FontData 필드입니다.'))
   issues.push(...validatePayload(value))
   if (value.version === FONT_DATA_VERSION && hasOwn(value, 'layoutDelta')) issues.push(...validateLayoutDelta(value.layoutDelta))
+  if (value.version === FONT_DATA_VERSION && hasOwn(value, 'mold') && !isRecord(value.mold)) issues.push(issue('invalid-field', '$.mold', 'mold는 객체여야 합니다.'))
   if (value.version === FONT_DATA_VERSION && hasOwn(value, 'preset')
     && !(FONT_PRESET_IDS as readonly unknown[]).includes(value.preset)) {
     issues.push(issue('invalid-field', '$.preset', '알 수 없는 preset입니다.'))
