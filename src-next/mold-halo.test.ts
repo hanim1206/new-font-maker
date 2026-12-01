@@ -156,6 +156,13 @@ describe('흐림 선을 화면 · 파일에 같이(실험 6-앞 길 B)', () => {
     expect(free!.fit!.widen).toBeGreaterThan(1)
     expect(shrunk?.fit?.widen).toBeLessThan(free!.fit!.widen)
   })
+  it('사용자가 손으로 옮긴 칸은 다시 옮기지 않는다(C037)', () => {
+    const strokesOn = (on: Partial<typeof boxes>) => dieut(on === boxes ? 0.42 : 0.12 + (0.42 - 0.12) * on.CH!.width / boxes.CH.width)
+    expect(haloCorrect({ syllable: syllable('ㄷ', 'ㅏ'), boxes, strokesOn, rule: { ...HALO_ENGINE, grown: 1 }, keep: new Set(['CH'] as const) })?.boxes ?? boxes).toEqual(boxes)
+    expect(haloCorrect({ syllable: syllable('ㄷ', 'ㅏ'), boxes, strokesOn, rule: { ...HALO_ENGINE, grown: 1 }, keep: new Set(['JU'] as const) })?.boxes ?? boxes).toEqual(boxes)
+    // 받침만 옮겼으면 옆(첫닿자 넓힘)은 그대로 한다.
+    expect(haloCorrect({ syllable: syllable('ㄷ', 'ㅏ'), boxes, strokesOn, rule: { ...HALO_ENGINE, grown: 1 }, keep: new Set(['JO'] as const) })?.fit?.widen).toBeGreaterThan(1)
+  })
   it('범위 밖 글자 · 스키마로 그린 글자 · 굵은 글자는 받은 그대로', () => {
     expect(haloCorrect({ syllable: syllable('ㄲ', 'ㅏ'), boxes, strokesOn: () => [], rule: { ...HALO_ENGINE, grown: 1 } })?.boxes).toBe(boxes)
     expect(haloCorrect({ syllable: syllable('ㅇ', ''), boxes, strokesOn: () => [], rule: { ...HALO_ENGINE, grown: 1 } })).toBeNull()

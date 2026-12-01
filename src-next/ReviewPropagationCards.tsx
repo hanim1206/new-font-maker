@@ -11,6 +11,7 @@ import { matchesRule, ruleFromKey, ruleKey, ruleOfContext } from './scopeRule'
 import { LayoutScopePicker } from './LayoutScopePicker'
 import type { RuleJamoPart, ScopeRule } from './scopeRule'
 import { layoutDeltaOf } from './reviewPropagation'
+import { markedByHand } from '../src/services/contextBoxResolver'
 import type { PropagationEdit, PropagationScope } from './reviewPropagation'
 import styles from './ReviewPropagationCards.module.css'
 
@@ -143,7 +144,7 @@ export function ReviewPropagationCards({ source, edit, changed, fixed, focus, ra
   // 저장 = 지금 범위에 Δ 저장. 편집기가 보선을 놓는 순간 ref로 부른다(상시 저장). 닫힘값은 렌더마다 새로 잡는다(ref 갱신은 값싸다).
   // 다른 범위로 옮기려면 켠 박스의 연필(범위 고치기)이 Δ까지 옮긴다.
   useImperativeHandle(ref, () => ({
-    apply: () => commit(() => { for (const rule of saveTargets) applyDelta(rule, layoutDeltaOf(edit)); onScopeApplied?.(saveTargets) }),
+    apply: () => commit(() => { for (const rule of saveTargets) applyDelta(rule, markedByHand(layoutDeltaOf(edit))); onScopeApplied?.(saveTargets) }),
   }))
   return <section className={styles.section} aria-label="다른 글자에 적용하면" data-testid="review-propagation">
     {/* 옵션 스택 = 쌓인 범위 박스. `옵션 추가`가 새 박스를 만들고, 박스를 누르면 그게 지금 범위다. 지우기는 ×로(Undo 됨). */}

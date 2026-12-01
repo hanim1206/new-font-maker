@@ -68,7 +68,23 @@ export function addFaceDelta(base: FaceDelta | undefined, extra: FaceDelta | und
 export interface ContextBoxDelta {
   faces?: Partial<Record<Part, FacesDelta>>
   medial?: Partial<Record<MedialPart, SemanticDelta>>
+  /**
+   * 사용자가 레이아웃 화면에서 손으로 옮긴 칸. 보정(흐림 선 · 틈 규칙)은 이 칸을 다시 옮기지 않는다(C037 「보정은 사용자 의도를 덮지 않음」).
+   * 빚기 써 넣기가 넣은 Δ에는 없다 — 그 칸은 그릴 때 보정이 다시 센다. 칸 자리 계산에는 안 쓰인다(표시만).
+   */
+  hand?: Part[]
 }
+
+/** 손으로 옮긴 칸 표시를 단다: 변 Δ가 있는 칸, rail Δ가 있는 홀자 칸. */
+export function markedByHand(delta: ContextBoxDelta): ContextBoxDelta {
+  const parts = new Set<Part>(delta.hand ?? [])
+  for (const [part, offsets] of Object.entries(delta.faces ?? {}) as [Part, FacesDelta | undefined][]) if (offsets && Object.values(offsets).some((value) => !isZeroFace(value as FaceDelta))) parts.add(part)
+  for (const [part, rails] of Object.entries(delta.medial ?? {}) as [MedialPart, SemanticDelta | undefined][]) if (rails && Object.values(rails).some((value) => typeof value === 'number' && Math.abs(value) > 1e-12)) parts.add(part)
+  return parts.size ? { ...delta, hand: [...parts].sort() } : delta
+}
+
+/** 한 글자의 유효 Δ에서 손으로 옮긴 칸. */
+export const handPartsOf = (delta: ContextBoxDelta | undefined): ReadonlySet<Part> => new Set(delta?.hand ?? [])
 
 const EMPTY_DELTA: ContextBoxDelta = {}
 
@@ -86,7 +102,8 @@ export function addContextBoxDelta(base: ContextBoxDelta | undefined, extra: Con
     const target = (medial[part] ??= {})
     for (const [key, value] of Object.entries(rails) as [keyof SemanticDelta, number | undefined][]) if (value !== undefined) target[key] = (target[key] ?? 0) + value
   }
-  return { faces, medial }
+  const hand = [...new Set([...(base.hand ?? []), ...(extra.hand ?? [])])].sort()
+  return hand.length ? { faces, medial, hand } : { faces, medial }
 }
 
 /** Δ에 0이 아닌 값이 하나라도 있는지. */

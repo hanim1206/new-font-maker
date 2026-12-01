@@ -226,12 +226,12 @@ export function roomFit(syllable: Pick<DecomposedSyllable, 'choseong' | 'jungseo
 }
 
 type Boxes = Partial<Record<Part, BoxConfig>>
-/** 규칙 결과를 칸에 옮긴다: 첫닿자 칸 · 받침 칸을 통째로 옮긴다(크기 · 모양은 그대로). */
-export function roomBoxes(boxes: Boxes, fit: RoomFit | null): Boxes {
+/** 규칙 결과를 칸에 옮긴다: 첫닿자 칸 · 받침 칸을 통째로 옮긴다(크기 · 모양은 그대로). 사용자가 손으로 옮긴 칸(`keep`)은 그대로 둔다(C037). */
+export function roomBoxes(boxes: Boxes, fit: RoomFit | null, keep?: ReadonlySet<Part>): Boxes {
   if (!fit) return boxes
   const out = { ...boxes }
-  if (out.CH && (fit.dx || fit.dy)) out.CH = { ...out.CH, x: out.CH.x + fit.dx, y: out.CH.y + fit.dy }
-  if (out.JO && fit.finalDx) out.JO = { ...out.JO, x: out.JO.x + fit.finalDx }
+  if (out.CH && !keep?.has('CH') && (fit.dx || fit.dy)) out.CH = { ...out.CH, x: out.CH.x + fit.dx, y: out.CH.y + fit.dy }
+  if (out.JO && !keep?.has('JO') && fit.finalDx) out.JO = { ...out.JO, x: out.JO.x + fit.finalDx }
   return out
 }
 /** 옛 흐림 선 대신 이 규칙을 쓰나. 주소 `?off=roomRule`이면 옛 흐림 선(되돌려 보기용, 사다리에는 없음). */
