@@ -18,6 +18,7 @@ import { familyOfSyllable, hasFamilyStrokes, strokesForFamily } from '../utils/j
 import { easeBendForFamily } from '../utils/giyeokBendEase'
 import { counterKeepStrokeFactors, jamoOfPart } from './counterKeep'
 import { placeStemStroke } from './stemBend'
+import { alignOpenEnds } from './openEndAlign'
 
 const DEFAULT_HORIZONTAL_INK_BOUNDS = { min: 0, max: 1 } as const
 
@@ -211,6 +212,12 @@ export function resolveGlyphInkPrimitives(
     resolvePartPrimitives(glyphId, part, safety.syllable, boxes, input)
   ))
 
+  // 끝 맞추기: 열린 각진 끝이 같은 자소 꺾임과 같은 줄이면 꺾임 바깥선까지 늘린다(ㄹ · ㅌ, `openEndAlign.ts`).
+  // 속공간 지키기는 늘린 끝(그려질 모양)으로 재고, 두께가 정해진 뒤 늘린 길이를 그 두께로 다시 잰다.
+  const align = input.openEndAlign === true
+  const centerlines = primitives
+  if (align) primitives = alignOpenEnds(primitives, input.strokeStyle)
+
   // 속공간 지키기: 굵기 400 초과에서 자소별로 획 두께를 덜 굵게 해 속공간 · 자소 사이 틈을 남긴다.
   // 상자는 원래 두께로 이미 놓였고 여기서는 두께만 굽는다 — 화면 · 부리 · OTF가 전부 이 두께를 그대로 쓴다.
   if (input.counterKeep && input.weightMultiplier > 1 && primitives.length > 0) {
@@ -219,9 +226,12 @@ export function resolveGlyphInkPrimitives(
       input.weightMultiplier,
       input.counterKeep.stemScale,
     )
-    primitives = primitives.map((primitive, index) => (
-      factors[index] === 1 ? primitive : { ...primitive, stroke: { ...primitive.stroke, thickness: primitive.stroke.thickness * factors[index] } }
-    ))
+    if (factors.some((factor) => factor !== 1)) {
+      const thinned = centerlines.map((primitive, index) => (
+        factors[index] === 1 ? primitive : { ...primitive, stroke: { ...primitive.stroke, thickness: primitive.stroke.thickness * factors[index] } }
+      ))
+      primitives = align ? alignOpenEnds(thinned, input.strokeStyle) : thinned
+    }
   }
 
   return {
