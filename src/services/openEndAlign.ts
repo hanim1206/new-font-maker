@@ -37,6 +37,22 @@ export function alignOpenEnds(primitives: Primitive[], strokeStyle?: StrokeRende
   // 자소마다(부위 + 자모) 꺾임 점.
   const keyOf = (primitive: Primitive) => `${primitive.source.part}|${primitive.source.jamoId}`
   const corners = new Map<string, Corner[]>()
+  // 자소마다 다른 획의 토막(앵커끼리 곧은 줄로 본다)과 두께 절반. 끝이 여기 닿아 있으면 이음(ㅋ · ㅌ 가운데 가로)이라 열린 끝이 아니다.
+  const segments = new Map<string, { owner: Primitive; a: { x: number; y: number }; b: { x: number; y: number }; half: number }[]>()
+  for (const primitive of primitives) {
+    const em = primitive.stroke.points.map((point) => emOf(primitive.box, point))
+    const half = primitive.stroke.thickness * primitive.weightMultiplier / 2
+    const list = segments.get(keyOf(primitive)) ?? []
+    for (let j = 1; j < em.length; j++) list.push({ owner: primitive, a: em[j - 1], b: em[j], half })
+    if (primitive.stroke.closed && em.length > 2) list.push({ owner: primitive, a: em[em.length - 1], b: em[0], half })
+    segments.set(keyOf(primitive), list)
+  }
+  const touchesOther = (primitive: Primitive, p: { x: number; y: number }) => (segments.get(keyOf(primitive)) ?? []).some(({ owner, a, b, half }) => {
+    if (owner === primitive) return false
+    const vx = b.x - a.x, vy = b.y - a.y, length2 = vx * vx + vy * vy
+    const t = length2 < 1e-12 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * vx + (p.y - a.y) * vy) / length2))
+    return Math.hypot(p.x - (a.x + t * vx), p.y - (a.y + t * vy)) <= half + 1e-6
+  })
   for (const primitive of primitives) {
     const points = primitive.stroke.points
     const half = primitive.stroke.thickness * primitive.weightMultiplier / 2
@@ -66,6 +82,7 @@ export function alignOpenEnds(primitives: Primitive[], strokeStyle?: StrokeRende
       if (length < 1e-6) continue
       const horizontal = Math.abs(dy) < END_AXIS_SLOPE * Math.abs(dx), vertical = Math.abs(dx) < END_AXIS_SLOPE * Math.abs(dy)
       if (!horizontal && !vertical) continue
+      if (touchesOther(primitive, a)) continue
       const corner = list.find((c) => horizontal
         ? Math.abs(c.x - a.x) < SAME_LINE && Math.abs(c.y - a.y) > SAME_LINE
         : Math.abs(c.y - a.y) < SAME_LINE && Math.abs(c.x - a.x) > SAME_LINE)

@@ -214,7 +214,7 @@ export function resolveGlyphInkPrimitives(
 
   // 끝 맞추기: 열린 각진 끝이 같은 자소 꺾임과 같은 줄이면 꺾임 바깥선까지 늘린다(ㄹ · ㅌ, `openEndAlign.ts`).
   // 속공간 지키기는 늘린 끝(그려질 모양)으로 재고, 두께가 정해진 뒤 늘린 길이를 그 두께로 다시 잰다.
-  const align = input.openEndAlign !== false
+  const align = input.openEndAlign === true
   const centerlines = primitives
   if (align) primitives = alignOpenEnds(primitives, input.strokeStyle)
 

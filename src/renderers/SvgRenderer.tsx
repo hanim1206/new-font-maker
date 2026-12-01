@@ -147,6 +147,7 @@ export function SvgRenderer({
       counterKeep: counterKeepOn ? { stemScale: counterKeepStemScale } : undefined,
       bendEase,
       strokeStyle: globalStyle?.strokeStyle,
+      openEndAlign: true,
     })
     counterKeepVariants.set(counterKeepOn, resolved)
     return resolved

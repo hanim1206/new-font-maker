@@ -555,8 +555,11 @@ export interface ResolveGlyphInkInput {
    * 그릴 획 스타일. 주면 끝 맞추기(`openEndAlign.ts`)가 가로 · 세로 두께 배율(대비 · 세로줄기 배율)까지 맞춘다. 없으면 한 두께로 맞춘다.
    */
   strokeStyle?: StrokeRenderStyle
-  /** 끝 맞추기를 끈다(사다리 비교용). */
-  openEndAlign?: false
+  /**
+   * 끝 맞추기(`openEndAlign.ts`)를 켠다. 그리는 쪽(화면 `SvgRenderer` · OTF `fontExportUtils`)만 켠다.
+   * 칸 보정(흐림 선 · 틈 규칙 등)이 재는 획은 늘리기 전 모양이어야 해서 기본은 끔 — 끝 맞추기는 그림만 바꾸고 칸은 안 바꾼다.
+   */
+  openEndAlign?: boolean
 }
 
 export interface ResolvedGlyphInkResult<

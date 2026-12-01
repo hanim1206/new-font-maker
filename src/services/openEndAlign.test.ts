@@ -29,4 +29,10 @@ describe('끝 맞추기(ㄹ · ㅌ 열린 끝 = 꺾임 바깥선)', () => {
     const [out] = alignOpenEnds([rieul()], { mode: 'brush', brush: { tip: 'round', aspectRatio: 1, angle: 0 }, stemScale: 1.2 } as never)
     expect(out.stroke.points[0].x).toBeCloseTo(0.2 - 0.03 * 1.2, 9)
   })
+  it('다른 획에 닿은 끝(ㅋ 가운데 가로가 기둥에 닿음)은 이음이라 그대로', () => {
+    // ㅋ 꼴: 위 가로 → 오른 기둥(꺾임 0.8, 0.2). 가운데 가로 끝 0.8은 꺾임과 같은 줄이지만 기둥 위에 있다.
+    const kieuk = { ...rieul(), id: 'k1', stroke: { ...rieul().stroke, id: 'k1', points: [{ x: 0.2, y: 0.2 }, { x: 0.8, y: 0.2 }, { x: 0.8, y: 0.8 }] } }
+    const bar = { ...rieul(), id: 'k2', stroke: { ...rieul().stroke, id: 'k2', points: [{ x: 0.2, y: 0.5 }, { x: 0.8, y: 0.5 }] } }
+    expect(alignOpenEnds([kieuk, bar])[1]).toBe(bar)
+  })
 })
