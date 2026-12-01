@@ -754,10 +754,13 @@ function MoldGlyphBody({ offKey, char, size, edits, look, drawn, sel, highlight,
       const fit = roomFit(syllableOut, haloStrokesOf(syllableOut, out, effective, m, thickOf), t)
       return { boxes: roomBoxes(out, fit, keep), thick: solved.thick, syllable: syllableOut, halo: null, final: null, room: fit }
     }
-    const side = off('haloSide') || ['CH', 'JU', 'JU_H', 'JU_V'].some((part) => keep.has(part as Part)) ? null : haloSideOf(budget.syllable), above = off('haloTop') || keep.has('CH') ? null : haloTopOf(budget.syllable)
+    const keepJu = keep.has('JU') || keep.has('JU_H') || keep.has('JU_V')
+    const side = off('haloSide') || (keep.has('CH') && keepJu) ? null : haloSideOf(budget.syllable), above = off('haloTop') || keep.has('CH') ? null : haloTopOf(budget.syllable)
     const topFit = above ? haloTopFit(haloStrokesOf(syllableOut, out, effective, m, thickOf), rule, above) : null
     const topped = topBoxes(out, topFit)
-    const fit: HaloFit | null = side ? haloFit(haloStrokesOf(syllableOut, topped, effective, m, thickOf), rule, side) : null
+    const fit0: HaloFit | null = side ? haloFit(haloStrokesOf(syllableOut, topped, effective, m, thickOf), rule, side) : null
+    // 손으로 옮긴 칸만 뺀다(첫닿자 → 넓힘, 홀자 → 밂).
+    const fit: HaloFit | null = fit0 && { ...fit0, ...(keep.has('CH') ? { widen: 1 } : {}), ...(keepJu ? { push: 0 } : {}) }
     const pillarBoxes = haloBoxes(topped, fit)
     const top = !off('haloFinal') && !keep.has('JO') && syllableOut.jongseong && pillarBoxes.JO ? haloFinalFit(haloStrokesOf(syllableOut, pillarBoxes, effective, weightToMultiplier(MOLD_BASE_WEIGHT), (part) => solved.thick[balloonGroupOf(part)]), finalEaseOf(syllableOut)) : null
     return { boxes: finalBoxes(pillarBoxes, top), thick: solved.thick, syllable: syllableOut, halo: fit, final: top, room: null }
