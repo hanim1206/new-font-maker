@@ -175,6 +175,7 @@ export function collectGlyphDataWithPlacement(char: string, placementOf?: GlyphP
     counterKeep: (condition?.counterKeep ?? isCounterKeepOn(effectiveStyle))
       ? { stemScale: stemScaleOf(effectiveStyle.strokeStyle) }
       : undefined,
+    strokeStyle: effectiveStyle.strokeStyle,
   })
 
   // 글자 폭과 원점은 노토 비율(왼 50 : 몸통 840 : 오른 30, `fontMetrics`). 몸통 왼쪽에서 왼 여백만큼 앞이 원점이다.

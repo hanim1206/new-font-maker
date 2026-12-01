@@ -128,7 +128,7 @@ export function SvgRenderer({
   // 나머지 입력이 바뀌면 통째로 새 캐시라 묵은 값이 남지 않는다.
   const counterKeepVariants = useMemo(
     () => new Map<boolean, ReturnType<typeof resolveGlyphInkPrimitives>>(),
-    [boxesProp, globalStyle?.linecap, globalStyle?.linejoin, schema, syllable, weightMultiplier, counterKeepStemScale, horizontalInkBounds, bendEase],
+    [boxesProp, globalStyle?.linecap, globalStyle?.linejoin, globalStyle?.strokeStyle, schema, syllable, weightMultiplier, counterKeepStemScale, horizontalInkBounds, bendEase],
   )
   const resolvedInk = useMemo(() => {
     const cached = counterKeepVariants.get(counterKeepOn)
@@ -146,6 +146,7 @@ export function SvgRenderer({
       horizontalInkBounds,
       counterKeep: counterKeepOn ? { stemScale: counterKeepStemScale } : undefined,
       bendEase,
+      strokeStyle: globalStyle?.strokeStyle,
     })
     counterKeepVariants.set(counterKeepOn, resolved)
     return resolved

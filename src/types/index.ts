@@ -551,6 +551,12 @@ export interface ResolveGlyphInkInput {
    * ㄱ · ㅋ · ㄲ 내림 굽음 덜기(아래 · 섞임 벌). 없으면 기본 비율, `false`면 끔(`giyeokBendEase.ts`).
    */
   bendEase?: Readonly<{ bottom: number; mixed: number }> | false
+  /**
+   * 그릴 획 스타일. 주면 끝 맞추기(`openEndAlign.ts`)가 가로 · 세로 두께 배율(대비 · 세로줄기 배율)까지 맞춘다. 없으면 한 두께로 맞춘다.
+   */
+  strokeStyle?: StrokeRenderStyle
+  /** 끝 맞추기를 끈다(사다리 비교용). */
+  openEndAlign?: false
 }
 
 export interface ResolvedGlyphInkResult<
