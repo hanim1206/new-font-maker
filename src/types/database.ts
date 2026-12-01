@@ -104,6 +104,12 @@ export interface FontData extends FontDataPayload {
   layoutDelta?: FontLayoutDelta
   /** 시작한 기본 폰트. 없으면(1.4 이하) `basic-gothic`으로 읽는다. */
   preset?: FontPresetId
+  /**
+   * 빚기 원본(`src-next/moldOrigin.ts` `MoldOrigin`): 처음 써 넣기 직전 저장소 + 사용자가 고른 판 값.
+   * 써 넣기가 저장소에 굳힌 보정 결과(울타리 · 좁은 칸 예산)를 나중에 새 식으로 다시 셀 재료다. 결과가 아니라 사용자가 고른 것만 든다.
+   * 없으면 빚기를 안 썼거나 이 기기에서만 썼다. 안쪽 꼴은 `isMoldOrigin`이 읽을 때 거른다.
+   */
+  mold?: Record<string, unknown>
 }
 
 export type PersistedFontData = FontDataV1_2 | FontDataV1_3 | FontDataV1_4 | FontData

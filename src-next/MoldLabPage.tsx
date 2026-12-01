@@ -25,7 +25,7 @@ import { Pressable } from './components/ui/pressable'
 import { Field, RangeBar } from './components/ui/range'
 import { EDIT_COLOR } from './editColors'
 import { clearanceRatio, correctGlyph, GOTHIC_FENCE, measureGlyph, movedBoxes, partClearances, pickJamoScale, scaledBoxes, type FenceLine, type FencePull, type PartPair, nearestBetweenParts } from './fenceBand'
-import { nibStemFactor, openFactorOf, BLACK_CENTER, BLACK_RATIO, CONTRAST_PATTERN_RANGE, patternWeightRatio, HEAVY_HORIZONTAL_SHARE, heavyThicknessOf, inkLookOf, moldBaseStyle, MOLD_BASE_WEIGHT, stemSyllable, STEM_KEYS, STEM_TUNE, type StemKey, applyPartEdits, appliedWeight, balloonOk, branchSyllable, growSides, GAP_FLOOR, lookScale, serifSyllable, waistLift, moldInk, inflateSyllable, dotToLook, waistSyllable, armSyllable, dragSeam, lookBoxes, gapCapMultiplier, lookOf, LOOK_ENGINE, LOOK_WALL, scaledWeight, seamPos, seamRange, seamsOf, SEAM_HARD_FLOOR, type SeamWall, simsPartOf, type GapStroke, type LayoutEdits, type Look, type PartEdits, type Region, type SimsPart } from './moldLab'
+import { nibStemFactor, openFactorOf, BLACK_CENTER, BLACK_RATIO, CONTRAST_PATTERN_RANGE, patternWeightRatio, HEAVY_HORIZONTAL_SHARE, heavyThicknessOf, inkLookOf, moldBaseStyle, MOLD_BASE_WEIGHT, stemSyllable, STEM_KEYS, STEM_TUNE, type StemKey, applyPartEdits, appliedWeight, editOf, balloonOk, branchSyllable, growSides, GAP_FLOOR, lookScale, serifSyllable, waistLift, moldInk, inflateSyllable, dotToLook, waistSyllable, armSyllable, dragSeam, lookBoxes, gapCapMultiplier, lookOf, LOOK_ENGINE, LOOK_WALL, scaledWeight, seamPos, seamRange, seamsOf, SEAM_HARD_FLOOR, type SeamWall, simsPartOf, type GapStroke, type LayoutEdits, type Look, type PartEdits, type Region, type SimsPart } from './moldLab'
 import { useContextPlacement, useNotoModel } from './notoModel'
 import { stackColumns, stackLay } from './moldStack'
 import { balloonGroupOf, endReachOf, inkOfThick, solveBalloon, type BalloonGroup, type BalloonStroke, type Thick } from './moldBalloon'
@@ -140,8 +140,8 @@ function useGlyphBase(char: string, drawn: Drawn | undefined) {
   const avgFloor = off(AVG_FLOOR_SWITCH)
   const formula = level === 2 && off(FORMULA_SWITCH)
   const floorModel = useMemo(() => (!bundle || (level === 3 && !avgFloor) ? undefined : formula ? formulaBundleOf(bundle, avgFloor) : floorBundleOf(bundle, level, avgFloor).bundle), [level, avgFloor, formula, bundle])
-  const { placement } = useContextPlacement(syllable, schema, effective, origin?.layout, floorModel)
-  return { syllable, effective, placement, padding, schema }
+  const { placement, hand } = useContextPlacement(syllable, schema, effective, origin?.layout, floorModel)
+  return { syllable, effective, placement, padding, schema, hand }
 }
 
 // ── 울타리 보정(획 긋기 시험판과 같은 계산 `fenceBand.ts`) ──
@@ -391,7 +391,14 @@ export function MoldGlyph({ offs, ...props }: MoldGlyphProps & { offs?: string }
 function MoldGlyphBody({ offKey, char, size, edits, look, drawn, sel, highlight, shownStroke, testId, weightCap = Infinity, onCap, fence, onFence, onBake, onHalo, stackHeight, onStart }: MoldGlyphProps & { offKey: string }) {
   // 이 글자를 그리는 동안만 끈 목록을 바꿔 끼운다. 셈은 모두 이 몸 안(렌더 중)에서 돈다.
   beginOffScope(offKey)
-  const { syllable: raw, effective, placement, padding, schema } = useGlyphBase(char, drawn)
+  const { syllable: raw, effective, placement, padding, schema, hand } = useGlyphBase(char, drawn)
+  // 사용자가 손으로 옮긴 칸: 레이아웃 화면에서 옮긴 칸(저장소 Δ의 손 표시) + 이 판에서 부위 끌기로 옮긴 칸. 틈 규칙 · 흐림 선이 다시 옮기지 않는다(C037).
+  const keep = useMemo(() => {
+    const parts = new Set<Part>(hand)
+    const own = edits[raw.layoutType]
+    for (const part of ['CH', 'JU', 'JU_H', 'JU_V', 'JO'] as const) if (editOf(own, part)?.some((value) => Math.abs(value) > 1e-9)) parts.add(part)
+    return parts
+  }, [hand, edits, raw.layoutType])
   const base = useGlyphBase(char, undefined)
   // 무게중심(거북이 A안): ㅏ · ㅓ 곁줄기 높이는 획에서, 첫닿자 밑변 · 보는 칸에서(`impressBoxes`) 옮긴다.
   // 닿자 크기 1 아래는 칸을 줄이기만 한다. 1 위는 풍선 닿자 — 칸은 그대로 두고 맨 끝(울타리까지 입힌 뒤)에서 부풀린다.
@@ -522,10 +529,10 @@ function MoldGlyphBody({ offKey, char, size, edits, look, drawn, sel, highlight,
     // 틈 규칙 「남은 자리 비례」(하니무스 2026-11-30 확정, `moldRoom.ts`): 흐림 선 세 칸의 개념에 새 숫자. 처음 굵기 이하는 400 표 그대로(t = 0).
     if (ROOM_RULE()) {
       const fit = roomFit(budget.syllable, haloStrokesOf(budget.syllable, budgetBoxes, effective, mInk, shape), 0)
-      return { fit: null, top: null, final: null, room: fit, boxes: roomBoxes(budgetBoxes, fit) }
+      return { fit: null, top: null, final: null, room: fit, boxes: roomBoxes(budgetBoxes, fit, keep) }
     }
-    return haloCorrect({ syllable: budget.syllable, boxes: budgetBoxes, strokesOn: (on) => haloStrokesOf(budget.syllable, on, effective, mInk, shape), rule: { ease: lookOf(look, 'ease'), spread: lookOf(look, 'spread'), grown: m / weightToMultiplier(MOLD_BASE_WEIGHT) }, jamo: lookOf(look, 'jamo') })
-  }, [heavyOn, placement.kind, budgetBoxes, ratio, effective, budget.syllable, look, contrast, nib])
+    return haloCorrect({ syllable: budget.syllable, boxes: budgetBoxes, strokesOn: (on) => haloStrokesOf(budget.syllable, on, effective, mInk, shape), rule: { ease: lookOf(look, 'ease'), spread: lookOf(look, 'spread'), grown: m / weightToMultiplier(MOLD_BASE_WEIGHT) }, jamo: lookOf(look, 'jamo'), keep })
+  }, [heavyOn, placement.kind, budgetBoxes, ratio, effective, budget.syllable, look, contrast, nib, keep])
   // 풍선 굵기: 보이는 글자 그대로(풍선 닿자까지 입힌 뒤)의 중심선으로 자소마다 칸 · 굵기를 푼다. 납작 붓은 방향별 굵기가 없어 가는 쪽 하나로.
   // 풍선에 넣을 획 · 칸(굵기 값과 무관 — 글줄 멈춤을 잴 때도 같이 쓴다).
   const heavyInput = useMemo(() => {
@@ -745,16 +752,19 @@ function MoldGlyphBody({ offKey, char, size, edits, look, drawn, sel, highlight,
       const kNow = stackStart?.k ?? heavyThicknessOf(Math.min(wanted, Math.max(1, weightCap)))
       const t = Math.max(0, Math.min(1, (kNow - 1) / (BLACK_RATIO - 1)))
       const fit = roomFit(syllableOut, haloStrokesOf(syllableOut, out, effective, m, thickOf), t)
-      return { boxes: roomBoxes(out, fit), thick: solved.thick, syllable: syllableOut, halo: null, final: null, room: fit }
+      return { boxes: roomBoxes(out, fit, keep), thick: solved.thick, syllable: syllableOut, halo: null, final: null, room: fit }
     }
-    const side = off('haloSide') ? null : haloSideOf(budget.syllable), above = off('haloTop') ? null : haloTopOf(budget.syllable)
+    const keepJu = keep.has('JU') || keep.has('JU_H') || keep.has('JU_V')
+    const side = off('haloSide') || (keep.has('CH') && keepJu) ? null : haloSideOf(budget.syllable), above = off('haloTop') || keep.has('CH') ? null : haloTopOf(budget.syllable)
     const topFit = above ? haloTopFit(haloStrokesOf(syllableOut, out, effective, m, thickOf), rule, above) : null
     const topped = topBoxes(out, topFit)
-    const fit: HaloFit | null = side ? haloFit(haloStrokesOf(syllableOut, topped, effective, m, thickOf), rule, side) : null
+    const fit0: HaloFit | null = side ? haloFit(haloStrokesOf(syllableOut, topped, effective, m, thickOf), rule, side) : null
+    // 손으로 옮긴 칸만 뺀다(첫닿자 → 넓힘, 홀자 → 밂).
+    const fit: HaloFit | null = fit0 && { ...fit0, ...(keep.has('CH') ? { widen: 1 } : {}), ...(keepJu ? { push: 0 } : {}) }
     const pillarBoxes = haloBoxes(topped, fit)
-    const top = !off('haloFinal') && syllableOut.jongseong && pillarBoxes.JO ? haloFinalFit(haloStrokesOf(syllableOut, pillarBoxes, effective, weightToMultiplier(MOLD_BASE_WEIGHT), (part) => solved.thick[balloonGroupOf(part)]), finalEaseOf(syllableOut)) : null
+    const top = !off('haloFinal') && !keep.has('JO') && syllableOut.jongseong && pillarBoxes.JO ? haloFinalFit(haloStrokesOf(syllableOut, pillarBoxes, effective, weightToMultiplier(MOLD_BASE_WEIGHT), (part) => solved.thick[balloonGroupOf(part)]), finalEaseOf(syllableOut)) : null
     return { boxes: finalBoxes(pillarBoxes, top), thick: solved.thick, syllable: syllableOut, halo: fit, final: top, room: null }
-  }, [heavyInput, stacked, stackStart, budgetBoxes, heavyBase, effective, contrast, wanted, weightCap, look])
+  }, [heavyInput, stacked, stackStart, budgetBoxes, heavyBase, effective, contrast, wanted, weightCap, look, keep])
   const globalStyle = useMemo(() => {
     // 패턴 대비는 가로만 가늘게 — 대비가 세로를 굵히는 몫만큼 굵기를 덜어 기둥 두께는 굵기 값 그대로다.
     // 대비는 가로만 가늘게 — 만진 대비도 세로를 굵히는 몫만큼 굵기를 덜어 기둥 두께는 굵기 값 그대로(다람쥐 모순 1). 납작 붓은 대비를 안 쓴다.

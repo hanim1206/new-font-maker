@@ -12,6 +12,7 @@ import { bumpExportRevision, createFont, fetchFont, saveFont } from './accountFo
 import { clearAppNotice, showAppNotice } from './appNotice'
 import { useFontPresetStore } from './fontPresetStore'
 import { useLayoutDeltaStore } from './layoutDeltaStore'
+import { dropOrigin, isMoldOrigin, readOrigin, storesStamp, writeOrigin } from './moldOrigin'
 import { registerWorkGuard } from './workGuard'
 
 /**
@@ -44,6 +45,10 @@ export function collectAccountFontData(): FontData {
   data.preset = useFontPresetStore.getState().preset
   const rules = useLayoutDeltaStore.getState().rules
   if (Object.keys(rules).length > 0) data.layoutDelta = { rules: structuredClone(rules) }
+  // 빚기 원본(판 값 + 처음 써 넣기 직전 저장소)도 같이 올린다 — 다른 기기에서도, 보정 식이 바뀐 뒤에도 판 값에서 다시 써 넣을 수 있게.
+  // 써 넣은 뒤 다른 화면에서 저장소를 고쳤으면(도장이 다르면) 원본은 이미 낡았다 — 올리지 않는다(빚기 화면이 버리는 것과 같은 기준).
+  const origin = readOrigin()
+  if (origin && origin.stamp === storesStamp()) data.mold = structuredClone(origin) as unknown as Record<string, unknown>
   return data
 }
 
@@ -51,6 +56,10 @@ function applyAccountFontData(value: unknown): { ok: true } | { ok: false; messa
   const applied = applyFontData(value)
   if (!applied.ok) return { ok: false, message: applied.error.message }
   useLayoutDeltaStore.getState().restore({ rules: applied.data.layoutDelta?.rules ?? {} })
+  // 빚기 원본은 폰트마다다. 이 폰트 것이 있으면 이 기기에 깔고, 없으면 앞서 연 폰트의 원본을 지운다(남의 판 값이 얹히지 않게).
+  // 도장은 이 기기에서 다시 찍는다: 올릴 때 도장이 맞았던 원본만 올라오고, 지금 저장소가 그때 저장소라서. 직렬화 차이로 버려지지 않게.
+  if (isMoldOrigin(applied.data.mold)) writeOrigin({ ...applied.data.mold, stamp: storesStamp() })
+  else dropOrigin()
   useFontPresetStore.getState().setPreset(applied.data.preset)
   return { ok: true }
 }

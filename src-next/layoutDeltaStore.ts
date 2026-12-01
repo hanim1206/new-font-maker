@@ -61,7 +61,10 @@ function pruned(delta: ContextBoxDelta): ContextBoxDelta | undefined {
   const result: ContextBoxDelta = {}
   if (Object.keys(faces).length > 0) result.faces = faces
   if (Object.keys(medial).length > 0) result.medial = medial
-  return Object.keys(result).length > 0 ? result : undefined
+  // 손 표시는 아직 Δ가 남은 칸에만 남긴다(되돌려 0이 되면 표시도 걷힌다). 홀자 rail Δ는 JU · JU_H · JU_V 칸에 붙는다.
+  const hand = (delta.hand ?? []).filter((part) => part in faces || part in medial)
+  if (hand.length > 0) result.hand = hand
+  return result.faces || result.medial ? result : undefined
 }
 
 /** 맵에서 키 하나를 더하거나(빈 결과면 지우고) 돌려준다. 원본은 안 건드린다. */
