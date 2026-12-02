@@ -38,6 +38,10 @@ type Gesture =
 /** 시간 재기(하니무스 주문: 휠 미는 동안 계산 속도). 값이 바뀐 때부터 판 글자를 다 그린 다음 프레임까지. */
 declare global { interface Window { __rubTimes?: number[] } }
 
+// 글자를 칠 때마다 판이 다시 그려진다. 값이 그대로인 눈금 띠 · 속성 휠은 다시 안 그린다(하니무스 2026-12-03 「칠 때 느림」).
+const MemoTickTape = memo(TickTape)
+const MemoWheelPicker = memo(WheelPicker)
+
 const RubCell = memo(function RubCell({ char, render }: { char: string; render: (char: string, size: number) => ReactNode }) {
   return <>{render(char, GLYPH)}</>
 })
@@ -205,12 +209,12 @@ export function MoldRubPlate({ look, home, setLook, onBegin, renderGlyph, locks,
   lookRef.current = look
   const t0 = useRef<number | null>(null)
   const [lastMs, setLastMs] = useState<number | null>(null)
-  const change = (k: number) => {
+  const change = useCallback((k: number) => {
     t0.current = performance.now()
     const next = setRub(lookRef.current, home, key, k)
     lookRef.current = next
     setLook(next)
-  }
+  }, [home, key, setLook])
   useLayoutEffect(() => {
     const start = t0.current
     if (start === null) return
@@ -231,7 +235,7 @@ export function MoldRubPlate({ look, home, setLook, onBegin, renderGlyph, locks,
 
   return <section className={styles.rub} aria-label="글자 문지르기" data-testid="mold-rub" data-render-ms={lastMs ?? undefined}>
     <div className={styles.rubWheel}>
-      <WheelPicker items={wheelItems} value={sel} onValueChange={setSel} aria-label="속성 고르기" data-testid="rub-wheel" />
+      <MemoWheelPicker items={wheelItems} value={sel} onValueChange={setSel} aria-label="속성 고르기" data-testid="rub-wheel" />
     </div>
     <div className={styles.rubMain} data-typed={isTyped || undefined}>
       <PagerBar index={batchAt} count={batches.length} label={batch.name} onPrev={() => goBatch(batchAt - 1, -1)} onNext={() => goBatch(batchAt + 1, 1)} data-testid="rub-pager" />
@@ -277,7 +281,7 @@ export function MoldRubPlate({ look, home, setLook, onBegin, renderGlyph, locks,
       {/* 칸이 나뉜 속성(탈네모: 네모 / 탈네모)은 눈금 대신 그 칸만 */}
       {RUB_STEPS[key] ? <ChoiceGroup variant="segment" className={styles.rubSteps} aria-label={`${RUB_NAMES[key]} 값`} data-testid="rub-steps">
         {RUB_STEPS[key]!.map((k, i, all) => <ChoiceItem key={k} checked={value === k} onClick={() => { if (value !== k) { onBegin(); change(k) } }} data-testid={`rub-step-${k}`}>{all.length === 2 ? RUB_ENDS[key][i] : k}</ChoiceItem>)}
-      </ChoiceGroup> : <TickTape value={value} max={RUB_ROWS} lock={lock} onValueChange={change} onBegin={onBegin} label={`${RUB_NAMES[key]} 값`} valueText={`${RUB_NAMES[key]} ${value}`} data-testid="rub-tape" />}
+      </ChoiceGroup> : <MemoTickTape value={value} max={RUB_ROWS} lock={lock} onValueChange={change} onBegin={onBegin} label={`${RUB_NAMES[key]} 값`} valueText={`${RUB_NAMES[key]} ${value}`} data-testid="rub-tape" />}
     </div>
     {stickerOpen && <StickerSheet initial={typed} renderGlyph={renderGlyph} onClose={(text) => { typeText(text.replace(/\s*\n\s*/g, ' ')); setStickerOpen(false) }} />}
   </section>
