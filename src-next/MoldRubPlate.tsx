@@ -1,12 +1,13 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
-import { Dices, ZoomOut } from 'lucide-react'
+import { Dices, Download, ZoomOut } from 'lucide-react'
 import { Button } from './components/ui/button'
 import { PagerBar } from './components/ui/pager-bar'
 import { TickTape } from './components/ui/tick-tape'
 import { ChoiceGroup, ChoiceItem } from './components/ui/choice-group'
 import { WheelPicker } from './components/ui/wheel-picker'
 import { Input } from './components/ui/input'
+import { inkPngOf } from './inkPng'
 import type { Look } from './moldLab'
 import {
   batchCols, clamp, EDGE_PULL, edgeOver, rollRub, RUB_BATCHES, TYPED_ID, typedBatch, RUB_ENDS, RUB_KEYS, RUB_NAMES, RUB_ROWS, RUB_STEPS, rubOf, rubView, setRub, settle, soft, tapZoom, zoomAround, ZOOM_MAX, ZOOM_MIN, type RubKey,
@@ -178,6 +179,19 @@ export function MoldRubPlate({ look, home, setLook, onBegin, renderGlyph, locks,
   }
   // 쓴 글이 바뀌면 줄 수가 달라진다 — 창을 맨 앞 · 맨 위로(확대는 그대로).
   const typeText = (text: string) => { setTyped(text); setCam((now) => ({ zoom: now.zoom, x: 0, y: 0 })) }
+  // 직접 입력 글자를 잉크만 투명 PNG로(인스타 스티커, 하니무스 2026-12-02).
+  const typedChars = useMemo(() => [...typed.trim()], [typed])
+  const inkRef = useRef<HTMLDivElement>(null)
+  const savePng = async () => {
+    const box = inkRef.current
+    if (!box) return
+    const svgs = typedChars.map((_, at) => box.querySelector<SVGSVGElement>(`[data-ink-at="${at}"] svg`))
+    const png = await inkPngOf(svgs, typedChars)
+    if (!png) return
+    const url = URL.createObjectURL(png)
+    const a = document.createElement('a'); a.href = url; a.download = `${typed.trim().slice(0, 20) || '글자'}.png`; document.body.append(a); a.click(); a.remove()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
   const zoomBy = (step: number) => {
     const next = zoomAround(cam.zoom + step, centre(), cols, rows, size.w, size.h)
     setCam({ zoom: next.zoom, ...next.cam })
@@ -232,7 +246,14 @@ export function MoldRubPlate({ look, home, setLook, onBegin, renderGlyph, locks,
     </div>
     <div className={styles.rubMain} data-typed={isTyped || undefined}>
       <PagerBar index={batchAt} count={batches.length} label={batch.name} onPrev={() => goBatch(batchAt - 1, -1)} onNext={() => goBatch(batchAt + 1, 1)} data-testid="rub-pager" />
-      {isTyped && <Input value={typed} onChange={(event) => typeText(event.target.value)} placeholder="글자를 써 보세요" aria-label="카드에 볼 글자" data-testid="rub-typed" />}
+      {isTyped && <div className={styles.rubTypedRow}>
+        <Input value={typed} onChange={(event) => typeText(event.target.value)} placeholder="글자를 써 보세요" aria-label="카드에 볼 글자" data-testid="rub-typed" />
+        <Button variant="outline" size="sm" onClick={savePng} disabled={!typedChars.some((char) => char.trim())} aria-label="글자만 투명 PNG로 받기" data-testid="rub-typed-png"><Download aria-hidden="true" />PNG</Button>
+      </div>}
+      {/* PNG로 받을 글줄: 쓴 그대로(빈칸 포함) 안 보이게 그려 둔다. 판 칸은 보이는 것만 그려서 못 쓴다. */}
+      {isTyped && <div ref={inkRef} className={styles.bakeHidden} aria-hidden="true">
+        {typedChars.map((char, at) => <span key={`${at}-${char}`} data-ink-at={at}>{char.trim() ? renderGlyph(char, 100) : null}</span>)}
+      </div>}
       <div
         ref={stageRef}
         className={styles.rubStage}
