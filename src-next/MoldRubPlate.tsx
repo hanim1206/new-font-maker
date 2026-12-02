@@ -57,9 +57,9 @@ export function MoldRubPlate({ look, home, setLook, onBegin, renderGlyph, locks,
   const [sel, setSel] = useState(0)
   const key = RUB_KEYS[sel]
   const [batchAt, setBatchAt] = useState(0)
-  // 짜임 여섯 묶음 + 맨 끝 「직접 입력」(쓴 글자가 카드로).
-  const [typed, setTyped] = useState('')
-  const batches = useMemo(() => [...RUB_BATCHES, typedBatch(typed)], [typed])
+  // 맨 앞 「직접 입력」(쓴 글자가 카드로, 하니무스 2026-12-02 첫 화면에 바로 보이게) + 짜임 여섯 묶음. 처음 글은 첫 짜임 묶음 글자.
+  const [typed, setTyped] = useState(() => RUB_BATCHES[0]?.rows.flat().join('') ?? '')
+  const batches = useMemo(() => [typedBatch(typed), ...RUB_BATCHES], [typed])
   const batch = batches[batchAt]
   const isTyped = batch.id === TYPED_ID
   const cols = batchCols(batch), rows = batch.rows.length
