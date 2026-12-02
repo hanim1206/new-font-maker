@@ -1,13 +1,14 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
-import { Dices, Download, ZoomOut } from 'lucide-react'
+import { Copy, Dices, Download, ZoomOut } from 'lucide-react'
 import { Button } from './components/ui/button'
 import { PagerBar } from './components/ui/pager-bar'
 import { TickTape } from './components/ui/tick-tape'
 import { ChoiceGroup, ChoiceItem } from './components/ui/choice-group'
 import { WheelPicker } from './components/ui/wheel-picker'
 import { Input } from './components/ui/input'
-import { inkPngOf } from './inkPng'
+import { dataUrlOf, inkPngOf } from './inkPng'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './components/ui/dialog'
 import type { Look } from './moldLab'
 import {
   batchCols, clamp, EDGE_PULL, edgeOver, rollRub, RUB_BATCHES, TYPED_ID, typedBatch, RUB_ENDS, RUB_KEYS, RUB_NAMES, RUB_ROWS, RUB_STEPS, rubOf, rubView, setRub, settle, soft, tapZoom, zoomAround, ZOOM_MAX, ZOOM_MIN, type RubKey,
@@ -182,15 +183,26 @@ export function MoldRubPlate({ look, home, setLook, onBegin, renderGlyph, locks,
   // 직접 입력 글자를 잉크만 투명 PNG로(인스타 스티커, 하니무스 2026-12-02).
   const typedChars = useMemo(() => [...typed.trim()], [typed])
   const inkRef = useRef<HTMLDivElement>(null)
+  // 아티팩트 미리보기는 파일 받기가 막혀 있다(하니무스 2026-12-02) — 받는 대신 화면에 그림으로 띄워 길게 눌러 저장 · 복사.
+  const [sticker, setSticker] = useState<{ url: string; blob: Blob } | null>(null)
+  const [copyNote, setCopyNote] = useState('')
   const savePng = async () => {
     const box = inkRef.current
     if (!box) return
     const svgs = typedChars.map((_, at) => box.querySelector<SVGSVGElement>(`[data-ink-at="${at}"] svg`))
     const png = await inkPngOf(svgs, typedChars)
     if (!png) return
-    const url = URL.createObjectURL(png)
-    const a = document.createElement('a'); a.href = url; a.download = `${typed.trim().slice(0, 20) || '글자'}.png`; document.body.append(a); a.click(); a.remove()
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    setCopyNote('')
+    setSticker({ url: await dataUrlOf(png), blob: png })
+  }
+  const copySticker = async () => {
+    if (!sticker) return
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': sticker.blob })])
+      setCopyNote('복사했어요')
+    } catch {
+      setCopyNote('이 화면에선 복사가 막혀 있어요 · 그림을 길게 눌러 저장해 주세요')
+    }
   }
   const zoomBy = (step: number) => {
     const next = zoomAround(cam.zoom + step, centre(), cols, rows, size.w, size.h)
@@ -248,7 +260,7 @@ export function MoldRubPlate({ look, home, setLook, onBegin, renderGlyph, locks,
       <PagerBar index={batchAt} count={batches.length} label={batch.name} onPrev={() => goBatch(batchAt - 1, -1)} onNext={() => goBatch(batchAt + 1, 1)} data-testid="rub-pager" />
       {isTyped && <div className={styles.rubTypedRow}>
         <Input value={typed} onChange={(event) => typeText(event.target.value)} placeholder="글자를 써 보세요" aria-label="카드에 볼 글자" data-testid="rub-typed" />
-        <Button variant="outline" size="sm" onClick={savePng} disabled={!typedChars.some((char) => char.trim())} aria-label="글자만 투명 PNG로 받기" data-testid="rub-typed-png"><Download aria-hidden="true" />PNG</Button>
+        <Button variant="outline" size="sm" onClick={savePng} disabled={!typedChars.some((char) => char.trim())} aria-label="글자만 투명 PNG 스티커로 보기" data-testid="rub-typed-png"><Download aria-hidden="true" />PNG</Button>
       </div>}
       {/* PNG로 받을 글줄: 쓴 그대로(빈칸 포함) 안 보이게 그려 둔다. 판 칸은 보이는 것만 그려서 못 쓴다. */}
       {isTyped && <div ref={inkRef} className={styles.bakeHidden} aria-hidden="true">
@@ -293,5 +305,18 @@ export function MoldRubPlate({ look, home, setLook, onBegin, renderGlyph, locks,
         {RUB_STEPS[key]!.map((k, i, all) => <ChoiceItem key={k} checked={value === k} onClick={() => { if (value !== k) { onBegin(); change(k) } }} data-testid={`rub-step-${k}`}>{all.length === 2 ? RUB_ENDS[key][i] : k}</ChoiceItem>)}
       </ChoiceGroup> : <TickTape value={value} max={RUB_ROWS} lock={lock} onValueChange={change} onBegin={onBegin} label={`${RUB_NAMES[key]} 값`} valueText={`${RUB_NAMES[key]} ${value}`} data-testid="rub-tape" />}
     </div>
+    <Dialog open={!!sticker} onOpenChange={(next) => { if (!next) setSticker(null) }}>
+      <DialogContent className={styles.rubStickerDialog} data-testid="rub-sticker">
+        <DialogHeader>
+          <DialogTitle>글자 스티커</DialogTitle>
+          <DialogDescription>그림을 길게 눌러 사진에 저장하세요. 바둑판은 투명한 곳이에요.</DialogDescription>
+        </DialogHeader>
+        {sticker && <div className={styles.rubSticker}><img src={sticker.url} alt={`${typed.trim()} 글자 스티커`} data-testid="rub-sticker-img" /></div>}
+        <div className={styles.rubTypedRow}>
+          <Button variant="outline" size="sm" onClick={copySticker} data-testid="rub-sticker-copy"><Copy aria-hidden="true" />복사</Button>
+          <span className={styles.rubStickerNote} aria-live="polite" data-testid="rub-sticker-note">{copyNote}</span>
+        </div>
+      </DialogContent>
+    </Dialog>
   </section>
 }

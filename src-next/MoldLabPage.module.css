@@ -204,6 +204,15 @@
 .rubMain { grid-row: 1; display: grid; min-height: 0; grid-template-rows: auto minmax(0, 1fr); min-width: 0; gap: 4px; }
 .rubMain[data-typed] { grid-template-rows: auto auto minmax(0, 1fr); }
 .rubTypedRow { display: flex; gap: 4px; align-items: center; }
+.rubStickerDialog { grid-template-columns: minmax(0, 1fr); }
+.rubStickerDialog > * { min-width: 0; }
+.rubStickerNote { min-width: 0; color: rgb(var(--color-text-3)); font-size: var(--font-12); }
+/* 스티커 미리보기: 투명한 곳이 보이게 바둑판 바탕(그림 자체는 투명) */
+.rubSticker {
+  min-width: 0; max-width: 100%; padding: 12px; border-radius: var(--radius-md); box-sizing: border-box;
+  background: repeating-conic-gradient(rgb(var(--color-surface-3)) 0 25%, rgb(var(--color-surface)) 0 50%) 0 0 / 16px 16px;
+}
+.rubSticker img { display: block; width: 100%; max-height: 50vh; height: auto; object-fit: contain; -webkit-touch-callout: default; user-select: auto; }
 .rubTypedEmpty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: rgb(var(--color-text-3)); font-size: var(--font-14); pointer-events: none; }
 .rubStage {
   position: relative;

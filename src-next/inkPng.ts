@@ -59,3 +59,13 @@ export async function inkPngOf(svgs: readonly (SVGSVGElement | null)[], chars: r
     URL.revokeObjectURL(url)
   }
 }
+
+/** PNG → data URL. 화면에 그림으로 띄워 길게 눌러 저장하게(blob 주소보다 폰 저장이 잘 됨). */
+export function dataUrlOf(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result))
+    reader.onerror = () => reject(reader.error)
+    reader.readAsDataURL(blob)
+  })
+}
