@@ -42,7 +42,7 @@ import { thinBudget, thinSyllable, type BudgetStroke } from './moldBudget'
 import { engineGapOf } from './moldGap'
 import { kkokjiSyllable } from './moldKkokji'
 import { ROOM_RULE, roomBoxes, roomFit, type RoomFit } from './moldRoom'
-import { finalBoxes, finalEaseOf, HALO_ENGINE, haloBoxes, haloCorrect, haloFinalFit, haloFit, haloSideOf, haloTopFit, haloTopOf, topBoxes, type HaloFit, type HaloStroke } from './moldHalo'
+import { finalBoxes, finalEaseOf, HALO_ENGINE, haloBoxes, haloCorrect, haloFinalFit, haloFit, haloSideOf, haloTopFit, haloTopOf, kkokjiFit, topBoxes, type HaloFit, type HaloStroke } from './moldHalo'
 import styles from './MoldLabPage.module.css'
 
 /**
@@ -753,7 +753,12 @@ function MoldGlyphBody({ offKey, char, size, edits, look, drawn, sel, highlight,
       const kNow = stackStart?.k ?? heavyThicknessOf(Math.min(wanted, Math.max(1, weightCap)))
       const t = Math.max(0, Math.min(1, (kNow - 1) / (BLACK_RATIO - 1)))
       const fit = roomFit(syllableOut, haloStrokesOf(syllableOut, out, effective, m, thickOf), t)
-      return { boxes: roomBoxes(out, fit, keep), thick: solved.thick, syllable: syllableOut, halo: null, final: null, room: fit }
+      const roomed = roomBoxes(out, fit, keep)
+      // 칸을 옮긴 뒤 꼭지 자리(꽤 · 꽝 ㄲ 사이로 올라온 ㅗ 꼭지)만 따로 — 첫닿자 칸을 윗변을 두고 줄이되 속은 엔진 틈 바닥까지.
+      // 꼭지는 그린 뒤 처음 굵기에서 잰 자리(닿자 잉크 폭의 몫)로 옮겨지므로(`kkokjiSyllable`), 옮긴 자리에서 잰다 — 굵어진 ㄲ 첫 줄기 밑으로 가 붙었다.
+      const placed = off('haloTop') || off('kkokji') || keep.has('CH') ? null : kkokjiSyllable(syllableOut, roomed, effective, m * solved.thick.CH.v, kkokjiSyllable(budget.syllable, budgetBoxes, effective, m).fit?.rel).syllable
+      const kk = placed ? kkokjiFit(haloStrokesOf(placed, roomed, effective, m, thickOf)) : null
+      return { boxes: topBoxes(roomed, kk), thick: solved.thick, syllable: syllableOut, halo: null, final: null, room: fit }
     }
     const keepJu = keep.has('JU') || keep.has('JU_H') || keep.has('JU_V')
     const side = off('haloSide') || (keep.has('CH') && keepJu) ? null : haloSideOf(budget.syllable), above = off('haloTop') || keep.has('CH') ? null : haloTopOf(budget.syllable)
@@ -765,7 +770,7 @@ function MoldGlyphBody({ offKey, char, size, edits, look, drawn, sel, highlight,
     const pillarBoxes = haloBoxes(topped, fit)
     const top = !off('haloFinal') && !keep.has('JO') && syllableOut.jongseong && pillarBoxes.JO ? haloFinalFit(haloStrokesOf(syllableOut, pillarBoxes, effective, weightToMultiplier(MOLD_BASE_WEIGHT), (part) => solved.thick[balloonGroupOf(part)]), finalEaseOf(syllableOut)) : null
     return { boxes: finalBoxes(pillarBoxes, top), thick: solved.thick, syllable: syllableOut, halo: fit, final: top, room: null }
-  }, [heavyInput, stacked, stackStart, budgetBoxes, heavyBase, effective, contrast, wanted, weightCap, look, keep])
+  }, [heavyInput, stacked, stackStart, budgetBoxes, budget.syllable, heavyBase, effective, contrast, wanted, weightCap, look, keep])
   const globalStyle = useMemo(() => {
     // 패턴 대비는 가로만 가늘게 — 대비가 세로를 굵히는 몫만큼 굵기를 덜어 기둥 두께는 굵기 값 그대로다.
     // 대비는 가로만 가늘게 — 만진 대비도 세로를 굵히는 몫만큼 굵기를 덜어 기둥 두께는 굵기 값 그대로(다람쥐 모순 1). 납작 붓은 대비를 안 쓴다.
