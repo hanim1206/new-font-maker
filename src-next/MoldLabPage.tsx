@@ -1566,6 +1566,8 @@ export function MoldLabPage({ startStep = 'draw' }: { startStep?: Step } = {}) {
   const rubGlyph = useCallback((char: string, size: number) => <MoldGlyph char={char} size={size} edits={compare ? NO_EDITS : edits} look={compare ? NO_LOOK : rubLook} drawn={compare ? undefined : drawn} weightCap={weightCap} stackHeight={stackHeight} fence={compare ? undefined : fence} />, [compare, NO_EDITS, NO_LOOK, edits, rubLook, drawn, weightCap, stackHeight, fence])
   // 보정 사다리가 보는 글자: 판에서 톡 누른 글자 또는 입력칸.
   const [ladderChar, setLadderChar] = useState('를')
+  // 판 「직접 입력」에 쓴 글. 판은 단계를 옮기면 사라지니 여기서 들고 있는다 — 1단계에 다녀와도 그대로(하니무스 2026-12-03).
+  const [rubTyped, setRubTyped] = useState('')
   // 보정 사다리 비교 그림: 판 글자와 같은 값으로, 끈 목록만 따로(`offs`).
   const ladderBoxes = useCallback((char: string, size: number, offs: string, before?: string) => <MoldBoxes char={char} size={size} drawn={drawn} offs={offs} before={before} />, [drawn])
   const ladderGlyph = useCallback((char: string, size: number, offs: string) => <MoldGlyph char={char} size={size} edits={edits} look={rubLook} drawn={drawn} weightCap={weightCap} stackHeight={stackHeight} fence={fence} offs={offs} />, [edits, rubLook, drawn, weightCap, stackHeight, fence])
@@ -1621,7 +1623,7 @@ export function MoldLabPage({ startStep = 'draw' }: { startStep?: Step } = {}) {
 
     {step === 'draw' && <DrawStep raws={raws} setRaws={setRaws} stems={stems} onDone={() => setStep('shape')} />}
     {step !== 'draw' && <>
-      {step === 'shape' && <MoldRubPlate picked={ladderChar} onPick={setLadderChar} locks={weightLock !== undefined ? { weight: weightLock } : undefined} look={look} home={homeLook} setLook={setLook} onBegin={remember} renderGlyph={rubGlyph} note={rubNote} />}
+      {step === 'shape' && <MoldRubPlate picked={ladderChar} onPick={setLadderChar} locks={weightLock !== undefined ? { weight: weightLock } : undefined} look={look} home={homeLook} setLook={setLook} onBegin={remember} renderGlyph={rubGlyph} note={rubNote} typed={rubTyped} onTyped={setRubTyped} />}
       {step === 'shape' && <MoldLadderPanel render={ladderGlyph} renderBoxes={ladderBoxes} char={ladderChar} setChar={setLadderChar} />}
       {step === 'part' && <>
         <nav className={styles.layouts} aria-label="짜임" data-testid="mold-layouts">

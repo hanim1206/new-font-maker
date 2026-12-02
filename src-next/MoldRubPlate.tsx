@@ -46,7 +46,7 @@ const RubCell = memo(function RubCell({ char, render }: { char: string; render: 
   return <>{render(char, GLYPH)}</>
 })
 
-export function MoldRubPlate({ look, home, setLook, onBegin, renderGlyph, locks, note, picked, onPick }: {
+export function MoldRubPlate({ look, home, setLook, onBegin, renderGlyph, locks, note, picked, onPick, typed: typedProp, onTyped }: {
   look: Look
   home: Look
   setLook: (next: Look) => void
@@ -58,12 +58,17 @@ export function MoldRubPlate({ look, home, setLook, onBegin, renderGlyph, locks,
   /** 톡 누른 글자(보정 사다리가 따라 본다). */
   picked?: string
   onPick?: (char: string) => void
+  /** 「직접 입력」에 쓴 글. 판 밖(빚기 화면)이 들고 있으면 다른 단계에 다녀와도 남는다(하니무스 2026-12-03). 안 주면 판 안에서만. */
+  typed?: string
+  onTyped?: (text: string) => void
 }) {
   const [sel, setSel] = useState(0)
   const key = RUB_KEYS[sel]
   const [batchAt, setBatchAt] = useState(0)
   // 맨 앞 「직접 입력」(쓴 글자가 카드로, 하니무스 2026-12-02 첫 화면에 바로 보이게) + 짜임 여섯 묶음. 처음엔 비어 있다(「예시문장은 없는게 기본」).
-  const [typed, setTyped] = useState('')
+  const [ownTyped, setOwnTyped] = useState('')
+  const typed = typedProp ?? ownTyped
+  const setTyped = onTyped ?? setOwnTyped
   const batches = useMemo(() => [typedBatch(typed), ...RUB_BATCHES], [typed])
   const batch = batches[batchAt]
   const isTyped = batch.id === TYPED_ID
