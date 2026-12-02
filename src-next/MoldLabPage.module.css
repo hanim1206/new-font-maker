@@ -206,6 +206,10 @@
 .rubTypedRow { display: flex; gap: 4px; align-items: center; }
 .rubStickerDialog { grid-template-columns: minmax(0, 1fr); }
 .rubStickerDialog > * { min-width: 0; }
+.rubStickerRow { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.rubStickerLabel { display: inline-flex; gap: 6px; align-items: center; min-width: 56px; font-size: var(--font-13); }
+.rubSwatch { width: 24px; height: 24px; border-radius: var(--radius-full); border: 1px solid rgb(var(--color-border)); }
+.rubSwatch[aria-checked='true'] { outline: 2px solid rgb(var(--color-primary)); outline-offset: 2px; }
 .rubStickerNote { min-width: 0; color: rgb(var(--color-text-3)); font-size: var(--font-12); }
 /* 스티커 미리보기: 투명한 곳이 보이게 바둑판 바탕(그림 자체는 투명) */
 .rubSticker {
