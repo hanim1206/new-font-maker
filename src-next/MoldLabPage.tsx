@@ -1275,7 +1275,7 @@ function SimsStep({ char, drawn, edits, setEdits, look, weightCap, stackHeight, 
  * 렌더러의 viewBox는 글자 칸 1em = 100이라 숫자를 0.01배 한다(호 명령이 있으면 그대로 두고 scale을 단다).
  * 화면에 그린 그대로라 노토 바탕 · 지금 값 · 울타리까지 다 든다.
  */
-interface OutlinePath { d: string; fill?: true; stroke?: { width: number; linecap: string; linejoin: string } }
+interface OutlinePath { d: string; fill?: true; fillRule?: 'nonzero'; stroke?: { width: number; linecap: string; linejoin: string } }
 interface OutlineGlyph { index: number; char: string; em: { width: number; height: number }; advance: number; paths: OutlinePath[] }
 /** 렌더러 좌표(1em = 100) → em. 호(A) 명령은 반지름 · 깃발이 섞여 숫자를 그대로 못 줄이므로 없다고 본다(엔진 윤곽에는 없다). */
 const toEm = (d: string) => d.replace(/-?\d*\.?\d+(?:e-?\d+)?/g, (n) => String(Math.round(Number(n) * 1e5) / 1e7))
@@ -1290,7 +1290,7 @@ function outlineOf(): OutlineGlyph[] {
       const fill = path.getAttribute('fill'), stroke = path.getAttribute('stroke'), d = path.getAttribute('d')
       if (!d || fill === 'transparent' || stroke === 'transparent') continue
       // 화면은 붓 모양에 따라 채운 윤곽(둥글기 · 대비)이나 중심선 + 굵기(stroke)로 그린다. 둘 다 그린 그대로 넘긴다.
-      if (fill && fill !== 'none') paths.push({ d: toEm(d), fill: true })
+      if (fill && fill !== 'none') paths.push({ d: toEm(d), fill: true, ...(path.getAttribute('fill-rule') === 'nonzero' ? { fillRule: 'nonzero' as const } : {}) })
       else if (stroke && stroke !== 'none') paths.push({ d: toEm(d), stroke: { width: Number(path.getAttribute('stroke-width')) / 100, linecap: path.getAttribute('stroke-linecap') ?? 'butt', linejoin: path.getAttribute('stroke-linejoin') ?? 'miter' } })
     }
     return { index, char: el.dataset.char ?? '', em: { width: 1, height: 1 }, advance: el.getBoundingClientRect().width / px, paths }
@@ -1298,7 +1298,7 @@ function outlineOf(): OutlineGlyph[] {
 }
 function outlineSvg(glyphs: readonly OutlineGlyph[], meta: unknown): string {
   let x = 0
-  const one = (p: OutlinePath) => p.fill ? `<path d="${p.d}" fill="#000" fill-rule="evenodd"/>` : `<path d="${p.d}" fill="none" stroke="#000" stroke-width="${p.stroke!.width}" stroke-linecap="${p.stroke!.linecap}" stroke-linejoin="${p.stroke!.linejoin}"/>`
+  const one = (p: OutlinePath) => p.fill ? `<path d="${p.d}" fill="#000" fill-rule="${p.fillRule ?? 'evenodd'}"/>` : `<path d="${p.d}" fill="none" stroke="#000" stroke-width="${p.stroke!.width}" stroke-linecap="${p.stroke!.linecap}" stroke-linejoin="${p.stroke!.linejoin}"/>`
   const groups = glyphs.map((g) => { const out = `<g data-index="${g.index}" data-char="${g.char}" data-advance="${g.advance.toFixed(4)}" transform="translate(${x.toFixed(4)} 0)">${g.paths.map(one).join('')}</g>`; x += g.advance; return out })
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${x.toFixed(4)} 1"><metadata>${JSON.stringify(meta).replace(/</g, '\\u003c')}</metadata>${groups.join('')}</svg>`
 }

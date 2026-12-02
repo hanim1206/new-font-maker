@@ -238,6 +238,43 @@ export function brushInkGroupsToSvgPaths(groups: BrushInkGroup[], viewBoxSize: n
   }).filter(Boolean).join(' ')).filter(Boolean)
 }
 
+/** 화면에 그릴 윤곽 하나. 채우기 규칙은 윤곽마다 다르다(`brushInkGroupsToMergedSvgPaths`). */
+export interface InkSvgPath { d: string; fillRule: 'evenodd' | 'nonzero' }
+
+/** 묶음이 이보다 많을 때만 합친다. 보통 획은 묶음 한두 개라 전과 똑같이 그리고(화면 계약 그대로), 구불구불한 획(조각 수백 개)만 합친다. */
+const MERGE_FROM = 8
+
+/** 합친 윤곽의 좌표 자리수. 글자 칸 1em = 100이라 0.001은 화면 · 확대 어디서도 안 보인다. */
+const MERGED_PATH_DIGITS = 1000
+
+/**
+ * `brushInkGroupsToSvgPaths`와 같은 잉크를 더 적은 `<path>`로 낸다(구불구불한 획이 조각 수백 개로 나와 글줄 그리기가 느렸다, 하니무스 2026-12-02).
+ * 묶음이 `MERGE_FROM`개 이하면 전과 똑같다. 그보다 많으면 윤곽이 하나뿐인 묶음(조각 · 이음 · 끝)을 같은 방향으로 돌려 한 path에 모으고 nonzero로 칠한다 —
+ * 같은 방향 윤곽끼리 겹친 곳은 nonzero에서 구멍이 안 나니, 따로 칠한 합집합과 같은 잉크다. 구멍이 있는 묶음(윤곽 둘 이상)은 전처럼 evenodd로 따로.
+ */
+export function brushInkGroupsToMergedSvgPaths(groups: BrushInkGroup[], viewBoxSize: number): InkSvgPath[] {
+  if (groups.length <= MERGE_FROM) return brushInkGroupsToSvgPaths(groups, viewBoxSize).map((d) => ({ d, fillRule: 'evenodd' }))
+  const round = (value: number) => Math.round(value * viewBoxSize * MERGED_PATH_DIGITS) / MERGED_PATH_DIGITS
+  const singles: string[] = []
+  const rest: BrushInkGroup[] = []
+  for (const group of groups) {
+    const rings = group.filter((contour) => contour.length >= 3)
+    if (rings.length !== 1) { if (rings.length) rest.push(rings); continue }
+    const ring = rings[0]
+    let area = 0
+    for (let i = 0; i < ring.length; i += 1) {
+      const a = ring[i], b = ring[(i + 1) % ring.length]
+      area += a.x * b.y - b.x * a.y
+    }
+    const oriented = area < 0 ? [...ring].reverse() : ring
+    singles.push(`M${oriented.map((point) => `${round(point.x)} ${round(point.y)}`).join('L')}Z`)
+  }
+  const out: InkSvgPath[] = []
+  if (singles.length) out.push({ d: singles.join(''), fillRule: 'nonzero' })
+  for (const d of brushInkGroupsToSvgPaths(rest, viewBoxSize)) out.push({ d, fillRule: 'evenodd' })
+  return out
+}
+
 export function brushInkGroupsToFontContours(
   groups: BrushInkGroup[],
   upm: number,
