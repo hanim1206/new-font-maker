@@ -5,7 +5,7 @@ import { pointsToSvgD } from '../utils/pathUtils'
 import { weightToMultiplier } from '../utils/globalStyleUtils'
 import { isCounterKeepOn } from '../stores/globalStyleStore'
 import type { GlobalStyle } from '../stores/globalStyleStore'
-import { brushInkGroupsToSvgPaths, strokeToBrushInkGroups } from '../services/brushGeometry'
+import { brushInkGroupsToMergedSvgPaths, brushInkGroupsToSvgPaths, strokeToBrushInkGroups, type InkSvgPath } from '../services/brushGeometry'
 import { centerlineInkGroups } from '../services/finalGlyphInk'
 import { resolveGlyphInkPrimitives } from '../services/glyphInkResolver'
 import { needsFilledRenderInk, stemScaleOf, strokeToRenderInkGroups, verticalWidthFactorOf } from '../services/strokeRenderGeometry'
@@ -178,6 +178,32 @@ export function SvgRenderer({
     return new Map(centerlines.map((primitive, index) => [primitive.id, brushInkGroupsToSvgPaths(groups[index], VIEW_BOX_SIZE)]))
   }, [centerlines, stemBeak, beakRenderStyle, groupBeakOf])
 
+  const renderStyle = useMemo(
+    () => globalStyle?.strokeStyle ?? (globalStyle?.brush ? { mode: 'brush' as const, brush: globalStyle.brush } : undefined),
+    [globalStyle?.strokeStyle, globalStyle?.brush],
+  )
+  // 채운 윤곽(면)은 획마다 한 번만 만든다. 그리기마다 다시 만들면 구불구불한 획(점 수백 개)이 글자마다 오프셋 · 합치기를 되풀이해 글줄이 느렸다(하니무스 2026-12-02).
+  // 조각이 여럿이면 한 path로 모은다(`brushInkGroupsToMergedSvgPaths`) — 구불구불한 획 하나가 `<path>` 수백 개가 되던 것.
+  const filledPathsById = useMemo(() => {
+    const out = new Map<string, { paths: InkSvgPath[]; filled: boolean }>()
+    for (const primitive of centerlines) {
+      if (ink === 'filled') {
+        // 그 스타일에서 면을 못 만들면(붓 말고 다른 모드의 각진 끝) 아래 옛 길로 그린다.
+        const made = centerlineInkGroups(primitive, renderStyle ?? DEFAULT_FILLED_STYLE)
+        if (made.ok && made.groups.length > 0) { out.set(primitive.id, { paths: brushInkGroupsToMergedSvgPaths(made.groups, VIEW_BOX_SIZE), filled: true }); continue }
+      }
+      // 둥근 붓촉이라도 전역 둥글기가 있으면 SVG stroke로는 못 그려 OTF와 같은 채운 윤곽으로 간다.
+      if (renderStyle && needsFilledRenderInk(renderStyle)) {
+        const stroke = asLegacyReadonlyStroke(primitive.stroke)
+        const groups = renderStyle.mode === 'brush' && renderStyle.brush.tip !== 'round'
+          ? strokeToBrushInkGroups(stroke, primitive.box, primitive.weightMultiplier, renderStyle.brush)
+          : strokeToRenderInkGroups(stroke, primitive.box, primitive.weightMultiplier, renderStyle, { join: { linejoin: primitive.effectiveLinejoin, miterLimit: miterLimitOf(renderStyle) } })
+        out.set(primitive.id, { paths: brushInkGroupsToMergedSvgPaths(groups, VIEW_BOX_SIZE), filled: false })
+      }
+    }
+    return out
+  }, [centerlines, ink, renderStyle])
+
   const renderPrimitive = (
     primitive: ResolvedCenterlinePrimitive,
     color: string
@@ -189,30 +215,11 @@ export function SvgRenderer({
     const strokeWidth = stroke.thickness * primitive.weightMultiplier * VIEW_BOX_SIZE
     const beaks = beakPathsById.get(primitive.id) ?? []
 
-    const renderStyle = globalStyle?.strokeStyle ?? (globalStyle?.brush ? { mode: 'brush' as const, brush: globalStyle.brush } : undefined)
-    if (ink === 'filled') {
-      // 그 스타일에서 면을 못 만들면(붓 말고 다른 모드의 각진 끝) 아래 옛 길로 그린다.
-      const made = centerlineInkGroups(primitive, renderStyle ?? DEFAULT_FILLED_STYLE)
-      if (made.ok && made.groups.length > 0) {
-        return (
-          <g key={primitive.id} data-ink="filled">
-            {brushInkGroupsToSvgPaths(made.groups, VIEW_BOX_SIZE).map((path, index) => <path key={`${primitive.id}-ink-${index}`} d={path} fill={color} fillRule="evenodd" />)}
-            {beaks.map((path, index) => <path key={`${primitive.id}-beak-${index}`} d={path} fill={color} data-stem-beak="true" />)}
-          </g>
-        )
-      }
-    }
-    // 둥근 붓촉이라도 전역 둥글기가 있으면 SVG stroke로는 못 그려 OTF와 같은 채운 윤곽으로 간다.
-    if (renderStyle && needsFilledRenderInk(renderStyle)) {
-      const paths = brushInkGroupsToSvgPaths(
-        renderStyle.mode === 'brush' && renderStyle.brush.tip !== 'round'
-          ? strokeToBrushInkGroups(stroke, primitive.box, primitive.weightMultiplier, renderStyle.brush)
-          : strokeToRenderInkGroups(stroke, primitive.box, primitive.weightMultiplier, renderStyle, { join: { linejoin: primitive.effectiveLinejoin, miterLimit: miterLimitOf(renderStyle) } }),
-        VIEW_BOX_SIZE,
-      )
+    const filledInk = filledPathsById.get(primitive.id)
+    if (filledInk) {
       return (
-        <g key={primitive.id}>
-          {paths.map((path, index) => <path key={`${primitive.id}-brush-${index}`} d={path} fill={color} fillRule="evenodd" />)}
+        <g key={primitive.id} data-ink={filledInk.filled ? 'filled' : undefined}>
+          {filledInk.paths.map((path, index) => <path key={`${primitive.id}-${filledInk.filled ? 'ink' : 'brush'}-${index}`} d={path.d} fill={color} fillRule={path.fillRule} />)}
           {beaks.map((path, index) => <path key={`${primitive.id}-beak-${index}`} d={path} fill={color} data-stem-beak="true" />)}
         </g>
       )

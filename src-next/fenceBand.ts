@@ -227,7 +227,10 @@ const PAIRS = [['CH', 'JU'], ['JU', 'JO'], ['CH', 'JO']] as const
 
 /** 자소 쌍마다 가장 가까운 자리. 잉크 틈 = 중심선 사이 거리 − 두 획 굵기의 반씩. 같은 자소 안의 획은 일부러 이어지니 보지 않는다. */
 export function nearestBetweenParts(strokes: readonly MeasuredStroke[]): Partial<Record<PartPair, Nearest>> {
-  const lines = strokes.map((stroke) => ({ group: groupOf(stroke.part), line: flatten(stroke), half: (stroke.thickness ?? 0) / 2 }))
+  const lines = strokes.map((stroke) => {
+    const line = flatten(stroke)
+    return { group: groupOf(stroke.part), line, half: (stroke.thickness ?? 0) / 2, box: boxOf(line, 0, line.length) }
+  })
   const out: Partial<Record<PartPair, Nearest>> = {}
   for (const [first, second] of PAIRS) {
     let best: Nearest | null = null
@@ -235,16 +238,52 @@ export function nearestBetweenParts(strokes: readonly MeasuredStroke[]): Partial
       if (a.group !== first) continue
       for (const b of lines) {
         if (b.group !== second) continue
-        for (let i = 1; i < a.line.length; i++) for (let j = 1; j < b.line.length; j++) {
-          const found = closest(a.line[i - 1], a.line[i], b.line[j - 1], b.line[j])
-          const gap = found.distance - a.half - b.half
-          if (!best || gap < best.gap) best = { gap, dx: found.dx, dy: found.dy }
+        // 두 획을 감싼 네모 사이 거리가 이미 찾은 틈보다 멀면 마디를 견줄 것도 없다(구불구불한 획은 마디가 수백 개라 다 견주면 느렸다, 하니무스 2026-12-03).
+        // 건너뛰는 쌍은 더 좁은 틈을 못 내니 답은 전과 같다.
+        if (best && boxGap(a.box, b.box) - a.half - b.half - PRUNE_SLACK >= best.gap) continue
+        for (let i = 1; i < a.line.length; i++) {
+          const p = a.line[i - 1], q = a.line[i]
+          if (best && boxGap(segmentBox(p, q), b.box) - a.half - b.half - PRUNE_SLACK >= best.gap) continue
+          for (let j = 1; j < b.line.length; j++) {
+            const c = b.line[j - 1], d = b.line[j]
+            if (best && segmentGap(p, q, c, d) - a.half - b.half - PRUNE_SLACK >= best.gap) continue
+            const found = closest(p, q, c, d)
+            const gap = found.distance - a.half - b.half
+            if (!best || gap < best.gap) best = { gap, dx: found.dx, dy: found.dy }
+          }
         }
       }
     }
     if (best) out[`${first}-${second}` as PartPair] = best
   }
   return out
+}
+
+/** 가지치기 여유. 네모 거리와 실제 거리를 다른 셈으로 재 끝자리가 다를 수 있어, 그만큼은 견준다. */
+const PRUNE_SLACK = 1e-12
+interface Box { minX: number; minY: number; maxX: number; maxY: number }
+function boxOf(line: readonly Pt[], from: number, to: number): Box {
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
+  for (let i = from; i < to; i++) {
+    const { x, y } = line[i]
+    if (x < minX) minX = x
+    if (x > maxX) maxX = x
+    if (y < minY) minY = y
+    if (y > maxY) maxY = y
+  }
+  return { minX, minY, maxX, maxY }
+}
+const segmentBox = (p: Pt, q: Pt): Box => ({ minX: Math.min(p.x, q.x), minY: Math.min(p.y, q.y), maxX: Math.max(p.x, q.x), maxY: Math.max(p.y, q.y) })
+/** 두 네모 사이 가장 짧은 거리(겹치면 0). 안의 어떤 두 점 사이 거리도 이보다 짧지 않다. */
+function boxGap(a: Box, b: Box): number {
+  const dx = Math.max(0, a.minX - b.maxX, b.minX - a.maxX)
+  const dy = Math.max(0, a.minY - b.maxY, b.minY - a.maxY)
+  return Math.hypot(dx, dy)
+}
+function segmentGap(p: Pt, q: Pt, c: Pt, d: Pt): number {
+  const dx = Math.max(0, Math.min(p.x, q.x) - Math.max(c.x, d.x), Math.min(c.x, d.x) - Math.max(p.x, q.x))
+  const dy = Math.max(0, Math.min(p.y, q.y) - Math.max(c.y, d.y), Math.min(c.y, d.y) - Math.max(p.y, q.y))
+  return Math.hypot(dx, dy)
 }
 
 /** 자소 쌍마다 가장 좁은 잉크 틈. */

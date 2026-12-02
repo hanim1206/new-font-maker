@@ -4,7 +4,7 @@ import { hasFamilyStrokes, strokesForFamily } from '../utils/jamoContextStrokes'
 import { easeBendForFamily } from '../utils/giyeokBendEase'
 import { frameJamoOf } from '../utils/jamoFrame'
 import { getJamoRenderBox, getStrokeCenterlineBounds } from '../utils/jamoGeometry'
-import { materializeFinalGlyphInk } from './finalGlyphInk'
+import { centerlineInkGroups, materializeFinalGlyphInk } from './finalGlyphInk'
 import { brushInkGroupsToInkRegions } from './inkGeometry'
 import { multiPolygonArea, unionOf } from './notoFitReport'
 import { notoOutlineToInkRegions } from './notoOutlineInk'
@@ -128,10 +128,29 @@ export function componentBoxFromFaces(strokes: readonly StrokeDataV2[], faces: C
   return { box: { x, y, width, height }, thickness }
 }
 
-function inkBounds(regions: readonly DeepReadonly<InkRegion>[]): ComponentFaces | null {
-  const points = regions.flatMap((region) => region.outer)
-  if (!points.length) return null
-  return { left: Math.min(...points.map((p) => p.x)), right: Math.max(...points.map((p) => p.x)), top: Math.min(...points.map((p) => p.y)), bottom: Math.max(...points.map((p) => p.y)) }
+/**
+ * 획마다 만든 면의 바깥 범위. 합친 잉크(`materializeFinalGlyphInk`)의 범위와 같다 — 합치기는 면을 더할 뿐 바깥 끝을 옮기지 않는다.
+ * 상자를 다듬을 땐 범위만 보니 합치기(Boolean)를 건너뛴다. 구불구불하게 그은 획은 조각이 수백 개라 합치기가 글자 하나에 수십 ms였다(하니무스 2026-12-03).
+ */
+function strokeInkBounds(primitives: readonly ResolvedCenterlinePrimitive<ResolvedStrokeInkSource>[], strokeStyle: StrokeRenderStyle): ComponentFaces | null {
+  let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity
+  for (const primitive of primitives) {
+    const made = centerlineInkGroups(primitive, strokeStyle, INK_OPTIONS)
+    if (!made.ok) return null
+    let any = false
+    for (const region of brushInkGroupsToInkRegions(made.groups)) {
+      for (const { x, y } of region.outer) {
+        if (!Number.isFinite(x) || !Number.isFinite(y)) return null
+        any = true
+        if (x < left) left = x
+        if (x > right) right = x
+        if (y < top) top = y
+        if (y > bottom) bottom = y
+      }
+    }
+    if (!any) return null
+  }
+  return left <= right && top <= bottom ? { left, right, top, bottom } : null
 }
 
 /**
@@ -145,9 +164,7 @@ function refineBoxToFaces(strokes: readonly StrokeDataV2[], box: BoxConfig, face
   const spreads = { x: bounds.maxX - bounds.minX > EPSILON, y: bounds.maxY - bounds.minY > EPSILON }
   let current = { ...box }
   for (let pass = 0; pass < 4; pass += 1) {
-    const ink = materializeFinalGlyphInk(makePrimitives(current), strokeStyle, INK_OPTIONS)
-    if (!ink.ok) return current
-    const actual = inkBounds(ink.ink.regions)
+    const actual = strokeInkBounds(makePrimitives(current), strokeStyle)
     if (!actual) return current
     const error = Math.max(Math.abs(actual.left - faces.left), Math.abs(actual.right - faces.right), Math.abs(actual.top - faces.top), Math.abs(actual.bottom - faces.bottom))
     if (error < 1e-6) return current
