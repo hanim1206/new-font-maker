@@ -35,6 +35,7 @@ import { layoutDeltaSnapshot } from './layoutDeltaStore'
 import { captureOrigin, dropOrigin, MoldOriginContext, readOrigin, restoreOrigin, storesStamp, useMoldOrigin, writeOrigin, type MoldOrigin } from './moldOrigin'
 import { SAMPLE_SENTENCES } from './sampleSentences'
 import { consonantBoxesOf, consonantShapesOf, drawnStem, LAYOUTS, mastersOf, penThicknessOf, shapeConsonants, shownRunsOf, STEMS, stemInfo, type ShownRuns, vowelStemKeys, withPenThicknessVowels, type DrawnStem, type StemKind } from './strokeLab'
+import { usePinchLock } from './pinchLock'
 import { MoldRubPlate } from './MoldRubPlate'
 import { MoldLadderPanel } from './MoldLadderPanel'
 import { thinBudget, thinSyllable, type BudgetStroke } from './moldBudget'
@@ -1591,8 +1592,10 @@ export function MoldLabPage({ startStep = 'draw' }: { startStep?: Step } = {}) {
   // 인상 잡기는 판이 화면 전체(하니무스 2026-11-27 "인상잡기 예시문장 말고 전체화묜을 쟤가 잡아야해. 스크롤없게").
   // 예시 글줄은 숨겨만 둔다 — 글줄 글자가 굵기 상한 · 쌓임 키를 재서 판 글자에 넘겨 준다.
   const full = step === 'shape'
+  // 인상 잡기 화면은 두 손 오므리기를 글자 판이 쓴다 — 페이지 전체가 확대되지 않게(하니무스 2026-12-02). 미리보기처럼 App 밖에서 열려도 막도록 여기서도 건다.
+  usePinchLock()
   const rubNote = [weightNote, widenPct > 0 ? `굵어져 넓어짐 +${widenPct}%` : '', oldRule.length > 0 ? `아직 예전 셈 · ${oldRule.join(' ')}` : ''].filter(Boolean).join(' · ')
-  return <MoldOriginContext.Provider value={origin}><main className={styles.page} data-full={full || undefined}>
+  return <MoldOriginContext.Provider value={origin}><main className={styles.page} data-full={full || undefined} data-pinch-lock={full || undefined}>
     <header className={styles.header}>
       <span className={styles.eyebrow}>빚기 시험판 · {stepIndex + 1}/{STEP_ORDER.length} {STEP_NAMES[step]}</span>
       <ChoiceGroup variant="segment" aria-label="단계" className={styles.steps}>

@@ -1,14 +1,16 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
-import { Dices, ZoomOut } from 'lucide-react'
+import { Dices, Sticker, ZoomOut } from 'lucide-react'
 import { Button } from './components/ui/button'
 import { PagerBar } from './components/ui/pager-bar'
 import { TickTape } from './components/ui/tick-tape'
 import { ChoiceGroup, ChoiceItem } from './components/ui/choice-group'
 import { WheelPicker } from './components/ui/wheel-picker'
+import { Input } from './components/ui/input'
+import { StickerSheet } from './StickerSheet'
 import type { Look } from './moldLab'
 import {
-  batchCols, clamp, EDGE_PULL, edgeOver, rollRub, RUB_BATCHES, RUB_ENDS, RUB_KEYS, RUB_NAMES, RUB_ROWS, RUB_STEPS, rubOf, rubView, setRub, settle, soft, tapZoom, zoomAround, ZOOM_MAX, ZOOM_MIN, type RubKey,
+  batchCols, clamp, EDGE_PULL, edgeOver, rollRub, RUB_BATCHES, TYPED_ID, typedBatch, RUB_ENDS, RUB_KEYS, RUB_NAMES, RUB_ROWS, RUB_STEPS, rubOf, rubView, setRub, settle, soft, tapZoom, zoomAround, ZOOM_MAX, ZOOM_MIN, type RubKey,
 } from './moldRub'
 import styles from './MoldLabPage.module.css'
 
@@ -56,7 +58,11 @@ export function MoldRubPlate({ look, home, setLook, onBegin, renderGlyph, locks,
   const [sel, setSel] = useState(0)
   const key = RUB_KEYS[sel]
   const [batchAt, setBatchAt] = useState(0)
-  const batch = RUB_BATCHES[batchAt]
+  // 맨 앞 「직접 입력」(쓴 글자가 카드로, 하니무스 2026-12-02 첫 화면에 바로 보이게) + 짜임 여섯 묶음. 처음엔 비어 있다(「예시문장은 없는게 기본」).
+  const [typed, setTyped] = useState('')
+  const batches = useMemo(() => [typedBatch(typed), ...RUB_BATCHES], [typed])
+  const batch = batches[batchAt]
+  const isTyped = batch.id === TYPED_ID
   const cols = batchCols(batch), rows = batch.rows.length
   const [cam, setCam] = useState<Cam>({ zoom: ZOOM_MAX, x: 0, y: 0 })
   const [size, setSize] = useState({ w: 260, h: 300 })
@@ -94,8 +100,8 @@ export function MoldRubPlate({ look, home, setLook, onBegin, renderGlyph, locks,
   const near = (c: number, r: number) => c >= Math.floor(cam.x) - 1 && c <= Math.ceil(cam.x + cam.zoom) && r >= Math.floor(cam.y) - 1 && r <= Math.ceil(cam.y + view.visRows)
 
   const goBatch = (at: number, dir: number) => {
-    if (!RUB_BATCHES[at]) return
-    const next = RUB_BATCHES[at], v = rubView(batchCols(next), next.rows.length, cam.zoom, size.w, size.h)
+    if (!batches[at]) return
+    const next = batches[at], v = rubView(batchCols(next), next.rows.length, cam.zoom, size.w, size.h)
     setBatchAt(at)
     setCam({ zoom: cam.zoom, x: dir < 0 ? v.maxX : 0, y: 0 })
   }
@@ -165,12 +171,16 @@ export function MoldRubPlate({ look, home, setLook, onBegin, renderGlyph, locks,
       if (next) setCam({ zoom: next.zoom, ...next.cam })
       return
     }
-    if (Math.abs(edge) >= EDGE_PULL && RUB_BATCHES[batchAt + Math.sign(edge)]) { goBatch(batchAt + Math.sign(edge), Math.sign(edge)); return }
+    if (Math.abs(edge) >= EDGE_PULL && batches[batchAt + Math.sign(edge)]) { goBatch(batchAt + Math.sign(edge), Math.sign(edge)); return }
     const still = performance.now() - g.t > 90, live = liveNow ?? cam
     setCam({ zoom: cam.zoom, x: settle(live.x, g.vx, view.maxX, still), y: settle(live.y, g.vy, view.maxY, still) })
     // 같은 칸에 다시 앉으면 상태가 안 바뀌어 그리기가 안 돈다 — 바로 제자리로.
     place(cam.zoom, settle(live.x, g.vx, view.maxX, still), settle(live.y, g.vy, view.maxY, still), true)
   }
+  // 쓴 글이 바뀌면 줄 수가 달라진다 — 창을 맨 앞 · 맨 위로(확대는 그대로).
+  const typeText = (text: string) => { setTyped(text); setCam((now) => ({ zoom: now.zoom, x: 0, y: 0 })) }
+  // 글자 스티커(하니무스 2026-12-02): V1 문장 시트로 쓰고 잉크만 투명 PNG로(`StickerSheet.tsx`).
+  const [stickerOpen, setStickerOpen] = useState(false)
   const zoomBy = (step: number) => {
     const next = zoomAround(cam.zoom + step, centre(), cols, rows, size.w, size.h)
     setCam({ zoom: next.zoom, ...next.cam })
@@ -216,15 +226,20 @@ export function MoldRubPlate({ look, home, setLook, onBegin, renderGlyph, locks,
   const lock = locks?.[key]
   const value = vals[sel]
 
-  const edgeTo = edge !== 0 ? RUB_BATCHES[batchAt + Math.sign(edge)] : undefined
+  const edgeTo = edge !== 0 ? batches[batchAt + Math.sign(edge)] : undefined
   const zoomText = cam.zoom <= 1 ? '한 열' : `${cam.zoom}열`
 
   return <section className={styles.rub} aria-label="글자 문지르기" data-testid="mold-rub" data-render-ms={lastMs ?? undefined}>
     <div className={styles.rubWheel}>
       <WheelPicker items={wheelItems} value={sel} onValueChange={setSel} aria-label="속성 고르기" data-testid="rub-wheel" />
     </div>
-    <div className={styles.rubMain}>
-      <PagerBar index={batchAt} count={RUB_BATCHES.length} label={batch.name} onPrev={() => goBatch(batchAt - 1, -1)} onNext={() => goBatch(batchAt + 1, 1)} data-testid="rub-pager" />
+    <div className={styles.rubMain} data-typed={isTyped || undefined}>
+      <PagerBar index={batchAt} count={batches.length} label={batch.name} onPrev={() => goBatch(batchAt - 1, -1)} onNext={() => goBatch(batchAt + 1, 1)} data-testid="rub-pager" />
+      {isTyped && <div className={styles.rubTypedRow}>
+        <Input value={typed} onChange={(event) => typeText(event.target.value)} placeholder="글자를 써 보세요" aria-label="카드에 볼 글자" data-testid="rub-typed" />
+        <Button variant="outline" size="sm" onClick={() => setStickerOpen(true)} aria-label="글자 스티커 만들기" data-testid="rub-typed-png"><Sticker aria-hidden="true" />스티커</Button>
+      </div>}
+      {/* PNG로 받을 글줄: 쓴 그대로(빈칸 포함) 안 보이게 그려 둔다. 판 칸은 보이는 것만 그려서 못 쓴다. */}
       <div
         ref={stageRef}
         className={styles.rubStage}
@@ -244,6 +259,7 @@ export function MoldRubPlate({ look, home, setLook, onBegin, renderGlyph, locks,
             {near(c, r) ? <RubCell char={char} render={renderGlyph} /> : null}
           </div>))}
         </div>
+        {isTyped && rows === 0 && <p className={styles.rubTypedEmpty} data-testid="rub-typed-empty">위 칸에 쓴 한글이 카드로 나와요</p>}
         {edgeTo && <span className={styles.rubEdge} data-side={edge > 0 ? 'right' : 'left'} data-go={Math.abs(edge) >= EDGE_PULL || undefined} data-testid="rub-edge">
           {Math.abs(edge) >= EDGE_PULL ? '놓으면 ' : '더 당기면 '}{edgeTo.name}
         </span>}
@@ -263,5 +279,6 @@ export function MoldRubPlate({ look, home, setLook, onBegin, renderGlyph, locks,
         {RUB_STEPS[key]!.map((k, i, all) => <ChoiceItem key={k} checked={value === k} onClick={() => { if (value !== k) { onBegin(); change(k) } }} data-testid={`rub-step-${k}`}>{all.length === 2 ? RUB_ENDS[key][i] : k}</ChoiceItem>)}
       </ChoiceGroup> : <TickTape value={value} max={RUB_ROWS} lock={lock} onValueChange={change} onBegin={onBegin} label={`${RUB_NAMES[key]} 값`} valueText={`${RUB_NAMES[key]} ${value}`} data-testid="rub-tape" />}
     </div>
+    {stickerOpen && <StickerSheet initial={typed} renderGlyph={renderGlyph} onClose={(text) => { typeText(text.replace(/\s*\n\s*/g, ' ')); setStickerOpen(false) }} />}
   </section>
 }

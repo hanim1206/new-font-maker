@@ -84,7 +84,10 @@ export interface RubBatch { id: string; name: string; rows: string[][] }
 export const RUB_COLS = 4
 const fold = (chars: string[]) => Array.from({ length: Math.ceil(chars.length / RUB_COLS) }, (_, i) => chars.slice(i * RUB_COLS, (i + 1) * RUB_COLS))
 export const RUB_BATCHES: RubBatch[] = LAYOUT_CONTEXT_IDS.map((id) => ({ id, name: LAYOUT_CONTEXT_LABEL[id], rows: fold((SAMPLE_BATCHES[id] ?? []).flatMap((row) => [...row])) }))
-export const batchCols = (batch: RubBatch) => Math.max(...batch.rows.map((row) => row.length))
+export const batchCols = (batch: RubBatch) => Math.max(1, ...batch.rows.map((row) => row.length))
+/** 직접 입력 묶음(하니무스 2026-12-02 「텍스트 카드 부분 입력도 되게」): 쓴 글 중 완성 한글만 카드로, 빈칸 · 다른 글자는 뺀다. */
+export const TYPED_ID = 'typed'
+export const typedBatch = (text: string): RubBatch => ({ id: TYPED_ID, name: '직접 입력', rows: fold([...text].filter((char) => /[가-힣]/.test(char))) })
 
 // ── 창: 확대 = 한 화면에 보이는 열 수(1~4). 창만 움직이고 글자 자리는 그대로 ──
 export const ZOOM_MIN = 1
