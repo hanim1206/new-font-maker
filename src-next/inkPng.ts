@@ -10,9 +10,9 @@ export const INK_SPACE = 50
 export const INK_LINE = 110
 /** 가장자리 여백(단위). 테두리 두께는 따로 더한다. */
 const PAD = 6
-/** 한 칸을 몇 픽셀로 그릴지. 너무 큰 그림은 한 변 8000px 안으로 줄인다. */
+/** 한 칸을 몇 픽셀로 그릴지. 너무 큰 그림은 한 변 4096px 안으로(아이폰 캔버스 한도 안쪽) 줄인다. */
 const PX_PER_CELL = 600
-const MAX_SIDE = 8000
+const MAX_SIDE = 4096
 
 /** 스티커 색 고르기 칸(사용자가 고르는 글자 색이라 화면 토큰이 아니다). */
 export const STICKER_COLORS = [
@@ -61,45 +61,83 @@ export function unionInk(boxes: readonly (InkBox | null)[], spots: readonly (Ink
   return x0 === Infinity ? null : { x: x0 - pad, y: y0 - pad, w: x1 - x0 + pad * 2, h: y1 - y0 + pad * 2 }
 }
 
-interface InkShape { path: Path2D; m: DOMMatrix; spot: InkSpot; rule: CanvasFillRule; alpha: number }
+/** 칠할 path 하나. 채움 또는 선(중심선 획은 `fill: none` + 선 굵기로 그려진다) — 둘 다일 수도 있다. */
+interface InkShape {
+  path: Path2D
+  /** path 좌표 → 글자 칸(SVG 사용자 단위 0–100). */
+  m: DOMMatrix
+  spot: InkSpot
+  rule: CanvasFillRule
+  alpha: number
+  fill: boolean
+  /** 선 굵기(path 단위). 0이면 선 없음. */
+  line: number
+  cap: CanvasLineCap
+  join: CanvasLineJoin
+  miter: number
+  /** 글자 칸 단위 잉크 상자(선 굵기 포함). */
+  box: InkBox | null
+}
 
-/** 그려진 글자 SVG에서 칠할 path를 모은다(path 좌표 → 글자 칸 0–100 변환 포함). */
+/** path에서 그림 뿌리(svg)까지 SVG transform 속성만 곱한다. 화면 배치(getScreenCTM)는 안 쓴다 — 사파리에서 어긋났다(하니무스 2026-12-02 「또 사라지네」). */
+function matrixToSvg(path: SVGGraphicsElement, svg: SVGSVGElement): DOMMatrix {
+  let m = new DOMMatrix()
+  for (let node: Element | null = path; node && node !== svg; node = node.parentElement) {
+    const own = (node as SVGGraphicsElement).transform?.baseVal.consolidate()
+    if (own) m = new DOMMatrix([own.matrix.a, own.matrix.b, own.matrix.c, own.matrix.d, own.matrix.e, own.matrix.f]).multiply(m)
+  }
+  return m
+}
+
+function boxThrough(m: DOMMatrix, x: number, y: number, w: number, h: number): InkBox {
+  const corners = [[x, y], [x + w, y], [x, y + h], [x + w, y + h]].map(([px, py]) => m.transformPoint(new DOMPoint(px, py)))
+  const xs = corners.map((point) => point.x), ys = corners.map((point) => point.y)
+  const x0 = Math.min(...xs), y0 = Math.min(...ys)
+  return { x: x0, y: y0, w: Math.max(...xs) - x0, h: Math.max(...ys) - y0 }
+}
+
+const CAPS: readonly CanvasLineCap[] = ['butt', 'round', 'square']
+const JOINS: readonly CanvasLineJoin[] = ['miter', 'round', 'bevel']
+
+/** 그려진 글자 SVG에서 칠할 path를 모은다. */
 function shapesOf(svg: SVGSVGElement, spot: InkSpot): InkShape[] {
-  const root = svg.getScreenCTM()
-  if (!root) return []
-  const toSvg = root.inverse(), out: InkShape[] = []
+  const out: InkShape[] = []
   for (const path of svg.querySelectorAll('path')) {
-    const own = path.getScreenCTM(), d = path.getAttribute('d')
-    if (!own || !d) continue
+    const d = path.getAttribute('d')
+    if (!d) continue
     const style = getComputedStyle(path)
-    if (style.display === 'none' || style.visibility === 'hidden' || style.fill === 'none') continue
+    if (style.display === 'none' || style.visibility === 'hidden') continue
+    const fill = style.fill !== 'none'
+    const line = style.stroke !== 'none' ? parseFloat(style.strokeWidth) || 0 : 0
+    if (!fill && line <= 0) continue
     let alpha = 1
     for (let node: Element | null = path; node && node !== svg; node = node.parentElement) alpha *= Number(getComputedStyle(node).opacity || 1)
     if (alpha <= 0) continue
-    const m = toSvg.multiply(own)
-    out.push({ path: new Path2D(d), m, spot, rule: style.fillRule === 'evenodd' ? 'evenodd' : 'nonzero', alpha })
+    const m = matrixToSvg(path, svg)
+    let box: InkBox | null = null
+    try {
+      const own = path.getBBox(), half = line / 2
+      if (own.width > 0 || own.height > 0) box = boxThrough(m, own.x - half, own.y - half, own.width + line, own.height + line)
+    } catch { /* 안 그려진 path는 상자 없음 */ }
+    out.push({
+      path: new Path2D(d), m, spot, alpha, box, fill, line,
+      rule: style.fillRule === 'evenodd' ? 'evenodd' : 'nonzero',
+      cap: CAPS.includes(style.strokeLinecap as CanvasLineCap) ? style.strokeLinecap as CanvasLineCap : 'butt',
+      join: JOINS.includes(style.strokeLinejoin as CanvasLineJoin) ? style.strokeLinejoin as CanvasLineJoin : 'miter',
+      miter: parseFloat(style.strokeMiterlimit) || 4,
+    })
   }
   return out
 }
 
-/** 글자 하나의 잉크 상자. 굵은 글자는 닿자 · 홀자 · 받침을 층마다 따로 SVG로 그리므로 층을 모두 합친다. */
-function boxOfLayers(layers: readonly SVGSVGElement[]): InkBox | null {
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
-  for (const svg of layers) {
-    const ink = svg.querySelector('g') as SVGGraphicsElement | null
-    if (!ink) continue
-    const box = ink.getBBox()
-    if (box.width <= 0 || box.height <= 0) continue
-    x0 = Math.min(x0, box.x); y0 = Math.min(y0, box.y)
-    x1 = Math.max(x1, box.x + box.width); y1 = Math.max(y1, box.y + box.height)
-  }
-  return x0 === Infinity ? null : { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
-}
-
-/** 그려진 글자 SVG들(글자 순서, 글자마다 층 SVG 전부, 빈칸 · 줄바꿈은 빈 목록) → 투명 배경 PNG. */
+/** 그려진 글자 SVG들(글자 순서, 글자마다 층 SVG 전부 — 굵은 글자는 닿자 · 홀자 · 받침이 층마다 따로다, 빈칸 · 줄바꿈은 빈 목록) → 투명 배경 PNG. */
 export async function inkPngOf(glyphs: readonly (readonly SVGSVGElement[])[], chars: readonly string[], look: StickerLook): Promise<Blob | null> {
   const spots = inkLayout(chars)
-  const boxes = glyphs.map(boxOfLayers)
+  const perChar = glyphs.map((layers, i) => { const spot = spots[i]; return spot ? layers.flatMap((svg) => shapesOf(svg, spot)) : [] })
+  const boxes = perChar.map((shapes) => {
+    const own = shapes.map((shape) => shape.box).filter((box): box is InkBox => box !== null)
+    return unionInk(own, own.map(() => ({ x: 0, y: 0 })), 0)
+  })
   const edge = look.outline ? look.outlineWidth : 0
   const all = unionInk(boxes, spots, PAD + edge)
   if (!all) return null
@@ -107,28 +145,34 @@ export async function inkPngOf(glyphs: readonly (readonly SVGSVGElement[])[], ch
   const canvas = document.createElement('canvas')
   canvas.width = Math.ceil(all.w * scale); canvas.height = Math.ceil(all.h * scale)
   const ctx = canvas.getContext('2d')!
-  const shapes = glyphs.flatMap((layers, i) => { const spot = spots[i]; return spot ? layers.flatMap((svg) => shapesOf(svg, spot)) : [] })
+  const shapes = perChar.flat()
   const place = (shape: InkShape) => {
     ctx.setTransform(scale, 0, 0, scale, (shape.spot.x - all.x) * scale, (shape.spot.y - all.y) * scale)
     ctx.transform(shape.m.a, shape.m.b, shape.m.c, shape.m.d, shape.m.e, shape.m.f)
     ctx.globalAlpha = shape.alpha
   }
-  // 테두리를 먼저 모두 깔고 글자 안을 그 위에 — 옆 글자 테두리가 글자를 덮지 않게.
-  if (look.outline && edge > 0) {
-    ctx.strokeStyle = look.outline
-    ctx.fillStyle = look.outline
-    ctx.lineJoin = 'round'; ctx.lineCap = 'round'
-    for (const shape of shapes) {
-      place(shape)
-      // 칸 단위 두께 → path 단위(선은 가운데 걸치므로 두 배)
-      ctx.lineWidth = (edge * 2) / Math.sqrt(Math.abs(shape.m.a * shape.m.d - shape.m.b * shape.m.c))
-      ctx.stroke(shape.path)
-      ctx.fill(shape.path, shape.rule)
+  // 칸 단위 두께 → path 단위
+  const unit = (shape: InkShape) => 1 / Math.sqrt(Math.abs(shape.m.a * shape.m.d - shape.m.b * shape.m.c))
+  const paint = (shape: InkShape, color: string, grow: number) => {
+    place(shape)
+    ctx.fillStyle = color; ctx.strokeStyle = color
+    if (shape.fill) ctx.fill(shape.path, shape.rule)
+    if (shape.line > 0 || grow > 0) {
+      // 테두리는 둥글게 두른다. 선 획은 제 끝 모양 그대로.
+      ctx.lineCap = grow > 0 ? 'round' : shape.cap
+      ctx.lineJoin = grow > 0 ? 'round' : shape.join
+      ctx.miterLimit = shape.miter
+      ctx.lineWidth = shape.line + grow * 2 * unit(shape)
+      if (ctx.lineWidth > 0) ctx.stroke(shape.path)
     }
   }
-  ctx.fillStyle = look.fill
-  for (const shape of shapes) { place(shape); ctx.fill(shape.path, shape.rule) }
-  return await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'))
+  // 테두리를 먼저 모두 깔고 글자 안을 그 위에 — 옆 글자 테두리가 글자를 덮지 않게.
+  if (look.outline && edge > 0) for (const shape of shapes) paint(shape, look.outline, edge)
+  for (const shape of shapes) paint(shape, look.fill, 0)
+  const png = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
+  // 아이폰은 캔버스 메모리 합계에 한도가 있어 다 쓴 캔버스는 바로 비운다.
+  canvas.width = 0; canvas.height = 0
+  return png
 }
 
 /** PNG → data URL. 화면에 그림으로 띄워 길게 눌러 저장하게(blob 주소보다 폰 저장이 잘 됨). */
