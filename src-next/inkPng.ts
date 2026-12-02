@@ -82,15 +82,24 @@ function shapesOf(svg: SVGSVGElement, spot: InkSpot): InkShape[] {
   return out
 }
 
-/** 그려진 글자 SVG들(글자 순서, 빈칸 · 줄바꿈은 `null`) → 투명 배경 PNG. */
-export async function inkPngOf(svgs: readonly (SVGSVGElement | null)[], chars: readonly string[], look: StickerLook): Promise<Blob | null> {
-  const spots = inkLayout(chars)
-  const boxes = svgs.map((svg) => {
-    const ink = svg?.querySelector('g') as SVGGraphicsElement | null
-    if (!ink) return null
+/** 글자 하나의 잉크 상자. 굵은 글자는 닿자 · 홀자 · 받침을 층마다 따로 SVG로 그리므로 층을 모두 합친다. */
+function boxOfLayers(layers: readonly SVGSVGElement[]): InkBox | null {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+  for (const svg of layers) {
+    const ink = svg.querySelector('g') as SVGGraphicsElement | null
+    if (!ink) continue
     const box = ink.getBBox()
-    return { x: box.x, y: box.y, w: box.width, h: box.height }
-  })
+    if (box.width <= 0 || box.height <= 0) continue
+    x0 = Math.min(x0, box.x); y0 = Math.min(y0, box.y)
+    x1 = Math.max(x1, box.x + box.width); y1 = Math.max(y1, box.y + box.height)
+  }
+  return x0 === Infinity ? null : { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
+}
+
+/** 그려진 글자 SVG들(글자 순서, 글자마다 층 SVG 전부, 빈칸 · 줄바꿈은 빈 목록) → 투명 배경 PNG. */
+export async function inkPngOf(glyphs: readonly (readonly SVGSVGElement[])[], chars: readonly string[], look: StickerLook): Promise<Blob | null> {
+  const spots = inkLayout(chars)
+  const boxes = glyphs.map(boxOfLayers)
   const edge = look.outline ? look.outlineWidth : 0
   const all = unionInk(boxes, spots, PAD + edge)
   if (!all) return null
@@ -98,7 +107,7 @@ export async function inkPngOf(svgs: readonly (SVGSVGElement | null)[], chars: r
   const canvas = document.createElement('canvas')
   canvas.width = Math.ceil(all.w * scale); canvas.height = Math.ceil(all.h * scale)
   const ctx = canvas.getContext('2d')!
-  const shapes = svgs.flatMap((svg, i) => { const spot = spots[i]; return svg && spot ? shapesOf(svg, spot) : [] })
+  const shapes = glyphs.flatMap((layers, i) => { const spot = spots[i]; return spot ? layers.flatMap((svg) => shapesOf(svg, spot)) : [] })
   const place = (shape: InkShape) => {
     ctx.setTransform(scale, 0, 0, scale, (shape.spot.x - all.x) * scale, (shape.spot.y - all.y) * scale)
     ctx.transform(shape.m.a, shape.m.b, shape.m.c, shape.m.d, shape.m.e, shape.m.f)
