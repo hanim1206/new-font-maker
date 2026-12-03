@@ -2,7 +2,7 @@ import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, use
 import { beginOffScope, endOffScope, off, useBoardOff } from './moldOff'
 import { AVG_FLOOR_SWITCH, FORMULA_SWITCH, floorBundleOf, formulaBundleOf, type FloorLevel } from './moldFloor'
 import type { PointerEvent as ReactPointerEvent } from 'react'
-import { Check, ChevronRight, Dices, RotateCcw, Undo2 } from 'lucide-react'
+import { Check, ChevronRight, Dices, RotateCcw, Undo2, X } from 'lucide-react'
 import { SvgRenderer } from '../src/renderers/SvgRenderer'
 import { resolveGlyphInkPrimitives } from '../src/services/glyphInkResolver'
 import type { PenPoint } from '../src/services/penStrokeFit'
@@ -43,7 +43,7 @@ import { engineGapOf } from './moldGap'
 import { kkokjiSyllable } from './moldKkokji'
 import { ROOM_RULE, roomBoxes, roomFit, type RoomFit } from './moldRoom'
 import { finalBoxes, finalEaseOf, HALO_ENGINE, haloBoxes, haloCorrect, haloFinalFit, haloFit, haloSideOf, haloTopFit, haloTopOf, topBoxes, type HaloFit, type HaloStroke } from './moldHalo'
-import { clampShift, clearanceOf, deficitOf, isShifted, shiftedBoxes, shiftKey, tightestOf, type Axis, type Clear, type InkStroke, type Shifts } from './seamShift'
+import { clampShift, clearanceOf, deficitOf, isShifted, shiftedBoxes, shiftKey, shiftOf as seamShiftOf, tightestOf, type Axis, type Clear, type InkStroke, type Shifts } from './seamShift'
 import { PART_INK, gapAreaD, glyphInkOf, inkMasksOf, knotAt, seamAxesAt, type GlyphInk, type InkMasks } from './gapDragInk'
 import { SEAMS_OF } from './gapDrag'
 import styles from './MoldLabPage.module.css'
@@ -418,12 +418,13 @@ function MoldGlyphBody({ offKey, char, size, edits, shifts, partInk, look, drawn
     if (placement.kind !== 'boxes') return { syllable: raw, boxes: undefined }
     // 풍선 굵기는 자소마다 안으로 당기므로(`solveBalloon`), 글자 통째로 안으로 당기는 셈(`lookScale`)에는 굵기를 안 넣는다.
     const molded0 = moldedBoxes(placement.boxes, raw.layoutType, edits, { ...sizedLook, jamo: Math.min(1, lookOf(look, 'jamo')), ...(heavyOn ? { weight: 1, weightBase: 1 } : {}) }, char)
-    const boxes = shifts && isShifted(shifts, raw.layoutType) ? shiftedBoxes(molded0, raw.layoutType, shifts) as typeof molded0 : molded0
+    // 이음 옮김은 이 글자가 받을 수 있는 데까지만 받는다(`seamProbeOf().own`).
+    const boxes = shifts && isShifted(shifts, raw.layoutType) ? shiftedBoxes(molded0, raw.layoutType, seamProbeOf(raw, effective, molded0, lookOf(look, 'weight')).own(shifts)) as typeof molded0 : molded0
     // 허리선 → 곁줄기 길이 → 줄기마다(휨 · 길이 · 틈) → 부리 → 붓촉 순서로 획을 고친다(획 다듬기 값은 획 모양만 바꾸고 칸은 두지 않는다).
     const waisted0 = waistSyllable(raw, waistLift(look, placement.boxes, raw.layoutType), boxes), waisted = off('arm') ? waisted0 : armSyllable(waisted0, boxes)
     const stroked = serifSyllable(stemSyllable(branchSyllable(waisted, lookOf(look, 'branch'), { boxes, ink: weightToMultiplier(MOLD_BASE_WEIGHT), linecap: effective.linecap }), look), lookOf(look, 'serif'), boxes)
     return { boxes, syllable: stroked }
-  }, [placement, raw, edits, shifts, look, sizedLook, char, heavyOn, effective.linecap])
+  }, [placement, raw, edits, shifts, look, sizedLook, char, heavyOn, effective])
   const syllable = shaped.syllable
   const molded = shaped.boxes
 
@@ -1334,6 +1335,8 @@ const ISLAND_SNAP = 16
 const ISLAND_KNOT = 8
 /** 칸이 이보다 얇아지면 못 간다(뒤집힘 막기). 처음부터 얇은 칸(ㅡ)은 그대로 둔다. */
 const SHIFT_MIN_SIDE = 0.02
+/** 이음을 옮겨도 자소 칸은 처음 크기의 이만큼은 남는다(임시 값 — 획이 안 닿아도 ㅅ이 바늘처럼 눌리는 것을 막는다, 하니무스 2026-12-04 오류 제보). 형태에서 잰 값이 아니다. */
+const SHIFT_MIN_KEEP = 0.6
 const NO_SHIFTS: Shifts = {}
 type ShiftBoxes = Partial<Record<Part, BoxConfig>>
 
@@ -1341,29 +1344,47 @@ type ShiftBoxes = Partial<Record<Part, BoxConfig>>
  * 끌 수 있는 범위를 그리기 전에 셈하는 길: 평균 칸 → 판 값(폭 · 닿자 크기 · 부위 편집) → 이음 옮김 → 식 D → 획 사이 거리.
  * 그리는 길(`MoldGlyphBody`)의 울타리 · 풍선 · 굵기 예산 · 굵을 때 쌓임은 안 거친다 — 멈춤은 처음 모습과의 차이로 재므로 400 둘레에서는 같고, 굵을 때는 어림이다.
  */
-function useSeamProbe(char: string, drawn: Drawn | undefined, edits: LayoutEdits, look: Look) {
+function seamProbeOf(syllable: DecomposedSyllable, effective: GlobalStyle, molded: ShiftBoxes, weight: number) {
+  const layout = syllable.layoutType
+  const m = weightToMultiplier(scaledWeight(effective.weight, weight))
+  const clearAt = (shifts: Shifts): Map<string, Clear> | null => {
+    const shifted = shiftedBoxes(molded, layout, shifts)
+    for (const [part, box] of Object.entries(shifted) as [Part, BoxConfig][]) {
+      const was = molded[part]
+      const floorOf = (first: number) => Math.min(first, Math.max(SHIFT_MIN_SIDE, SHIFT_MIN_KEEP * first)) - 1e-9
+      if (was && (box.width < floorOf(was.width) || box.height < floorOf(was.height))) return null
+    }
+    const boxes = ROOM_RULE() ? roomBoxes(shifted, roomFit(syllable, haloStrokesOf(syllable, shifted, effective, m), 0)) : shifted
+    const strokes: InkStroke[] = resolveGlyphInkPrimitives({ bendEase: bendEaseNow(), syllable, placement: { kind: 'boxes', boxes }, weightMultiplier: m, globalLinecap: effective.linecap, globalLinejoin: effective.linejoin, horizontalInkBounds: { min: 0, max: 1 }, strokeStyle: effective.strokeStyle, openEndAlign: true })
+      .primitives.map((primitive) => {
+        const flat = flattenStrokeCenterlineWithAnchors(primitive.stroke as StrokeDataV2, primitive.box as BoxConfig)
+        return { part: primitive.source.part, points: flat.points, anchors: flat.anchorIndices, thickness: primitive.stroke.thickness * m, closed: primitive.stroke.closed, butt: primitive.effectiveLinecap === 'butt' }
+      })
+    return clearanceOf(strokes)
+  }
+  const rest = clearAt(NO_SHIFTS)
+  // 못 가는 자리(칸이 뒤집히거나 바닥보다 얇음)는 끝없이 모자란 것으로 친다 — 어디서 출발했든 그쪽으로는 못 간다.
+  const deficit = (shifts: Shifts) => { const now = clearAt(shifts); return now && rest ? deficitOf(now, rest).deficit : Infinity }
+  /**
+   * 이 글자가 실제로 받는 값. 이음 값은 같은 짜임 글자가 같이 쓰지만, 글자마다 제 획이 닿기 직전까지만 따라간다(처음 자리에서 그 값 쪽으로 가다 멈춘 곳).
+   * 그래서 한 글자에서 끝까지 끌어도 더 빽빽한 글자가 깨지지 않는다(하니무스 2026-12-04 오류 제보: 심에서 끌자 며 · 지가 깨짐).
+   */
+  const own = (shifts: Shifts): Shifts => {
+    const x = seamShiftOf(shifts, layout, 'x'), y = seamShiftOf(shifts, layout, 'y')
+    if (!x && !y) return NO_SHIFTS
+    return clampShift(NO_SHIFTS, layout, { x, y }, deficit).shifts
+  }
+  return { layout, clearAt, rest, deficit, own }
+}
+type SeamProbe = ReturnType<typeof seamProbeOf>
+
+function useSeamProbe(char: string, drawn: Drawn | undefined, edits: LayoutEdits, look: Look): SeamProbe | null {
   const { syllable, effective, placement } = useGlyphBase(char, drawn)
   return useMemo(() => {
     if (placement.kind !== 'boxes') return null
-    const layout = syllable.layoutType
     const heavy = lookOf(look, 'weight') > 1
-    const molded: ShiftBoxes = moldedBoxes(placement.boxes, layout, edits, { ...look, jamo: Math.min(1, lookOf(look, 'jamo')), ...(heavy ? { weight: 1, weightBase: 1 } : {}) }, char)
-    const m = weightToMultiplier(scaledWeight(effective.weight, lookOf(look, 'weight')))
-    const clearAt = (shifts: Shifts): Map<string, Clear> | null => {
-      const shifted = shiftedBoxes(molded, layout, shifts)
-      for (const [part, box] of Object.entries(shifted) as [Part, BoxConfig][]) {
-        const was = molded[part]
-        if ((box.width < SHIFT_MIN_SIDE && box.width < (was?.width ?? 1) - 1e-9) || (box.height < SHIFT_MIN_SIDE && box.height < (was?.height ?? 1) - 1e-9)) return null
-      }
-      const boxes = ROOM_RULE() ? roomBoxes(shifted, roomFit(syllable, haloStrokesOf(syllable, shifted, effective, m), 0)) : shifted
-      const strokes: InkStroke[] = resolveGlyphInkPrimitives({ bendEase: bendEaseNow(), syllable, placement: { kind: 'boxes', boxes }, weightMultiplier: m, globalLinecap: effective.linecap, globalLinejoin: effective.linejoin, horizontalInkBounds: { min: 0, max: 1 }, strokeStyle: effective.strokeStyle, openEndAlign: true })
-        .primitives.map((primitive) => {
-          const flat = flattenStrokeCenterlineWithAnchors(primitive.stroke as StrokeDataV2, primitive.box as BoxConfig)
-          return { part: primitive.source.part, points: flat.points, anchors: flat.anchorIndices, thickness: primitive.stroke.thickness * m, closed: primitive.stroke.closed, butt: primitive.effectiveLinecap === 'butt' }
-        })
-      return clearanceOf(strokes)
-    }
-    return { layout, clearAt, rest: clearAt(NO_SHIFTS) }
+    const molded: ShiftBoxes = moldedBoxes(placement.boxes, syllable.layoutType, edits, { ...look, jamo: Math.min(1, lookOf(look, 'jamo')), ...(heavy ? { weight: 1, weightBase: 1 } : {}) }, char)
+    return seamProbeOf(syllable, effective, molded, lookOf(look, 'weight'))
   }, [syllable, effective, placement, edits, look, char])
 }
 
@@ -1407,15 +1428,14 @@ function SeamIsland({ char, drawn, edits, look, shifts: saved, setShifts, onBegi
     const box = host.getBoundingClientRect()
     return { x: (event.clientX - box.left - frame.left) / frame.side * 100, y: (event.clientY - box.top - frame.top) / frame.side * 100 }
   }
-  const deficit = useCallback((next: Shifts) => {
-    const now = probe?.clearAt(next)
-    return now && probe?.rest ? deficitOf(now, probe.rest).deficit : 1
-  }, [probe])
+  const deficit = useCallback((next: Shifts) => probe?.deficit(next) ?? Infinity, [probe])
   const moveTo = (x: number, y: number) => {
     const d = drag.current
     if (!d || !layout || !probe) return
-    const want = { x: d.axes.includes('x') ? (x - d.x0) / 100 : 0, y: d.axes.includes('y') ? (y - d.y0) / 100 : 0 }
-    const got = clampShift(d.start, layout, want, deficit)
+    // 가려는 값까지 늘 처음 자리에서 다시 걷는다 — 그리는 쪽(`own`)과 같은 길이라 보이는 것과 값이 어긋나지 않는다.
+    const want = { x: seamShiftOf(d.start, layout, 'x') + (d.axes.includes('x') ? (x - d.x0) / 100 : 0), y: seamShiftOf(d.start, layout, 'y') + (d.axes.includes('y') ? (y - d.y0) / 100 : 0) }
+    const walked = clampShift(NO_SHIFTS, layout, want, deficit)
+    const got = { shifts: { ...d.start, [shiftKey(layout, 'x')]: seamShiftOf(walked.shifts, layout, 'x'), [shiftKey(layout, 'y')]: seamShiftOf(walked.shifts, layout, 'y') } as Shifts, stopped: walked.stopped }
     setLive(got.shifts)
     latest.current = got.shifts
     window.clearTimeout(flush.current)
@@ -1430,7 +1450,8 @@ function SeamIsland({ char, drawn, edits, look, shifts: saved, setShifts, onBegi
     if (!at || !axes) return
     event.currentTarget.setPointerCapture(event.pointerId)
     onBegin()
-    drag.current = { id: event.pointerId, x0: at.x, y0: at.y, start: shifts, axes, frame: { left: ink!.left, top: ink!.top, side: ink!.side } }
+    // 보이는 자리에서 출발한다: 다른 글자에서 더 멀리 끈 값이 저장돼 있어도 이 글자는 제 한계까지만 받아 그려져 있다.
+    drag.current = { id: event.pointerId, x0: at.x, y0: at.y, start: probe ? { ...shifts, ...probe.own(shifts) } : shifts, axes, frame: { left: ink!.left, top: ink!.top, side: ink!.side } }
     setHl({ axes, stop: null })
   }
   const onMove = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -1460,7 +1481,6 @@ function SeamIsland({ char, drawn, edits, look, shifts: saved, setShifts, onBegi
     setShifts(next)
   }
   const seams = def && ink ? def.seams.filter((seam) => ink.ink.seams[seam.id]) : []
-  const status = hl.stop ? '획이 닿으려 해요 · 여기서 멈춤' : hl.axes ? (hl.axes.length > 1 ? '점 · 옆과 위아래 같이' : hl.axes[0] === 'x' ? '틈 · 옆으로' : '틈 · 위아래로') : seams.length ? '틈이나 점을 잡고 끌어요' : '이 글자는 옮길 이음이 없어요'
   return <div className={styles.seamIsland} data-testid="seam-island" data-char={char} data-shift={`${(dx * 100).toFixed(1)} ${(dy * 100).toFixed(1)}`}>
     <div className={styles.seamStage} ref={wrap} style={{ width: ISLAND + 2 * ISLAND_PAD, height: ISLAND + 2 * ISLAND_PAD }} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onLostPointerCapture={onUp} data-testid="seam-island-stage">
       <MoldGlyph char={char} size={ISLAND} edits={edits} shifts={shifts} partInk look={look} drawn={drawn} weightCap={weightCap} stackHeight={stackHeight} fence={fence} testId="seam-island-glyph" />
@@ -1476,11 +1496,9 @@ function SeamIsland({ char, drawn, edits, look, shifts: saved, setShifts, onBegi
     </div>
     <div className={styles.seamSide}>
       <strong className={styles.seamName}>「{char}」 이음 옮기기</strong>
-      <span className={styles.seamStatus} data-stop={hl.stop ? true : undefined} data-testid="seam-island-status">{status}</span>
-      <span className={styles.seamHint}>같은 짜임 글자가 다 같이 바뀌어요</span>
       <div className={styles.seamButtons}>
         <Button variant="outline" size="sm" onClick={resetLayout} disabled={!moved} data-testid="seam-island-reset"><RotateCcw aria-hidden="true" />이 짜임 처음대로</Button>
-        <Button variant="ghost" size="sm" onClick={onClose} data-testid="seam-island-close">눈금으로</Button>
+        <Button variant="ghost" size="icon" onClick={onClose} aria-label="눈금으로 돌아가기" data-testid="seam-island-close"><X aria-hidden="true" /></Button>
       </div>
     </div>
   </div>
