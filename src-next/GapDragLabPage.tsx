@@ -68,7 +68,7 @@ type Highlight = { grip: Grip | null; flash: string | null; layouts: readonly La
 const partColorOf = (source: { part: Part }) => PART_INK[source.part]
 
 /** 엔진 칸(자동 보정 없음) + 끈 양으로 그린 글자 하나. 그린 뒤 잉크를 재서 올려 준다. */
-const InkGlyph = memo(function InkGlyph({ char, size, shape, baseGap, showBoxes, onMeasure, overlay, svgRef, clay }: {
+const InkGlyph = memo(function InkGlyph({ char, size, shape, baseGap, showBoxes, onMeasure, overlay, svgRef, clay, active }: {
   char: string
   size: number
   shape: Shape
@@ -79,6 +79,8 @@ const InkGlyph = memo(function InkGlyph({ char, size, shape, baseGap, showBoxes,
   svgRef?: React.RefObject<SVGSVGElement | null>
   /** 찰흙 밀기: 켬 · 최소 틈 · 그 글자 처음(아무것도 안 끈) 잉크 쌍 거리. 처음 거리가 없으면 안 누른다. */
   clay?: { on: boolean; minGap: number; rest?: Readonly<Record<string, number>> }
+  /** 끄는 중 같이 바뀌는 짜임. 여기 든 글자는 시도마다 꼭 다시 잰다(칸이 앞 시도와 같아도 — 안 재면 되돌릴 시도가 통과로 남는다). */
+  active?: readonly LayoutType[]
 }) {
   const choseong = useJamoStore((state) => state.choseong)
   const jungseong = useJamoStore((state) => state.jungseong)
@@ -105,6 +107,7 @@ const InkGlyph = memo(function InkGlyph({ char, size, shape, baseGap, showBoxes,
     return next
   }, [placement, layout, shape, baseGap])
   const shapeNow = useRef(shape)
+  const track = active?.includes(layout) ? shape : null
   shapeNow.current = shape
   const ownRef = useRef<SVGSVGElement | null>(null)
   const ref = svgRef ?? ownRef
@@ -118,7 +121,7 @@ const InkGlyph = memo(function InkGlyph({ char, size, shape, baseGap, showBoxes,
     const measured = glyphInkOf(masks, def)
     setInk(measured)
     onMeasure?.(char, { layout, ink: measured, boxes, offsets: shapeNow.current.offsets, pristine: shapeNow.current === PRISTINE })
-  }, [boxes, layout, char, onMeasure, ref, clay])
+  }, [boxes, layout, char, onMeasure, ref, clay, track])
   if (placement.kind !== 'boxes') return <div style={{ width: size, height: size }} />
   return (
     <SvgRenderer
@@ -491,14 +494,14 @@ export function GapDragLabPage() {
           onLostPointerCapture={onUp}
           data-testid="gap-drag-big"
         >
-          <InkGlyph char={focus} size={BIG} shape={shape} baseGap={baseGaps[focus]} showBoxes={showBoxes} onMeasure={onBigMeasure} overlay={bigOverlay} svgRef={bigRef} clay={clayOf[focus]} />
+          <InkGlyph char={focus} size={BIG} shape={shape} baseGap={baseGaps[focus]} showBoxes={showBoxes} onMeasure={onBigMeasure} overlay={bigOverlay} svgRef={bigRef} clay={clayOf[focus]} active={hl.layouts} />
         </div>
         <p className={`min-h-5 text-14 font-semibold ${hl.flash ? 'text-destructive' : 'text-text-dim-3'}`} data-testid="gap-drag-status">{status}</p>
       </div>
       <div className="grid grid-cols-4 gap-2">
         {chars.map((char) => (
           <Pressable key={char} onClick={() => setFocus(char)} aria-pressed={focus === char} className={`flex items-center justify-center rounded-md bg-surface py-1 ${focus === char ? 'ring-2 ring-primary' : ''}`} data-testid={`gap-drag-glyph-${char}`}>
-            <InkGlyph char={char} size={SMALL} shape={shape} baseGap={baseGaps[char]} showBoxes={showBoxes} onMeasure={onMeasure} overlay={smallOverlay} clay={clayOf[char]} />
+            <InkGlyph char={char} size={SMALL} shape={shape} baseGap={baseGaps[char]} showBoxes={showBoxes} onMeasure={onMeasure} overlay={smallOverlay} clay={clayOf[char]} active={hl.layouts} />
           </Pressable>
         ))}
       </div>
