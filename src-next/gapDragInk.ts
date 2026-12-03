@@ -240,3 +240,39 @@ export function partNear(masks: InkMasks, x: number, y: number, r: number): Part
   return best
 }
 export const distToFaceFull = (x: number, y: number, ink: FaceInk) => Math.min(Infinity, ...ink.full.map((piece) => distToPiece(x, y, piece)))
+
+/** ㅗ 꼭지 길이(em): 홀자 잉크 키 − 보 두께. 보 두께는 잉크 왼쪽 끝 근처 한 열의 잉크 줄 수. */
+export function kkokjiOf(mask: Uint8Array | undefined): number | undefined {
+  if (!mask) return undefined
+  let x0 = N, x1 = -1, y0 = N, y1 = -1
+  for (let i = 0; i < mask.length; i++) if (mask[i]) { const x = i % N, y = (i / N) | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y }
+  if (x1 < 0) return undefined
+  const col = Math.round(x0 + (x1 - x0) * 0.1)
+  let t = 0
+  for (let y = y0; y <= y1; y++) if (mask[y * N + col]) t++
+  return Math.max(0, (y1 - y0 + 1 - t) / SCALE / 100)
+}
+
+/**
+ * ㅗ가 든 위 틈을 둘로 나눠 잰다(하니무스 2026-12-03 「곡에서 꼭지랑 닿자 사이도 틈 아니니?」).
+ * 꼭지 틈 = 꼭지 열에서 닿자 잉크 밑 ↔ 꼭지 꼭대기, 보 틈 = 나머지 열에서 닿자 잉크 밑 ↔ 보 윗면. 둘 다 가장 좁은 곳(em).
+ * `barY` = 꼭지 위 닿자 잉크 밑(viewBox 단위). 닿자 칸 안 높이 비로 바꿔, 닿자 밑변을 올릴 때 꼭지 위 잉크가 얼마나 따라 오르나 어림한다(가설).
+ */
+export function kkokjiGapsOf(ch: Uint8Array | undefined, ju: Uint8Array | undefined): { kkokjiGap: number; boGap: number; barY: number } | undefined {
+  if (!ch || !ju) return undefined
+  const top = (m: Uint8Array, x: number) => { for (let y = 0; y < N; y++) if (m[y * N + x]) return y; return -1 }
+  const bot = (m: Uint8Array, x: number) => { for (let y = N - 1; y >= 0; y--) if (m[y * N + x]) return y; return -1 }
+  let x0 = N, x1 = -1
+  for (let x = 0; x < N; x++) if (top(ju, x) >= 0) { x0 = Math.min(x0, x); x1 = Math.max(x1, x) }
+  if (x1 < 0) return undefined
+  const boTop = top(ju, Math.round(x0 + (x1 - x0) * 0.1))
+  let k = Infinity, b = Infinity, kBar = -1
+  for (let x = x0; x <= x1; x++) {
+    const t = top(ju, x), c = bot(ch, x)
+    if (t < 0 || c < 0 || t <= c) continue
+    const g = t - c - 1
+    if (t < boTop - 2) { if (g < k) { k = g; kBar = c } } else if (g < b) b = g
+  }
+  if (k === Infinity || b === Infinity) return undefined
+  return { kkokjiGap: k / SCALE / 100, boGap: b / SCALE / 100, barY: toUnit(kBar) }
+}

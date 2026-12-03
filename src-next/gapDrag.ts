@@ -66,6 +66,16 @@ export type Offsets = Readonly<Record<string, number>>
 
 /** 칸이 이보다 작아지지는 않게(가설, 손 맞춤). */
 export const MIN_BOX = 0.05
+/** 바탕 잼에 같이 넣는 ㅗ 꼭지 길이(em) 열쇠. */
+export const KKOKJI_KEY = 'kkokji'
+/** ㅗ 꼭지 최소 길이(em). 가설 — 손 맞춤(400 본문 고딕 꼭지 길이의 대략 절반 아래). */
+export const KKOKJI_MIN = 0.03
+/** 바탕 잼에 같이 넣는 위 틈 둘(꼭지 틈 · 보 틈, em)과 꼭지 위 닿자 잉크 밑의 높이 비. `kkokjiGapsOf`가 잰다. */
+export const KGAP_KEY = 'hK'
+export const BOGAP_KEY = 'hB'
+export const BAR_KEY = 'bar'
+/** 이음이 아닌 바탕 열쇠(틈 최소 깜빡임에서 뺀다 · 위 틈 둘은 h0으로 깜빡인다). */
+export const NOT_SEAM = new Set([KKOKJI_KEY, BAR_KEY])
 /** 틈 최소 = 지금 엔진 틈 바닥. 400에서는 0.2 × 획이 0.025em보다 작아 0.025em(`engineGapOf`). */
 export const GAP_FLOOR = engineGapOf(0)
 
@@ -109,12 +119,47 @@ export function shapedBoxes(boxes: Partial<Record<Part, BoxConfig>>, layout: Lay
     if (box && d) out[face.part] = moveEdge(box, face.edge, d)
   }
   if (shape.gapScale !== 1 && baseGap) {
+    // 이음마다 늘(줄)일 양. 틈 최소 밑으로는 안 간다.
+    const extra: Record<string, number> = {}
     for (const seam of def.seams) {
       const g = baseGap[seam.id]
       if (g === undefined) continue
-      const half = (g * shape.gapScale - g) / 2
-      for (const face of seam.a) { const box = out[face.part]; if (box) out[face.part] = moveEdge(box, face.edge, -half) }
-      for (const face of seam.b) { const box = out[face.part]; if (box) out[face.part] = moveEdge(box, face.edge, half) }
+      extra[seam.id] = Math.max(g * shape.gapScale, Math.min(g, GAP_FLOOR)) - g
+    }
+    const kkokji = baseGap[KKOKJI_KEY], kGap = baseGap[KGAP_KEY], boGap = baseGap[BOGAP_KEY], bar = baseGap[BAR_KEY]
+    const lower = layout === 'choseong-jungseong-horizontal-jongseong', mixed = layout === 'choseong-jungseong-mixed-jongseong'
+    if ((lower || mixed) && kkokji !== undefined && kGap !== undefined && boGap !== undefined && bar !== undefined) {
+      // ㅗ가 든 짜임(곡 · 속 · 곽 · 솩): 보는 제자리 · 굵기 · 길이 그대로. 바깥 벽(닿자 꼭대기 · 받침 바닥)도 그대로.
+      // 위 틈은 둘이다 — 닿자 ↔ 보, 닿자 ↔ 꼭지(하니무스 2026-12-03 「곡에서 꼭지랑 닿자 사이도 틈 아니니?」). 둘 다 같은 배수로.
+      // 보 틈: 닿자 밑변이 물러나 맞춘다. 꼭지 틈: 닿자가 물러난 만큼 꼭지 위 잉크도 조금 오르고(어림 `bar`), 모자란 만큼 꼭지가 먼저 짧아진다(최소 길이까지).
+      // 꼭지가 다 줄었는데도 모자라면 닿자가 더 낮아진다. 아래 틈은 받침 윗변이 물러나 맞춘다. 19:27 「ㅇㅇ」 순서(꼭지 먼저 → 닿자 · 받침).
+      const target = (g: number) => Math.max(g * shape.gapScale, Math.min(g, GAP_FLOOR))
+      const U: Part = mixed ? 'JU_H' : 'JU'
+      const move = (part: Part, edge: Edge, d: number) => { const box = out[part]; if (box && d) out[part] = moveEdge(box, edge, d) }
+      const eB = target(boGap) - boGap
+      const dK = target(kGap) - kGap - eB * bar
+      const cut = Math.min(dK, Math.max(0, kkokji - KKOKJI_MIN))
+      const rest = dK - cut
+      // 닿자 칸은 처음 높이의 65% 아래로는 안 줄인다(가설, 손 맞춤 — 더 줄이면 엔진이 닿자를 위로 밀어 바깥 벽이 움직였다).
+      const chH = out.CH?.height ?? 0
+      move('CH', 'bottom', -Math.min(eB + (rest > 0 ? rest / Math.max(bar, 0.3) : 0), chH * 0.35))
+      move(U, 'top', cut)
+      const eH = extra.h ?? 0
+      move('JO', 'top', eH)
+      if (mixed) {
+        // ㅏ: 받침 위 틈은 ㅏ 밑변이 나머지를, 세로 틈은 ㅗ 오른끝(보 길이 그대로) 대신 ㅏ 왼변이, 닿자 옆은 닿자 오른변이 나머지를.
+        move('JU_V', 'bottom', -((extra.hV ?? 0) - eH))
+        const eV1 = extra.v1 ?? 0
+        move('JU_V', 'left', eV1)
+        move('CH', 'right', -((extra.v ?? 0) - eV1))
+      }
+    } else {
+      for (const seam of def.seams) {
+        const half = (extra[seam.id] ?? 0) / 2
+        if (!half) continue
+        for (const face of seam.a) { const box = out[face.part]; if (box) out[face.part] = moveEdge(box, face.edge, -half) }
+        for (const face of seam.b) { const box = out[face.part]; if (box) out[face.part] = moveEdge(box, face.edge, half) }
+      }
     }
   }
   return out

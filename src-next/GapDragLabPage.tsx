@@ -12,9 +12,9 @@ import { Button } from './components/ui/button'
 import { Field, RangeBar } from './components/ui/range'
 import { Switch } from './components/ui/switch'
 import { Pressable } from './components/ui/pressable'
-import { GAP_FLOOR, SEAMS_OF, clampMove, faceKey, movesHere, movesOf, offsetKey, shapedBoxes } from './gapDrag'
+import { BAR_KEY, BOGAP_KEY, GAP_FLOOR, KGAP_KEY, KKOKJI_KEY, NOT_SEAM, SEAMS_OF, clampMove, faceKey, movesHere, movesOf, offsetKey, shapedBoxes } from './gapDrag'
 import type { Face, Grip, GlyphAtStart, Offsets, Shape } from './gapDrag'
-import { PART_INK, distToFace, distToFaceFull, distToGap, gapAreaD, glyphInkOf, inkMasksOf, partNear, polylineD } from './gapDragInk'
+import { PART_INK, kkokjiGapsOf, kkokjiOf, distToFace, distToFaceFull, distToGap, gapAreaD, glyphInkOf, inkMasksOf, partNear, polylineD } from './gapDragInk'
 import type { GlyphInk } from './gapDragInk'
 
 /**
@@ -208,7 +208,13 @@ export function GapDragLabPage() {
   }, [])
   // 틈 배수의 바탕: 틈 배수만 1로 둔 같은 글자를 따로 그려 잰 틈.
   const onBaseMeasure = useCallback((char: string, measured: Measured) => {
-    const gaps = Object.fromEntries(Object.entries(measured.ink.seams).map(([id, s]) => [id, s.gap]))
+    const gaps: Record<string, number> = Object.fromEntries(Object.entries(measured.ink.seams).map(([id, s]) => [id, s.gap]))
+    if (measured.layout === 'choseong-jungseong-horizontal-jongseong' || measured.layout === 'choseong-jungseong-mixed-jongseong') {
+      const ju = measured.ink.masks.JU_H ?? measured.ink.masks.JU
+      const k = kkokjiOf(ju), two = kkokjiGapsOf(measured.ink.masks.CH, ju)
+      const chBox = measured.boxes.CH
+      if (k !== undefined && two && chBox) Object.assign(gaps, { [KKOKJI_KEY]: k, [KGAP_KEY]: two.kkokjiGap, [BOGAP_KEY]: two.boGap, [BAR_KEY]: Math.min(1, Math.max(0, (two.barY / 100 - chBox.y) / chBox.height)) })
+    }
     setBaseGaps((all) => {
       const old = all[char]
       if (old && Object.keys(gaps).every((id) => Math.abs((old[id] ?? -1) - gaps[id]) < 1e-4)) return all
@@ -276,22 +282,11 @@ export function GapDragLabPage() {
       const big = measures.current[focus]
       const base = baseGaps[focus]
       if (big && base) {
-        const hit = Object.entries(base).find(([, g]) => g * value < GAP_FLOOR)
-        if (hit) flash(hit[0], [big.layout], null)
+        const hit = Object.entries(base).find(([id, g]) => !NOT_SEAM.has(id) && g * value < GAP_FLOOR)
+        if (hit) flash(hit[0] === KGAP_KEY || hit[0] === BOGAP_KEY ? 'h0' : hit[0], [big.layout], null)
       }
     }
   }
-  const clampedGap = useMemo(() => {
-    // 틈 배수로 틈 최소 밑으로 가지 않게: 글자마다 이음마다 배수를 줄인 바탕 틈을 넘긴다.
-    const out: Record<string, Record<string, number>> = {}
-    for (const [char, gaps] of Object.entries(baseGaps)) {
-      out[char] = Object.fromEntries(Object.entries(gaps).map(([id, g]) => {
-        const target = Math.max(g * shape.gapScale, Math.min(g, GAP_FLOOR))
-        return [id, shape.gapScale === 1 ? g : g * ((target / g - 1) / (shape.gapScale - 1 || 1))]
-      }))
-    }
-    return out
-  }, [baseGaps, shape.gapScale])
 
   const bigOverlay = useCallback((ink: GlyphInk | null, layout: LayoutType) => marks(ink, layout, hl, true, 1, mode), [hl, mode])
   const smallOverlay = useCallback((ink: GlyphInk | null, layout: LayoutType) => marks(ink, layout, hl, false, 2.4, mode), [hl, mode])
@@ -315,14 +310,14 @@ export function GapDragLabPage() {
           onLostPointerCapture={onUp}
           data-testid="gap-drag-big"
         >
-          <InkGlyph char={focus} size={BIG} shape={shape} baseGap={clampedGap[focus]} showBoxes={showBoxes} onMeasure={onBigMeasure} overlay={bigOverlay} svgRef={bigRef} />
+          <InkGlyph char={focus} size={BIG} shape={shape} baseGap={baseGaps[focus]} showBoxes={showBoxes} onMeasure={onBigMeasure} overlay={bigOverlay} svgRef={bigRef} />
         </div>
         <p className={`min-h-5 text-14 font-semibold ${hl.flash ? 'text-destructive' : 'text-text-dim-3'}`} data-testid="gap-drag-status">{status}</p>
       </div>
       <div className="grid grid-cols-4 gap-2">
         {CHARS.map((char) => (
           <Pressable key={char} onClick={() => setFocus(char)} aria-pressed={focus === char} className={`flex items-center justify-center rounded-md bg-surface py-1 ${focus === char ? 'ring-2 ring-primary' : ''}`} data-testid={`gap-drag-glyph-${char}`}>
-            <InkGlyph char={char} size={SMALL} shape={shape} baseGap={clampedGap[char]} showBoxes={showBoxes} onMeasure={onMeasure} overlay={smallOverlay} />
+            <InkGlyph char={char} size={SMALL} shape={shape} baseGap={baseGaps[char]} showBoxes={showBoxes} onMeasure={onMeasure} overlay={smallOverlay} />
           </Pressable>
         ))}
       </div>
