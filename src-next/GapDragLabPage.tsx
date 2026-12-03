@@ -312,6 +312,8 @@ export function GapDragLabPage() {
     queue: { dx: number; dy: number }[]
     live: readonly string[] } | null>(null)
   const flashTimer = useRef<number>(0)
+  /** 끌다가 최소 틈보다 가까워진 다른 글자(빨간 테두리). */
+  const [tight, setTight] = useState<Record<string, true>>({})
   // 자동 보정 스위치 자리(이번엔 잇지 않음 · 숨김).
   const [correction, setCorrection] = useState(false)
 
@@ -437,6 +439,11 @@ export function GapDragLabPage() {
     if (!d || !d.trying || measured.offsets !== d.trying.offsets || !d.live.includes(char)) return
     const start = d.startPairs[char] ?? {}
     const bad = Object.entries(pairsOf(measured)).find(([pair, gap]) => gap < minGap - 1e-4 && gap < (start[pair] ?? Infinity) - 0.003)
+    // 보는 글자만 끌기를 막는다. 같은 짜임의 다른 글자는 막지 않고 빨간 테두리로 알리기만(하니무스 12-03 22:29 몕 「왜 아래로 더 안 내려가니」 — 화면의 빛이 막고 있었다).
+    if (char !== focus) {
+      setTight((now) => (!!bad === !!now[char] ? now : bad ? { ...now, [char]: true } : Object.fromEntries(Object.entries(now).filter(([c]) => c !== char))))
+      return
+    }
     if (!bad) return
     const next = d.queue.shift()
     if (next) { tryMove(d, next.dx, next.dy); return }
@@ -500,7 +507,7 @@ export function GapDragLabPage() {
       </div>
       <div className="grid grid-cols-4 gap-2">
         {chars.map((char) => (
-          <Pressable key={char} onClick={() => setFocus(char)} aria-pressed={focus === char} className={`flex items-center justify-center rounded-md bg-surface py-1 ${focus === char ? 'ring-2 ring-primary' : ''}`} data-testid={`gap-drag-glyph-${char}`}>
+          <Pressable key={char} onClick={() => setFocus(char)} aria-pressed={focus === char} className={`flex items-center justify-center rounded-md bg-surface py-1 ${focus === char ? 'ring-2 ring-primary' : tight[char] ? 'ring-2 ring-destructive' : ''}`} data-testid={`gap-drag-glyph-${char}`}>
             <InkGlyph char={char} size={SMALL} shape={shape} baseGap={baseGaps[char]} showBoxes={showBoxes} onMeasure={onMeasure} overlay={smallOverlay} clay={clayOf[char]} active={hl.layouts} />
           </Pressable>
         ))}
@@ -536,7 +543,7 @@ export function GapDragLabPage() {
           자동 보정
           <Switch checked={correction} onCheckedChange={setCorrection} disabled />
         </label>
-        <Button variant="secondary" className="mt-5 w-full" disabled={!touched} onClick={() => { setShape(PRISTINE); setMinGap(GAP_FLOOR); setHl((now) => ({ ...now, pins: undefined })) }} data-testid="gap-drag-reset">처음으로</Button>
+        <Button variant="secondary" className="mt-5 w-full" disabled={!touched} onClick={() => { setShape(PRISTINE); setMinGap(GAP_FLOOR); setTight({}); setHl((now) => ({ ...now, pins: undefined })) }} data-testid="gap-drag-reset">처음으로</Button>
       </div>
       {/* 틈 배수 바탕을 재는 숨은 글자(틈 배수만 1). */}
       {shape.gapScale !== 1 && (

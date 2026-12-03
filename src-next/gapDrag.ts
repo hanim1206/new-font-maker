@@ -131,7 +131,8 @@ export function shapedBoxes(boxes: Partial<Record<Part, BoxConfig>>, layout: Lay
     const box = out[face.part]
     if (box && d) out[face.part] = moveEdge(box, face.edge, d)
   }
-  { const d = shape.offsets[offsetKey(layout, VOWEL_TOP)] ?? 0; const box = out.JU_V; if (box && d) out.JU_V = moveEdge(box, 'top', d) }
+  // 위끝은 내려가기만(처음 자리보다 위로는 안 뚫는다, 하니무스 12-03 22:28 솩 「ㅏ가 너무 위로 뚫고 올라갔니」). 위로 끌면 예전처럼 위끝을 붙든 채 늘어난다.
+  { const d = Math.max(0, shape.offsets[offsetKey(layout, VOWEL_TOP)] ?? 0); const box = out.JU_V; if (box && d) out.JU_V = moveEdge(box, 'top', d) }
   if (shape.gapScale !== 1 && baseGap) {
     // 이음마다 늘(줄)일 양. 틈 최소 밑으로는 안 간다.
     const extra: Record<string, number> = {}
