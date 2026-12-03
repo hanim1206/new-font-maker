@@ -31,8 +31,6 @@ const SMALL = 76
 const BLUE = EDIT_COLOR.editSelect
 const RED = EDIT_COLOR.destructive
 const FLASH_MS = 700
-const SEAM_HIT = 3.5 // 틈 자리 둘레(viewBox 단위)
-const FACE_HIT = 6 // 면 윤곽 둘레
 const KNOT_HIT = 7 // 점 둘레
 const SNAP = 16 // 아무것도 안 맞으면 이 안의 가장 가까운 것에 붙는다
 
@@ -102,7 +100,7 @@ function boxOutlines(boxes: Partial<Record<Part, BoxConfig>>): ReactNode {
 }
 
 /** 지금 잡은 것 · 멈춘 틈을 그 글자 위에 그린다. `rest`는 평소 모습(옅은 면 선 · 점)까지 그릴지. */
-function marks(ink: GlyphInk | null, layout: LayoutType, hl: Highlight, rest: boolean, unit: number): ReactNode {
+function marks(ink: GlyphInk | null, layout: LayoutType, hl: Highlight, rest: boolean, unit: number, mode: Mode): ReactNode {
   if (!ink) return null
   const def = SEAMS_OF[layout]
   if (!def) return null
@@ -115,7 +113,8 @@ function marks(ink: GlyphInk | null, layout: LayoutType, hl: Highlight, rest: bo
   if (grip?.kind === 'knot') for (const seam of grip.seams) gapsOn.add(seam.id)
   for (const id of gapsOn) { const s = ink.seams[id]; if (s) out.push(<path key={`g-${id}`} d={gapAreaD(s)} fill={BLUE} opacity={0.45} />) }
   if (tied && hl.flash && ink.seams[hl.flash]) out.push(<path key="flash" d={gapAreaD(ink.seams[hl.flash])} fill={RED} opacity={0.85} />)
-  if (rest && !grip) {
+  if (rest && !grip && mode === 'gap') for (const s of Object.values(ink.seams)) out.push(<path key={`rg-${s.seam.id}`} d={gapAreaD(s)} fill={BLUE} opacity={0.14} />)
+  if (rest && !grip && mode === 'face') {
     for (const face of Object.values(ink.faces)) for (const [i, piece] of face.near.entries()) {
       out.push(<path key={`r-${faceKey(face.face)}-${i}`} d={polylineD(piece)} fill="none" stroke={BLUE} strokeOpacity={0.6} strokeWidth={1.3 * unit} strokeLinecap="round" strokeLinejoin="round" />)
     }
@@ -124,7 +123,7 @@ function marks(ink: GlyphInk | null, layout: LayoutType, hl: Highlight, rest: bo
     const face = ink.faces[faceKey(grip.face)]
     if (face) for (const [i, piece] of face.full.entries()) out.push(<path key={`f-${i}`} d={polylineD(piece)} fill="none" stroke={BLUE} strokeWidth={2.4 * unit} strokeLinecap="round" strokeLinejoin="round" />)
   }
-  if (rest) for (const knot of def.knots) {
+  if (rest && mode === 'gap') for (const knot of def.knots) {
     const pos = knotAt(ink, knot.seams)
     if (!pos) continue
     const on = grip?.kind === 'knot' && grip.knot.id === knot.id
@@ -142,33 +141,38 @@ function knotAt(ink: GlyphInk, seams: readonly string[]): [number, number] | nul
   return [v.center, near ? (near.from + near.to) / 2 : h.center]
 }
 
-/** 누른 자리 → 잡을 것. 점 → (잉크 위면) 그 자소의 면 → (흰 자리면) 틈 → 가까운 것에 붙기. */
-function gripAt(x: number, y: number, ink: GlyphInk, layout: LayoutType): Grip | null {
+/** 잡기 방식(하단 고정 단추). 틈 = 틈 · 점(선 둘), 면 = 면 하나. 하니무스 2026-12-03 「틈을 잡으려다 면이, 면을 잡으려다 틈이 잡힌다」. */
+type Mode = 'gap' | 'face'
+
+/** 누른 자리 → 잡을 것. 고른 방식 것만 잡는다. 틈: 점 → 틈(가까운 것에 붙기). 면: 잉크 위면 그 자소의 면 → 가까운 면. */
+function gripAt(x: number, y: number, ink: GlyphInk, layout: LayoutType, mode: Mode): Grip | null {
   const def = SEAMS_OF[layout]
   if (!def) return null
   let best: { grip: Grip; dist: number } | null = null
   const offer = (grip: Grip, dist: number, within: number) => { if (dist <= within && (!best || dist < best.dist)) best = { grip, dist } }
-  for (const knot of def.knots) {
-    const pos = knotAt(ink, knot.seams)
-    const pair = knot.seams.map((id) => def.seams.find((seam) => seam.id === id)!)
-    if (pos) offer({ kind: 'knot', knot, seams: pair }, Math.hypot(x - pos[0], y - pos[1]), KNOT_HIT)
+  const pick = () => (best ? (best as { grip: Grip }).grip : null)
+  if (mode === 'gap') {
+    for (const knot of def.knots) {
+      const pos = knotAt(ink, knot.seams)
+      const seams = knot.seams.map((id) => def.seams.find((seam) => seam.id === id)!)
+      if (pos) offer({ kind: 'knot', knot, seams }, Math.hypot(x - pos[0], y - pos[1]), KNOT_HIT)
+    }
+    if (best) return pick()
+    for (const seam of def.seams) { const s = ink.seams[seam.id]; if (s) offer({ kind: 'seam', seam }, distToGap(x, y, s), SNAP) }
+    return pick()
   }
-  if (best) return (best as { grip: Grip }).grip
   const faceGrips = def.seams.flatMap((seam) => ([['a', seam.a], ['b', seam.b]] as const).flatMap(([side, faces]) => faces.map((face): Grip => ({ kind: 'face', seam, face, side }))))
   const onInk = partNear(ink.masks, x, y, 1.5)
   if (onInk) {
     for (const grip of faceGrips) {
       if (grip.kind !== 'face' || grip.face.part !== onInk) continue
       const f = ink.faces[faceKey(grip.face)]
-      if (f) offer(grip, distToFaceFull(x, y, f), FACE_HIT * 1.6)
+      if (f) offer(grip, distToFaceFull(x, y, f), SNAP)
     }
-    if (best) return (best as { grip: Grip }).grip
+    if (best) return pick()
   }
-  for (const seam of def.seams) { const s = ink.seams[seam.id]; if (s) offer({ kind: 'seam', seam }, distToGap(x, y, s), SEAM_HIT) }
-  if (best) return (best as { grip: Grip }).grip
-  for (const seam of def.seams) { const s = ink.seams[seam.id]; if (s) offer({ kind: 'seam', seam }, distToGap(x, y, s), SNAP) }
   for (const grip of faceGrips) { if (grip.kind !== 'face') continue; const f = ink.faces[faceKey(grip.face)]; if (f) offer(grip, distToFace(x, y, f), SNAP) }
-  return best ? (best as { grip: Grip }).grip : null
+  return pick()
 }
 
 const gripName = (grip: Grip | null): string => {
@@ -183,6 +187,7 @@ export function GapDragLabPage() {
   const [shape, setShape] = useState<Shape>(PRISTINE)
   const [focus, setFocus] = useState<string>('각')
   const [showBoxes, setShowBoxes] = useState(false)
+  const [mode, setMode] = useState<Mode>('gap')
   const [hl, setHl] = useState<Highlight>({ grip: null, flash: null, layouts: [], origin: null })
   const measures = useRef<Record<string, Measured>>({})
   const [bigInk, setBigInk] = useState<Measured | null>(null)
@@ -231,7 +236,7 @@ export function GapDragLabPage() {
     const at = toUnits(event)
     const big = measures.current[focus]
     if (!at || !big) return
-    const grip = gripAt(at.x, at.y, big.ink, big.layout)
+    const grip = gripAt(at.x, at.y, big.ink, big.layout, mode)
     if (!grip) return
     event.currentTarget.setPointerCapture(event.pointerId)
     const glyphs: GlyphAtStart[] = Object.values(measures.current).map((m) => ({ layout: m.layout, boxes: m.boxes, gap: Object.fromEntries(Object.entries(m.ink.seams).map(([id, s]) => [id, s.gap])) }))
@@ -287,13 +292,13 @@ export function GapDragLabPage() {
     return out
   }, [baseGaps, shape.gapScale])
 
-  const bigOverlay = useCallback((ink: GlyphInk | null, layout: LayoutType) => marks(ink, layout, hl, true, 1), [hl])
-  const smallOverlay = useCallback((ink: GlyphInk | null, layout: LayoutType) => marks(ink, layout, hl, false, 2.4), [hl])
-  const status = hl.flash ? '틈 최소 — 더는 안 좁아짐' : hl.grip ? gripName(hl.grip) : bigInk ? '틈 · 면 · 점을 잡고 끌어 보세요' : '글자 그리는 중…'
+  const bigOverlay = useCallback((ink: GlyphInk | null, layout: LayoutType) => marks(ink, layout, hl, true, 1, mode), [hl, mode])
+  const smallOverlay = useCallback((ink: GlyphInk | null, layout: LayoutType) => marks(ink, layout, hl, false, 2.4, mode), [hl, mode])
+  const status = hl.flash ? '틈 최소 — 더는 안 좁아짐' : hl.grip ? gripName(hl.grip) : bigInk ? (mode === 'gap' ? '틈이나 점을 잡고 끌어 보세요' : '면(잉크 가장자리)을 잡고 끌어 보세요') : '글자 그리는 중…'
   const touched = Object.values(shape.offsets).some((v) => Math.abs(v) > 1e-6) || shape.jamo !== 1 || shape.gapScale !== 1
 
   return (
-    <div className="mx-auto flex min-h-dvh max-w-[440px] flex-col gap-3 bg-background px-4 pb-10 pt-4 text-foreground" data-pinch-lock>
+    <div className="mx-auto flex min-h-dvh max-w-[440px] flex-col gap-3 bg-background px-4 pb-28 pt-4 text-foreground" data-pinch-lock>
       <header className="flex items-baseline justify-between">
         <h1 className="text-18 font-extrabold">틈 · 면 끌기</h1>
         <span className="text-12 text-text-dim-3">프로토타입 · 저장 안 함</span>
@@ -344,6 +349,13 @@ export function GapDragLabPage() {
           {CHARS.map((char) => <InkGlyph key={char} char={char} size={SMALL} shape={baseShape} onMeasure={onBaseMeasure} />)}
         </div>
       )}
+      {/* 무엇을 잡을지 — 화면 아래 고정(하니무스 2026-12-03 「고정해두면 괜춘할듯 버튼을 하단에」). */}
+      <div className="fixed inset-x-0 bottom-0 z-10 border-t border-border bg-surface/95 px-4 pb-[max(12px,env(safe-area-inset-bottom))] pt-3 backdrop-blur">
+        <div className="mx-auto grid max-w-[440px] grid-cols-2 gap-2" role="radiogroup" aria-label="잡을 것">
+          <Button variant={mode === 'gap' ? 'default' : 'secondary'} className="h-12 text-16" role="radio" aria-checked={mode === 'gap'} onClick={() => setMode('gap')} data-testid="gap-drag-mode-gap">틈 · 점</Button>
+          <Button variant={mode === 'face' ? 'default' : 'secondary'} className="h-12 text-16" role="radio" aria-checked={mode === 'face'} onClick={() => setMode('face')} data-testid="gap-drag-mode-face">면</Button>
+        </div>
+      </div>
     </div>
   )
 }
