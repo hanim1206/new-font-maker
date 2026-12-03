@@ -403,3 +403,26 @@ export function knotAt(ink: GlyphInk, seams: readonly string[]): [number, number
   const x = local.length ? local[local.length >> 1] : v.center
   return [x, mid(nearest(h.rows, x))]
 }
+
+/**
+ * 누른 자리 → 끌 방향. 점 = 두 방향, 틈 = 그 틈의 방향, 아무것도 아니면 null.
+ * 두 틈 자리가 겹치는 곳(각의 ㄱ 아래)에서는 그 자리에서 더 좁은 틈을 잡는다 — 넓게 트인 쪽은 지나가는 자리다.
+ */
+export function seamAxesAt(ink: GlyphInk, def: LayoutSeams, x: number, y: number, snap: number, knotHit: number): readonly ('x' | 'y')[] | null {
+  for (const knot of def.knots) { const pos = knotAt(ink, knot.seams); if (pos && Math.hypot(x - pos[0], y - pos[1]) <= knotHit) return [...new Set(def.seams.map((seam) => seam.axis))] }
+  let best: { axis: 'x' | 'y'; dist: number; width: number } | null = null
+  for (const seam of def.seams) {
+    const s = ink.seams[seam.id]
+    if (!s) continue
+    const [u, v] = seam.axis === 'x' ? [y, x] : [x, y]
+    let dist = Infinity, width = Infinity
+    for (const row of s.rows) {
+      const d = Math.hypot(Math.abs(u - row.at), v < row.from ? row.from - v : v > row.to ? v - row.to : 0)
+      if (d < dist - 1e-9) { dist = d; width = row.to - row.from }
+    }
+    if (dist > snap) continue
+    const tie = best && Math.abs(dist - best.dist) <= 1
+    if (!best || (tie ? width < best.width : dist < best.dist)) best = { axis: seam.axis, dist, width }
+  }
+  return best ? [best.axis] : null
+}

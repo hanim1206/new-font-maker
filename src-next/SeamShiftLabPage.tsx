@@ -19,9 +19,9 @@ import { Switch } from './components/ui/switch'
 import { Pressable } from './components/ui/pressable'
 import { Input } from './components/ui/input'
 import { SEAMS_OF } from './gapDrag'
-import { PART_INK, gapAreaD, glyphInkOf, inkMasksOf, innerGapsOf, knotAt, pairGapsOf } from './gapDragInk'
+import { PART_INK, gapAreaD, glyphInkOf, inkMasksOf, innerGapsOf, knotAt, pairGapsOf, seamAxesAt } from './gapDragInk'
 import type { GlyphInk } from './gapDragInk'
-import { axesOf, clampShift, clearanceOf, deficitOf, shiftedBoxes, shiftKey, tightestOf, type Axis, type Clear, type InkStroke, type Shifts } from './seamShift'
+import { clampShift, clearanceOf, deficitOf, shiftedBoxes, shiftKey, tightestOf, type Axis, type Clear, type InkStroke, type Shifts } from './seamShift'
 
 /**
  * 이음 옮기기 실험실 — 「인상 잡기 + 부위 다듬기」 합친 화면의 G0(하니무스 2026-12-03 23:38 승인).
@@ -193,23 +193,7 @@ export function SeamShiftLabPage() {
     const big = bigInk.current
     const def = big && SEAMS_OF[big.layout]
     if (!big || !def) return null
-    for (const knot of def.knots) { const pos = knotAt(big.ink, knot.seams); if (pos && Math.hypot(x - pos[0], y - pos[1]) <= KNOT_HIT) return axesOf(big.layout) }
-    // 두 틈 자리가 겹치는 곳(각의 ㄱ 아래)에서는 그 자리에서 더 좁은 틈을 잡는다 — 넓게 트인 쪽은 지나가는 자리다.
-    let best: { axis: Axis; dist: number; width: number } | null = null
-    for (const seam of def.seams) {
-      const s = big.ink.seams[seam.id]
-      if (!s) continue
-      const [u, v] = seam.axis === 'x' ? [y, x] : [x, y]
-      let dist = Infinity, width = Infinity
-      for (const row of s.rows) {
-        const d = Math.hypot(Math.abs(u - row.at), v < row.from ? row.from - v : v > row.to ? v - row.to : 0)
-        if (d < dist - 1e-9) { dist = d; width = row.to - row.from }
-      }
-      if (dist > SNAP) continue
-      const tie = best && Math.abs(dist - best.dist) <= 1
-      if (!best || (tie ? width < best.width : dist < best.dist)) best = { axis: seam.axis, dist, width }
-    }
-    return best ? [(best as { axis: Axis }).axis] : null
+    return seamAxesAt(big.ink, def, x, y, SNAP, KNOT_HIT)
   }
   const onDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     const at = toUnits(event)
