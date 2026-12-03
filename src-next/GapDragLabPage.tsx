@@ -311,10 +311,13 @@ export function GapDragLabPage() {
     const grip = gripAt(at.x, at.y, big.ink, big.layout, mode, hl.pins)
     if (!grip) return
     event.currentTarget.setPointerCapture(event.pointerId)
-    const glyphs: GlyphAtStart[] = Object.values(measures.current).map((m) => ({ layout: m.layout, boxes: m.boxes, gap: Object.fromEntries(Object.entries(m.ink.seams).map(([id, s]) => [id, s.gap])) }))
+    // 지금 화면에 있는 글자만 본다. 랜덤 · 직접 넣기로 바뀐 옛 글자의 잰 값(그때 틈)이 남아 있으면, 그 글자가 「틈 최소」에 걸린 것으로 쳐서 줄이기가 막혔다
+    // (하니무스 2026-12-03 20:24 「주사위 누르고 같은 레이아웃의 홀자 줄이려니까 늘리는 것만 되고 줄여지지가 않아」).
+    const live = [...new Set([...chars, focus])].map((char) => measures.current[char]).filter((m): m is Measured => !!m)
+    const glyphs: GlyphAtStart[] = live.map((m) => ({ layout: m.layout, boxes: m.boxes, gap: Object.fromEntries(Object.entries(m.ink.seams).map(([id, s]) => [id, s.gap])) }))
     // 같이 바뀌는 짜임: 이 글자 짜임 + 묶인 경계를 쓰는 짜임.
     const moves = movesOf(grip, 1, 1)
-    const layouts = [...new Set(Object.values(measures.current).map((m) => m.layout).filter((layout) => movesHere(moves, big.layout, layout).size > 0))]
+    const layouts = [...new Set(live.map((m) => m.layout).filter((layout) => movesHere(moves, big.layout, layout).size > 0))]
     const def = SEAMS_OF[big.layout]
     const pins0: Record<string, [number, number]> = {}
     for (const knot of def?.knots ?? []) { const pos = hl.pins?.[knot.id] ?? knotAt(big.ink, knot.seams); if (pos) pins0[knot.id] = pos }
