@@ -21505,10 +21505,10 @@
      "trust": "ok"
     },
     "ㅒ": {
-     "value": -293.1,
-     "why": null,
-     "roots": 8,
-     "trust": "spread"
+     "value": -104.9,
+     "why": "다시 잼(거북이 12-03, 6 뿌리): 도구 잘못 잼: 프리텐다드·SUIT·고딕A1·IBM은 ㅒ 안쪽 기둥의 두 곁줄기 사이 토막을 「가려짐」으로 빼먹음(조각 3→2). 잉크 끝-끝은 일곱 뿌리 모두 ㅐ=ㅒ. 조각 셋을 다 잡는 노토·42dot은 +4",
+     "roots": 6,
+     "trust": "ok"
     },
     "ㅔ": {
      "value": 35.2,
@@ -21531,10 +21531,10 @@
      "trust": "ok"
     },
     "ㅒ": {
-     "value": -213.9,
-     "why": null,
-     "roots": 8,
-     "trust": "spread"
+     "value": -104.4,
+     "why": "다시 잼(거북이 12-03, 6 뿌리): 위와 같음(42dot +6)",
+     "roots": 6,
+     "trust": "ok"
     },
     "ㅔ": {
      "value": 37.5,
@@ -21885,10 +21885,10 @@
   "medial.lowerBeam.spanTo": {
    "mixed": {
     "ㅘ": {
-     "value": 118.5,
-     "why": null,
-     "roots": 4,
-     "trust": "spread"
+     "value": 8.8,
+     "why": "임시(거북이 12-03, 2 뿌리만 잼): 위와 같음",
+     "roots": 2,
+     "trust": "few"
     },
     "ㅙ": {
      "value": -87.7,
@@ -21911,10 +21911,10 @@
    },
    "mixed-final": {
     "ㅘ": {
-     "value": 36.0,
-     "why": null,
-     "roots": 8,
-     "trust": "spread"
+     "value": -4.5,
+     "why": "임시(거북이 12-03, 2 뿌리만 잼): 위와 같음",
+     "roots": 2,
+     "trust": "few"
     },
     "ㅙ": {
      "value": -106.5,
@@ -21991,10 +21991,10 @@
   "medial.lowerBeam.visibleLength": {
    "mixed": {
     "ㅘ": {
-     "value": 43.2,
-     "why": null,
-     "roots": 4,
-     "trust": "spread"
+     "value": -82.3,
+     "why": "임시(거북이 12-03, 2 뿌리만 잼): 프리텐다드·SUIT·IBM은 ㅘ 아래 보를 못 잼(no-role-match). 재는 42dot·고딕A1만 +125. 같은 두 뿌리가 ㅙ·ㅝ·ㅞ에서도 늘 +40~+140이라 ㅘ의 모양이 아니라 도구 쏠림으로 봄. 픽셀로 잰 ㅗ 보가 첫닿자 왼쪽으로 삐져나온 길이는 뿌리끼리 비슷",
+     "roots": 2,
+     "trust": "few"
     },
     "ㅙ": {
      "value": -56.2,
@@ -22017,10 +22017,10 @@
    },
    "mixed-final": {
     "ㅘ": {
-     "value": -25.3,
-     "why": null,
-     "roots": 8,
-     "trust": "spread"
+     "value": -78.1,
+     "why": "임시(거북이 12-03, 2 뿌리만 잼): 위와 같음(프리텐다드·SUIT·IBM은 513자 중 2~4자만 잼)",
+     "roots": 2,
+     "trust": "few"
     },
     "ㅙ": {
      "value": -60.1,
@@ -23050,6 +23050,12 @@
      "value": -1.6,
      "why": null,
      "roots": 8,
+     "trust": "ok"
+    },
+    "ㅓ": {
+     "value": -0.2,
+     "why": "다시 잼(거북이 12-03, 6 뿌리): 도구 잘못 잡음: 프리텐다드·고딕A1이 ㅓ를 대부분 못 재고, 잰 것 중 70~80%가 받침 줄기를 곁줄기로 잡음(넋·섟 +300). 제대로 잰 42dot 478자 중 473자가 노토와 40u 안",
+     "roots": 6,
      "trust": "ok"
     }
    }
