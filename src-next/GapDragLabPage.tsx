@@ -304,6 +304,7 @@ export function GapDragLabPage() {
           onPointerMove={onMove}
           onPointerUp={onUp}
           onPointerCancel={onUp}
+          onLostPointerCapture={onUp}
           data-testid="gap-drag-big"
         >
           <InkGlyph char={focus} size={BIG} shape={shape} baseGap={clampedGap[focus]} showBoxes={showBoxes} onMeasure={onBigMeasure} overlay={bigOverlay} svgRef={bigRef} />

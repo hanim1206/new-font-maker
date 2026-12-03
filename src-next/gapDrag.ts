@@ -62,7 +62,7 @@ export const offsetKey = (layout: LayoutType, face: Face) => `${scopeOf(layout, 
 export type Offsets = Readonly<Record<string, number>>
 
 /** 칸이 이보다 작아지지는 않게(가설, 손 맞춤). */
-export const MIN_BOX = 0.12
+export const MIN_BOX = 0.05
 /** 틈 최소 = 지금 엔진 틈 바닥. 400에서는 0.2 × 획이 0.025em보다 작아 0.025em(`engineGapOf`). */
 export const GAP_FLOOR = engineGapOf(0)
 
@@ -149,9 +149,17 @@ export interface GlyphAtStart {
  */
 export function clampMove(grip: Grip, dx: number, dy: number, origin: LayoutType, glyphs: readonly GlyphAtStart[]): { dx: number; dy: number; stopped: string | null } {
   if (blocked(grip, dx, dy, origin, glyphs) === null) return { dx, dy, stopped: null }
-  let lo = 0, hi = 1
-  for (let i = 0; i < 18; i++) { const mid = (lo + hi) / 2; if (blocked(grip, dx * mid, dy * mid, origin, glyphs) === null) lo = mid; else hi = mid }
-  return { dx: dx * lo, dy: dy * lo, stopped: blocked(grip, dx * hi, dy * hi, origin, glyphs) }
+  // 가로 · 세로를 따로 줄인다. 한 축이 막혔다고 다른 축까지 같은 비율로 줄이면, 손을 멀리 끌수록 글자가 처음 자리로 되돌아갔다(하니무스 2026-12-03 「원점으로 튕김」).
+  const along = (fixedX: number, wantY: number, axis: 'x' | 'y') => {
+    const at = (t: number) => (axis === 'x' ? blocked(grip, dx * t, 0, origin, glyphs) : blocked(grip, fixedX, wantY * t, origin, glyphs))
+    if (at(1) === null) return { t: 1, stopped: null as string | null }
+    let lo = 0, hi = 1
+    for (let i = 0; i < 18; i++) { const mid = (lo + hi) / 2; if (at(mid) === null) lo = mid; else hi = mid }
+    return { t: lo, stopped: at(hi) }
+  }
+  const x = along(0, 0, 'x')
+  const y = along(dx * x.t, dy, 'y')
+  return { dx: dx * x.t, dy: dy * y.t, stopped: y.stopped ?? x.stopped }
 }
 
 /** 이 글자에 실제로 닿는 면 옮김(같은 열쇠 = 같은 자리를 쓰는 면만). */
