@@ -53,6 +53,32 @@ function rulesOf(def: LayoutSeams, boxes: Partial<Record<Part, BoxConfig>>): Cla
 const toPx = (unit: number) => Math.round((unit + PAD) * SCALE)
 const toUnit = (px: number) => px / SCALE - PAD
 
+const BIG = 1 << 20
+const dtCache = new WeakMap<Uint8Array, Int32Array>()
+/** 잉크까지의 거리(3-4 챔퍼, 한 칸 = 3). 잉크 지도마다 한 번만 센다(안 누른 자소의 지도는 판마다 그대로 다시 쓰인다). */
+function distanceOf(mask: Uint8Array): Int32Array {
+  const hit = dtCache.get(mask)
+  if (hit) return hit
+  const dt = new Int32Array(N * N)
+  for (let k = 0; k < N * N; k++) dt[k] = mask[k] ? 0 : BIG
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const k = y * N + x
+    let v = dt[k]
+    if (x > 0) v = Math.min(v, dt[k - 1] + 3)
+    if (y > 0) { v = Math.min(v, dt[k - N] + 3); if (x > 0) v = Math.min(v, dt[k - N - 1] + 4); if (x < N - 1) v = Math.min(v, dt[k - N + 1] + 4) }
+    dt[k] = v
+  }
+  for (let y = N - 1; y >= 0; y--) for (let x = N - 1; x >= 0; x--) {
+    const k = y * N + x
+    let v = dt[k]
+    if (x < N - 1) v = Math.min(v, dt[k + 1] + 3)
+    if (y < N - 1) { v = Math.min(v, dt[k + N] + 3); if (x < N - 1) v = Math.min(v, dt[k + N + 1] + 4); if (x > 0) v = Math.min(v, dt[k + N - 1] + 4) }
+    dt[k] = v
+  }
+  dtCache.set(mask, dt)
+  return dt
+}
+
 /** 줄마다 누를 비(1 = 그대로). 막힌 줄이 없으면 null. */
 function squeezeOf(masks: InkMasks, rule: ClayRule, floorPx: (obstacle: Part) => number): Float32Array | null {
   const mine = masks[rule.part]
@@ -73,8 +99,11 @@ function squeezeOf(masks: InkMasks, rule: ClayRule, floorPx: (obstacle: Part) =>
       const other = masks[obstacle]
       if (!other) continue
       const floor = floorPx(obstacle)
-      if (rule.dir === 1) { for (let k = Math.max(0, anchorPx); k < N; k++) if (other[at(line, k)]) { limit = Math.min(limit, k - 1 - floor); break } }
-      else { for (let k = Math.min(N - 1, anchorPx); k >= 0; k--) if (other[at(line, k)]) { limit = Math.max(limit, k + 1 + floor); break } }
+      // 이웃 잉크까지의 실제 거리(대각선 포함)로 — 줄 방향으로만 재면 비스듬히 다가오는 곳(ㅈ 다리 끝과 ㅜ 보)을 놓쳐 끌기가 멈췄다(하니무스 12-03 22:19).
+      const dt = distanceOf(other)
+      const tooClose = (k: number) => dt[at(line, k)] / 3 - 1 < floor
+      if (rule.dir === 1) { for (let k = Math.max(0, anchorPx); k < N; k++) if (tooClose(k)) { limit = Math.min(limit, k - 1); break } }
+      else { for (let k = Math.min(N - 1, anchorPx); k >= 0; k--) if (tooClose(k)) { limit = Math.max(limit, k + 1); break } }
     }
     if (!Number.isFinite(limit)) continue
     const over = rule.dir === 1 ? ext > limit : ext < limit

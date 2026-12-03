@@ -131,6 +131,7 @@ export function shapedBoxes(boxes: Partial<Record<Part, BoxConfig>>, layout: Lay
     const box = out[face.part]
     if (box && d) out[face.part] = moveEdge(box, face.edge, d)
   }
+  { const d = shape.offsets[offsetKey(layout, VOWEL_TOP)] ?? 0; const box = out.JU_V; if (box && d) out.JU_V = moveEdge(box, 'top', d) }
   if (shape.gapScale !== 1 && baseGap) {
     // 이음마다 늘(줄)일 양. 틈 최소 밑으로는 안 간다.
     const extra: Record<string, number> = {}
@@ -185,6 +186,9 @@ export type Grip =
   | { kind: 'knot'; knot: Knot; seams: readonly Seam[] }
 
 /** 잡은 것을 (dx, dy)em 끌면 바뀌는 면과 양. 이음 · 점은 양쪽 면이 같이(틈 그대로), 면은 그것만. */
+/** 이음에 안 드는 면 중 끌기로 옮기는 것: 세로 홀자 위끝(섞임 + 받침에서 홀자 통째로). */
+const VOWEL_TOP: Face = { part: 'JU_V', edge: 'top' }
+
 export function movesOf(grip: Grip, dx: number, dy: number): { face: Face; d: number }[] {
   const along = (seam: Seam) => (seam.axis === 'x' ? dx : dy)
   const whole = (seam: Seam) => [...seam.a, ...seam.b].map((face) => ({ face, d: along(seam) }))
@@ -192,6 +196,8 @@ export function movesOf(grip: Grip, dx: number, dy: number): { face: Face; d: nu
   if (grip.kind === 'face') return [{ face: grip.face, d: along(grip.seam) }]
   const out = new Map<string, { face: Face; d: number }>()
   for (const seam of grip.seams) for (const move of whole(seam)) out.set(faceKey(move.face), move)
+  // 섞임 + 받침에서 홀자 통째로(w): 세로 홀자 위끝도 같이 — 위끝을 붙들면 ㅓ가 늘어나기만 해 곁줄기가 덜 내려가고 ㅜ가 거기 닿아 멈췄다(줙, 하니무스 12-03 22:19).
+  if (grip.knot.id === 'w' && grip.seams.some((seam) => seam.id === 'hV')) out.set(faceKey(VOWEL_TOP), { face: VOWEL_TOP, d: dy })
   return [...out.values()]
 }
 
