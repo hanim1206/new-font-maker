@@ -1,0 +1,346 @@
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
+import { SvgRenderer } from '../src/renderers/SvgRenderer'
+import { useEffectiveGlobalStyle } from '../src/stores/globalStyleStore'
+import { useJamoStore } from '../src/stores/jamoStore'
+import { mergePadding, useLayoutStore } from '../src/stores/layoutStore'
+import type { BoxConfig, LayoutType, Part } from '../src/types'
+import { decomposeSyllable } from '../src/utils/hangulUtils'
+import { useContextPlacement } from './notoModel'
+import { EDIT_COLOR } from './editColors'
+import { Button } from './components/ui/button'
+import { Field, RangeBar } from './components/ui/range'
+import { Switch } from './components/ui/switch'
+import { Pressable } from './components/ui/pressable'
+import { GAP_FLOOR, SEAMS_OF, clampMove, faceKey, movesHere, movesOf, offsetKey, shapedBoxes } from './gapDrag'
+import type { Face, Grip, GlyphAtStart, Offsets, Shape } from './gapDrag'
+import { PART_INK, distToFace, distToFaceFull, distToGap, gapAreaD, glyphInkOf, inkMasksOf, partNear, polylineD } from './gapDragInk'
+import type { GlyphInk } from './gapDragInk'
+
+/**
+ * 틈 · 면 끌기 실험실(프로토타입). 칸은 안 보이고 글자 위에서 한 손가락으로:
+ * ① 틈 잡고 끌기 = 양쪽 면이 같이(틈 그대로) ② 면 하나 끌기 = 그 면만 ③ 면이 만나는 점 = 두 이음을 같이.
+ * 끈 양은 같은 짜임 전체에 「차이로」 더한다. 틈 최소(엔진 틈 바닥)에 닿으면 멈추고 그 틈을 빨갛게 잠깐 보인다.
+ * 화면 규칙: 프로젝트 파일 `study/screen-plan/three-cell-dot/프로토타입-화면규칙.md`(고양이, 하니무스 2026-12-03).
+ * 자동 보정(흐림 선 · 틈 규칙)은 잇지 않는다 — 모델 칸 + 끈 양 그대로 렌더러에 넣는다. 저장 없음.
+ */
+
+const CHARS = ['가', '곡', '각', '곽', '사', '속', '삭', '솩'] as const
+const BIG = 260
+const SMALL = 76
+const BLUE = EDIT_COLOR.editSelect
+const RED = EDIT_COLOR.destructive
+const FLASH_MS = 700
+const SEAM_HIT = 3.5 // 틈 자리 둘레(viewBox 단위)
+const FACE_HIT = 6 // 면 윤곽 둘레
+const KNOT_HIT = 7 // 점 둘레
+const SNAP = 16 // 아무것도 안 맞으면 이 안의 가장 가까운 것에 붙는다
+
+const PRISTINE: Shape = { offsets: {}, jamo: 1, gapScale: 1 }
+
+interface Measured { layout: LayoutType; ink: GlyphInk; boxes: Partial<Record<Part, BoxConfig>> }
+type Highlight = { grip: Grip | null; flash: string | null; layouts: readonly LayoutType[]; origin: LayoutType | null }
+
+const partColorOf = (source: { part: Part }) => PART_INK[source.part]
+
+/** 엔진 칸(자동 보정 없음) + 끈 양으로 그린 글자 하나. 그린 뒤 잉크를 재서 올려 준다. */
+const InkGlyph = memo(function InkGlyph({ char, size, shape, baseGap, showBoxes, onMeasure, overlay, svgRef }: {
+  char: string
+  size: number
+  shape: Shape
+  baseGap?: Readonly<Record<string, number>>
+  showBoxes?: boolean
+  onMeasure?: (char: string, measured: Measured) => void
+  overlay?: (ink: GlyphInk | null, layout: LayoutType, boxes: Partial<Record<Part, BoxConfig>> | undefined) => ReactNode
+  svgRef?: React.RefObject<SVGSVGElement | null>
+}) {
+  const choseong = useJamoStore((state) => state.choseong)
+  const jungseong = useJamoStore((state) => state.jungseong)
+  const jongseong = useJamoStore((state) => state.jongseong)
+  const schemas = useLayoutStore((state) => state.layoutSchemas)
+  const globalPadding = useLayoutStore((state) => state.globalPadding)
+  const paddingOverrides = useLayoutStore((state) => state.paddingOverrides)
+  const syllable = useMemo(() => decomposeSyllable(char, choseong, jungseong, jongseong), [char, choseong, jungseong, jongseong])
+  const layout = syllable.layoutType
+  const style = useEffectiveGlobalStyle(layout)
+  const schema = useMemo(() => {
+    const padding = mergePadding(globalPadding, paddingOverrides[layout])
+    return { ...schemas[layout], padding, designBodyPadding: padding }
+  }, [schemas, globalPadding, paddingOverrides, layout])
+  const { placement } = useContextPlacement(syllable, schema, style)
+  const boxes = useMemo(() => placement.kind === 'boxes' ? shapedBoxes(placement.boxes, layout, shape, baseGap) : undefined, [placement, layout, shape, baseGap])
+  const ownRef = useRef<SVGSVGElement | null>(null)
+  const ref = svgRef ?? ownRef
+  const [ink, setInk] = useState<GlyphInk | null>(null)
+  useLayoutEffect(() => {
+    const def = SEAMS_OF[layout]
+    if (!ref.current || !boxes || !def) return
+    const measured = glyphInkOf(inkMasksOf(ref.current), def, boxes)
+    setInk(measured)
+    onMeasure?.(char, { layout, ink: measured, boxes })
+  }, [boxes, layout, char, onMeasure, ref])
+  if (placement.kind !== 'boxes') return <div style={{ width: size, height: size }} />
+  return (
+    <SvgRenderer
+      svgRef={ref}
+      syllable={syllable}
+      boxes={boxes}
+      size={size}
+      globalStyle={style}
+      overflow="visible"
+      clipGlyphs={false}
+      strokeColorOf={partColorOf}
+    >
+      {overlay && <g pointerEvents="none">{showBoxes && boxes && boxOutlines(boxes)}{overlay(ink, layout, boxes)}</g>}
+    </SvgRenderer>
+  )
+})
+
+/** 「칸 보기」: 칸 테두리만 옅은 점선(배우는 사람용). */
+function boxOutlines(boxes: Partial<Record<Part, BoxConfig>>): ReactNode {
+  return Object.entries(boxes).map(([part, b]) => b && <rect key={`box-${part}`} x={b.x * 100} y={b.y * 100} width={b.width * 100} height={b.height * 100} fill="none" stroke={EDIT_COLOR.text5} strokeWidth={0.6} strokeDasharray="2 1.5" />)
+}
+
+/** 지금 잡은 것 · 멈춘 틈을 그 글자 위에 그린다. `rest`는 평소 모습(옅은 면 선 · 점)까지 그릴지. */
+function marks(ink: GlyphInk | null, layout: LayoutType, hl: Highlight, rest: boolean, unit: number): ReactNode {
+  if (!ink) return null
+  const def = SEAMS_OF[layout]
+  if (!def) return null
+  const out: ReactNode[] = []
+  const tied = hl.layouts.includes(layout)
+  const grip = tied ? hl.grip : null
+  const sameKey = (face: Face) => !hl.origin || offsetKey(hl.origin, face) === offsetKey(layout, face)
+  const gapsOn = new Set<string>()
+  if (grip?.kind === 'seam' && sameKey(grip.seam.a[0])) gapsOn.add(grip.seam.id)
+  if (grip?.kind === 'knot') for (const seam of grip.seams) gapsOn.add(seam.id)
+  for (const id of gapsOn) { const s = ink.seams[id]; if (s) out.push(<path key={`g-${id}`} d={gapAreaD(s)} fill={BLUE} opacity={0.45} />) }
+  if (tied && hl.flash && ink.seams[hl.flash]) out.push(<path key="flash" d={gapAreaD(ink.seams[hl.flash])} fill={RED} opacity={0.85} />)
+  if (rest && !grip) {
+    for (const face of Object.values(ink.faces)) for (const [i, piece] of face.near.entries()) {
+      out.push(<path key={`r-${faceKey(face.face)}-${i}`} d={polylineD(piece)} fill="none" stroke={BLUE} strokeOpacity={0.6} strokeWidth={1.3 * unit} strokeLinecap="round" strokeLinejoin="round" />)
+    }
+  }
+  if (grip?.kind === 'face' && sameKey(grip.face)) {
+    const face = ink.faces[faceKey(grip.face)]
+    if (face) for (const [i, piece] of face.full.entries()) out.push(<path key={`f-${i}`} d={polylineD(piece)} fill="none" stroke={BLUE} strokeWidth={2.4 * unit} strokeLinecap="round" strokeLinejoin="round" />)
+  }
+  if (rest) for (const knot of def.knots) {
+    const pos = knotAt(ink, knot.seams)
+    if (!pos) continue
+    const on = grip?.kind === 'knot' && grip.knot.id === knot.id
+    out.push(<circle key={`k-${knot.id}`} cx={pos[0]} cy={pos[1]} r={on ? 3.2 : 2.4} fill={on ? BLUE : EDIT_COLOR.surface} stroke={on ? BLUE : EDIT_COLOR.text5} strokeWidth={0.8} />)
+  }
+  return out
+}
+
+function knotAt(ink: GlyphInk, seams: readonly [string, string]): [number, number] | null {
+  const [a, b] = seams.map((id) => ink.seams[id])
+  if (!a || !b) return null
+  const v = a.seam.axis === 'x' ? a : b, h = a.seam.axis === 'x' ? b : a
+  return [v.center, h.center]
+}
+
+/** 누른 자리 → 잡을 것. 점 → (잉크 위면) 그 자소의 면 → (흰 자리면) 틈 → 가까운 것에 붙기. */
+function gripAt(x: number, y: number, ink: GlyphInk, layout: LayoutType): Grip | null {
+  const def = SEAMS_OF[layout]
+  if (!def) return null
+  let best: { grip: Grip; dist: number } | null = null
+  const offer = (grip: Grip, dist: number, within: number) => { if (dist <= within && (!best || dist < best.dist)) best = { grip, dist } }
+  for (const knot of def.knots) {
+    const pos = knotAt(ink, knot.seams)
+    const pair = knot.seams.map((id) => def.seams.find((seam) => seam.id === id)!)
+    if (pos) offer({ kind: 'knot', knot, seams: [pair[0], pair[1]] }, Math.hypot(x - pos[0], y - pos[1]), KNOT_HIT)
+  }
+  if (best) return (best as { grip: Grip }).grip
+  const faceGrips = def.seams.flatMap((seam) => ([['a', seam.a], ['b', seam.b]] as const).flatMap(([side, faces]) => faces.map((face): Grip => ({ kind: 'face', seam, face, side }))))
+  const onInk = partNear(ink.masks, x, y, 1.5)
+  if (onInk) {
+    for (const grip of faceGrips) {
+      if (grip.kind !== 'face' || grip.face.part !== onInk) continue
+      const f = ink.faces[faceKey(grip.face)]
+      if (f) offer(grip, distToFaceFull(x, y, f), FACE_HIT * 1.6)
+    }
+    if (best) return (best as { grip: Grip }).grip
+  }
+  for (const seam of def.seams) { const s = ink.seams[seam.id]; if (s) offer({ kind: 'seam', seam }, distToGap(x, y, s), SEAM_HIT) }
+  if (best) return (best as { grip: Grip }).grip
+  for (const seam of def.seams) { const s = ink.seams[seam.id]; if (s) offer({ kind: 'seam', seam }, distToGap(x, y, s), SNAP) }
+  for (const grip of faceGrips) { if (grip.kind !== 'face') continue; const f = ink.faces[faceKey(grip.face)]; if (f) offer(grip, distToFace(x, y, f), SNAP) }
+  return best ? (best as { grip: Grip }).grip : null
+}
+
+const gripName = (grip: Grip | null): string => {
+  if (!grip) return ''
+  const name: Record<Part, string> = { CH: '첫닿자', JU: '홀자', JU_H: '가로 홀자', JU_V: '세로 홀자', JO: '받침' }
+  if (grip.kind === 'knot') return '점 — 두 틈을 같이'
+  if (grip.kind === 'seam') return `틈 — ${grip.seam.a.map((f) => name[f.part]).join('·')} | ${grip.seam.b.map((f) => name[f.part]).join('·')}`
+  return `면 — ${name[grip.face.part]} ${({ left: '왼쪽', right: '오른쪽', top: '위', bottom: '아래' } as const)[grip.face.edge]}`
+}
+
+export function GapDragLabPage() {
+  const [shape, setShape] = useState<Shape>(PRISTINE)
+  const [focus, setFocus] = useState<string>('각')
+  const [showBoxes, setShowBoxes] = useState(false)
+  const [hl, setHl] = useState<Highlight>({ grip: null, flash: null, layouts: [], origin: null })
+  const measures = useRef<Record<string, Measured>>({})
+  const [bigInk, setBigInk] = useState<Measured | null>(null)
+  const [baseGaps, setBaseGaps] = useState<Record<string, Record<string, number>>>({})
+  const bigRef = useRef<SVGSVGElement | null>(null)
+  const drag = useRef<{ id: number; grip: Grip; x0: number; y0: number; start: Offsets; origin: LayoutType; glyphs: GlyphAtStart[] } | null>(null)
+  const flashTimer = useRef<number>(0)
+  // 자동 보정 스위치 자리(이번엔 잇지 않음 · 숨김).
+  const [correction, setCorrection] = useState(false)
+
+  const onMeasure = useCallback((char: string, measured: Measured) => {
+    measures.current[char] = measured
+  }, [])
+  const onBigMeasure = useCallback((char: string, measured: Measured) => {
+    measures.current[char] = measured
+    ;(window as unknown as { __gapDrag?: Measured }).__gapDrag = measured // 확인 스크립트용
+    setBigInk(measured)
+  }, [])
+  // 틈 배수의 바탕: 틈 배수만 1로 둔 같은 글자를 따로 그려 잰 틈.
+  const onBaseMeasure = useCallback((char: string, measured: Measured) => {
+    const gaps = Object.fromEntries(Object.entries(measured.ink.seams).map(([id, s]) => [id, s.gap]))
+    setBaseGaps((all) => {
+      const old = all[char]
+      if (old && Object.keys(gaps).every((id) => Math.abs((old[id] ?? -1) - gaps[id]) < 1e-4)) return all
+      return { ...all, [char]: gaps }
+    })
+  }, [])
+  const baseShape = useMemo(() => ({ ...shape, gapScale: 1 }), [shape])
+
+  const flash = (seam: string, layouts: readonly LayoutType[], origin: LayoutType | null) => {
+    window.clearTimeout(flashTimer.current)
+    setHl((now) => ({ ...now, flash: seam, layouts: now.grip ? now.layouts : layouts, origin: now.origin ?? origin }))
+    flashTimer.current = window.setTimeout(() => setHl((now) => ({ ...now, flash: null, layouts: now.grip ? now.layouts : [] })), FLASH_MS)
+  }
+  useEffect(() => () => window.clearTimeout(flashTimer.current), [])
+
+  const toUnits = (event: ReactPointerEvent) => {
+    const svg = bigRef.current
+    const ctm = svg?.getScreenCTM()
+    if (!svg || !ctm) return null
+    const p = new DOMPoint(event.clientX, event.clientY).matrixTransform(ctm.inverse())
+    return { x: p.x, y: p.y }
+  }
+
+  const onDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const at = toUnits(event)
+    const big = measures.current[focus]
+    if (!at || !big) return
+    const grip = gripAt(at.x, at.y, big.ink, big.layout)
+    if (!grip) return
+    event.currentTarget.setPointerCapture(event.pointerId)
+    const glyphs: GlyphAtStart[] = Object.values(measures.current).map((m) => ({ layout: m.layout, boxes: m.boxes, gap: Object.fromEntries(Object.entries(m.ink.seams).map(([id, s]) => [id, s.gap])) }))
+    // 같이 바뀌는 짜임: 이 글자 짜임 + 묶인 경계를 쓰는 짜임.
+    const moves = movesOf(grip, 1, 1)
+    const layouts = [...new Set(Object.values(measures.current).map((m) => m.layout).filter((layout) => movesHere(moves, big.layout, layout).size > 0))]
+    drag.current = { id: event.pointerId, grip, x0: at.x, y0: at.y, start: shape.offsets, origin: big.layout, glyphs }
+    setHl({ grip, flash: null, layouts, origin: big.layout })
+  }
+  const onMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const d = drag.current
+    if (!d || d.id !== event.pointerId) return
+    const at = toUnits(event)
+    if (!at) return
+    const want = { dx: (at.x - d.x0) / 100, dy: (at.y - d.y0) / 100 }
+    // 끌기 시작 때의 틈에서 센다(그 뒤 움직인 양을 통째로).
+    const got = clampMove(d.grip, want.dx, want.dy, d.origin, d.glyphs)
+    const offsets: Record<string, number> = { ...d.start }
+    for (const move of movesOf(d.grip, got.dx, got.dy)) {
+      const key = offsetKey(d.origin, move.face)
+      offsets[key] = (d.start[key] ?? 0) + move.d
+    }
+    setShape((now) => ({ ...now, offsets }))
+    if (got.stopped && got.stopped !== 'box') flash(got.stopped, hl.layouts, d.origin)
+  }
+  const onUp = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (drag.current?.id !== event.pointerId) return
+    drag.current = null
+    setHl((now) => ({ ...now, grip: null, layouts: now.flash ? now.layouts : [], origin: now.flash ? now.origin : null }))
+  }
+
+  // 틈 크기 슬라이더: 틈 최소 아래로 내려가는 이음은 최소에서 멈추고 빨갛게.
+  const setGapScale = (value: number) => {
+    setShape((now) => ({ ...now, gapScale: value }))
+    if (value < 1) {
+      const big = measures.current[focus]
+      const base = baseGaps[focus]
+      if (big && base) {
+        const hit = Object.entries(base).find(([, g]) => g * value < GAP_FLOOR)
+        if (hit) flash(hit[0], [big.layout], null)
+      }
+    }
+  }
+  const clampedGap = useMemo(() => {
+    // 틈 배수로 틈 최소 밑으로 가지 않게: 글자마다 이음마다 배수를 줄인 바탕 틈을 넘긴다.
+    const out: Record<string, Record<string, number>> = {}
+    for (const [char, gaps] of Object.entries(baseGaps)) {
+      out[char] = Object.fromEntries(Object.entries(gaps).map(([id, g]) => {
+        const target = Math.max(g * shape.gapScale, Math.min(g, GAP_FLOOR))
+        return [id, shape.gapScale === 1 ? g : g * ((target / g - 1) / (shape.gapScale - 1 || 1))]
+      }))
+    }
+    return out
+  }, [baseGaps, shape.gapScale])
+
+  const bigOverlay = useCallback((ink: GlyphInk | null, layout: LayoutType) => marks(ink, layout, hl, true, 1), [hl])
+  const smallOverlay = useCallback((ink: GlyphInk | null, layout: LayoutType) => marks(ink, layout, hl, false, 2.4), [hl])
+  const status = hl.flash ? '틈 최소 — 더는 안 좁아짐' : hl.grip ? gripName(hl.grip) : bigInk ? '틈 · 면 · 점을 잡고 끌어 보세요' : '글자 그리는 중…'
+  const touched = Object.values(shape.offsets).some((v) => Math.abs(v) > 1e-6) || shape.jamo !== 1 || shape.gapScale !== 1
+
+  return (
+    <div className="mx-auto flex min-h-dvh max-w-[440px] flex-col gap-3 bg-background px-4 pb-10 pt-4 text-foreground" data-pinch-lock>
+      <header className="flex items-baseline justify-between">
+        <h1 className="text-18 font-extrabold">틈 · 면 끌기</h1>
+        <span className="text-12 text-text-dim-3">프로토타입 · 저장 안 함</span>
+      </header>
+      <div className="flex flex-col items-center rounded-lg bg-surface py-3 shadow-sm">
+        <div
+          className="touch-none select-none"
+          style={{ width: BIG, height: BIG, margin: 18 }}
+          onPointerDown={onDown}
+          onPointerMove={onMove}
+          onPointerUp={onUp}
+          onPointerCancel={onUp}
+          data-testid="gap-drag-big"
+        >
+          <InkGlyph char={focus} size={BIG} shape={shape} baseGap={clampedGap[focus]} showBoxes={showBoxes} onMeasure={onBigMeasure} overlay={bigOverlay} svgRef={bigRef} />
+        </div>
+        <p className={`min-h-5 text-14 font-semibold ${hl.flash ? 'text-destructive' : 'text-text-dim-3'}`} data-testid="gap-drag-status">{status}</p>
+      </div>
+      <div className="grid grid-cols-4 gap-2">
+        {CHARS.map((char) => (
+          <Pressable key={char} onClick={() => setFocus(char)} aria-pressed={focus === char} className={`flex items-center justify-center rounded-md bg-surface py-1 ${focus === char ? 'ring-2 ring-primary' : ''}`} data-testid={`gap-drag-glyph-${char}`}>
+            <InkGlyph char={char} size={SMALL} shape={shape} baseGap={clampedGap[char]} showBoxes={showBoxes} onMeasure={onMeasure} overlay={smallOverlay} />
+          </Pressable>
+        ))}
+      </div>
+      <p className="text-12 text-text-dim-3">끌면 같은 짜임 글자가 다 같이 바뀝니다(차이로 더하기). 가 · 각의 닿자|홀자 세로 틈은 묶여 있어요.</p>
+      <div className="rounded-lg bg-surface px-4 pb-4 shadow-sm">
+        <Field label="닿자 크기" value={`${Math.round(shape.jamo * 100)}%`}>
+          <RangeBar min={70} max={115} step={1} value={Math.round(shape.jamo * 100)} onChange={(event) => setShape((now) => ({ ...now, jamo: Number(event.target.value) / 100 }))} data-testid="gap-drag-jamo" />
+        </Field>
+        <Field label="틈 크기 (모든 짜임)" value={`${Math.round(shape.gapScale * 100)}%`}>
+          <RangeBar min={40} max={250} step={5} value={Math.round(shape.gapScale * 100)} onChange={(event) => setGapScale(Number(event.target.value) / 100)} data-testid="gap-drag-gap" />
+        </Field>
+        <label className="mt-5 flex items-center justify-between text-14 font-semibold text-text-dim-3">
+          칸 보기 (배우는 사람용)
+          <Switch checked={showBoxes} onCheckedChange={setShowBoxes} data-testid="gap-drag-boxes" />
+        </label>
+        <label className="mt-4 hidden items-center justify-between text-14 font-semibold text-text-dim-3" hidden data-testid="gap-drag-correction">
+          자동 보정
+          <Switch checked={correction} onCheckedChange={setCorrection} disabled />
+        </label>
+        <Button variant="secondary" className="mt-5 w-full" disabled={!touched} onClick={() => setShape(PRISTINE)} data-testid="gap-drag-reset">처음으로</Button>
+      </div>
+      {/* 틈 배수 바탕을 재는 숨은 글자(틈 배수만 1). */}
+      {shape.gapScale !== 1 && (
+        <div aria-hidden className="pointer-events-none fixed -left-[9999px] top-0 opacity-0">
+          {CHARS.map((char) => <InkGlyph key={char} char={char} size={SMALL} shape={baseShape} onMeasure={onBaseMeasure} />)}
+        </div>
+      )}
+    </div>
+  )
+}

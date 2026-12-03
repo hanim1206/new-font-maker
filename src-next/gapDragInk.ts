@@ -1,0 +1,242 @@
+import type { BoxConfig, Part } from '../src/types'
+import type { Edge, Face, LayoutSeams, Seam } from './gapDrag'
+
+/**
+ * 그려진 글자(SVG)를 자소마다 따로 칠해 잉크 바깥 윤곽 · 틈을 잰다(틈 · 면 끌기 실험실).
+ * 렌더러가 자소마다 다른 색(눈으로는 같은 검정)을 쓰게 하고, 그 색의 path만 캔버스에 다시 칠한다.
+ * 좌표는 SVG viewBox 단위(글자 칸 0–1 = 0–100).
+ */
+
+/** 자소 → 거의 검정인 서로 다른 색(렌더러 `strokeColorOf`). */
+export const PART_INK: Record<Part, string> = { CH: '#1b1a1a', JU: '#1a1b1a', JU_H: '#1a1a1b', JU_V: '#1b1b1a', JO: '#1a1b1b' }
+const PART_OF_INK = new Map(Object.entries(PART_INK).map(([part, color]) => [color, part as Part]))
+
+const PAD = 12 // viewBox 밖으로 나간 잉크까지
+const SCALE = 2 // viewBox 1 = 2px
+const N = (100 + PAD * 2) * SCALE
+
+export interface InkMask { part: Part; data: Uint8Array }
+export type InkMasks = Partial<Record<Part, Uint8Array>>
+
+const toUnit = (px: number) => px / SCALE - PAD + 0.5 / SCALE
+
+let shared: HTMLCanvasElement | null = null
+function canvas(): CanvasRenderingContext2D | null {
+  if (!shared) { shared = document.createElement('canvas'); shared.width = N; shared.height = N }
+  return shared.getContext('2d', { willReadFrequently: true })
+}
+
+/** 그려진 SVG에서 자소마다 잉크 칸 지도(N × N, 1 = 잉크). */
+export function inkMasksOf(svg: SVGSVGElement): InkMasks {
+  const ctx = canvas()
+  if (!ctx) return {}
+  const byPart = new Map<Part, SVGPathElement[]>()
+  for (const path of svg.querySelectorAll<SVGPathElement>('path')) {
+    const fill = path.getAttribute('fill') ?? ''
+    const stroke = path.getAttribute('stroke') ?? ''
+    const part = PART_OF_INK.get(fill) ?? PART_OF_INK.get(stroke)
+    if (!part) continue
+    const list = byPart.get(part) ?? []
+    list.push(path)
+    byPart.set(part, list)
+  }
+  const out: InkMasks = {}
+  for (const [part, paths] of byPart) {
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.clearRect(0, 0, N, N)
+    ctx.setTransform(SCALE, 0, 0, SCALE, PAD * SCALE, PAD * SCALE)
+    ctx.fillStyle = '#000'
+    ctx.strokeStyle = '#000'
+    for (const path of paths) {
+      const d = path.getAttribute('d')
+      if (!d) continue
+      const shape = new Path2D(d)
+      if (PART_OF_INK.has(path.getAttribute('fill') ?? '')) {
+        ctx.fill(shape, (path.getAttribute('fill-rule') as CanvasFillRule | null) ?? 'nonzero')
+      } else {
+        ctx.lineWidth = Number(path.getAttribute('stroke-width') ?? 1)
+        ctx.lineCap = (path.getAttribute('stroke-linecap') as CanvasLineCap | null) ?? 'butt'
+        ctx.lineJoin = (path.getAttribute('stroke-linejoin') as CanvasLineJoin | null) ?? 'miter'
+        ctx.miterLimit = Number(path.getAttribute('stroke-miterlimit') ?? 4)
+        ctx.stroke(shape)
+      }
+    }
+    const pixels = ctx.getImageData(0, 0, N, N).data
+    const mask = new Uint8Array(N * N)
+    for (let i = 0; i < N * N; i++) mask[i] = pixels[i * 4 + 3] > 110 ? 1 : 0
+    out[part] = mask
+  }
+  return out
+}
+
+/** 줄(가로 이음이면 세로 열)마다 그 자소 잉크의 끝. `edge` 쪽 가장 바깥. 없으면 -1. */
+function extremes(mask: Uint8Array, edge: Edge): Int16Array {
+  const out = new Int16Array(N).fill(-1)
+  const along = edge === 'left' || edge === 'right' // 줄마다 x를 찾는다
+  for (let line = 0; line < N; line++) {
+    if (along) {
+      if (edge === 'right') { for (let x = N - 1; x >= 0; x--) if (mask[line * N + x]) { out[line] = x; break } }
+      else { for (let x = 0; x < N; x++) if (mask[line * N + x]) { out[line] = x; break } }
+    } else {
+      if (edge === 'bottom') { for (let y = N - 1; y >= 0; y--) if (mask[y * N + line]) { out[line] = y; break } }
+      else { for (let y = 0; y < N; y++) if (mask[y * N + line]) { out[line] = y; break } }
+    }
+  }
+  return out
+}
+
+/** 한 이음의 틈 한 줄: 줄 위치 `at`, 그 줄에서 a 잉크 끝 `from` ~ b 잉크 끝 `to`(viewBox 단위). */
+export interface GapRow { at: number; from: number; to: number }
+export interface SeamInk {
+  seam: Seam
+  rows: GapRow[]
+  /** 가장 좁은 잉크 틈(em). */
+  gap: number
+  /** 이음 가운데(축 방향, viewBox 단위). */
+  center: number
+  /** 이음이 뻗은 범위(다른 축, viewBox 단위). */
+  span: [number, number]
+}
+/** 면 하나의 바깥 윤곽(조각 여럿). `full` = 그 자소의 그 쪽 바깥 전부, `near` = 이음 줄 안쪽만. */
+export interface FaceInk { face: Face; full: [number, number][][]; near: [number, number][][] }
+export interface GlyphInk { seams: Record<string, SeamInk>; faces: Record<string, FaceInk>; masks: InkMasks }
+
+const pixelGap = (a: number, b: number) => b - a - 1
+const HOLE_MAX = 45 * SCALE
+function fillHoles(line: Float64Array) {
+  let last = -1
+  for (let i = 0; i < line.length; i++) {
+    if (line[i] < 0) continue
+    if (last >= 0 && i - last > 1 && i - last <= HOLE_MAX) for (let k = last + 1; k < i; k++) line[k] = line[last] + (line[i] - line[last]) * (k - last) / (i - last)
+    last = i
+  }
+}
+
+/** 자소 지도 → 이음마다 틈 · 면마다 윤곽. */
+export function glyphInkOf(masks: InkMasks, def: LayoutSeams, boxes: Partial<Record<Part, BoxConfig>>): GlyphInk {
+  const ext = new Map<string, Int16Array>()
+  const extOf = (face: Face) => {
+    const key = `${face.part}.${face.edge}`
+    let got = ext.get(key)
+    if (!got) { const mask = masks[face.part]; got = mask ? extremes(mask, face.edge) : new Int16Array(N).fill(-1); ext.set(key, got) }
+    return got
+  }
+  const seams: Record<string, SeamInk> = {}
+  const nearLines: Record<string, Set<number>> = {}
+  for (const seam of def.seams) {
+    const aLine = new Float64Array(N).fill(-1), bLine = new Float64Array(N).fill(-1)
+    for (let line = 0; line < N; line++) {
+      let a = -1, b = Infinity
+      for (const face of seam.a) { const v = extOf(face)[line]; if (v >= 0) a = Math.max(a, v) }
+      for (const face of seam.b) { const v = extOf(face)[line]; if (v >= 0) b = Math.min(b, v) }
+      aLine[line] = a
+      bLine[line] = b === Infinity ? -1 : b
+    }
+    // 한쪽 잉크가 잠깐 비는 줄(획과 획 사이 — 각의 ㄱ 끝과 ㅏ 기둥 사이 아래)은 양옆 잉크 끝을 이어 메운다. 바깥으로 늘이지는 않는다.
+    fillHoles(aLine); fillHoles(bLine)
+    const raw: { line: number; a: number; b: number }[] = []
+    for (let line = 0; line < N; line++) {
+      const a = aLine[line], b = bLine[line]
+      if (a < 0 || b < 0 || b <= a + 1) continue
+      raw.push({ line, a, b })
+    }
+    if (raw.length === 0) continue
+    const least = Math.min(...raw.map((row) => pixelGap(row.a, row.b)))
+    // 틈 자리: 두 잉크 끝 사이. 잉크가 멀리 물러난 곳(ㄱ 삐침 밑 같은 열린 자리)은 칸 경계 둘레 띠까지만 칠한다 — 손 맞춤 값.
+    const edgeOf = (face: Face) => { const b = boxes[face.part]; if (!b) return null; return (face.edge === 'left' ? b.x : face.edge === 'right' ? b.x + b.width : face.edge === 'top' ? b.y : b.y + b.height) * 100 }
+    const aEdges = seam.a.map(edgeOf).filter((v): v is number => v !== null), bEdges = seam.b.map(edgeOf).filter((v): v is number => v !== null)
+    const mid = aEdges.length && bEdges.length ? (Math.max(...aEdges) + Math.min(...bEdges)) / 2 : null
+    const half = Math.max(least / SCALE / 2 + 5, 7)
+    const rows: GapRow[] = []
+    const kept: typeof raw = []
+    for (const row of raw) {
+      let from = toUnit(row.a) + 0.5 / SCALE, to = toUnit(row.b) - 0.5 / SCALE
+      if (mid !== null) { from = Math.max(from, mid - half); to = Math.min(to, mid + half) }
+      if (to - from < 0.4) continue
+      rows.push({ at: toUnit(row.line), from, to })
+      kept.push(row)
+    }
+    if (rows.length === 0) continue
+    const center = rows.reduce((sum, row) => sum + (row.from + row.to) / 2, 0) / rows.length
+    seams[seam.id] = { seam, rows, gap: (least / SCALE) / 100, center, span: [rows[0].at, rows[rows.length - 1].at] }
+    for (const face of [...seam.a, ...seam.b]) {
+      const key = `${face.part}.${face.edge}`
+      const set = nearLines[key] ?? new Set<number>()
+      for (const row of kept) for (let k = -3 * SCALE; k <= 3 * SCALE; k++) set.add(row.line + k)
+      nearLines[key] = set
+    }
+  }
+  const faces: Record<string, FaceInk> = {}
+  for (const seam of def.seams) for (const face of [...seam.a, ...seam.b]) {
+    const key = `${face.part}.${face.edge}`
+    if (faces[key]) continue
+    const e = extOf(face)
+    const vertical = face.edge === 'left' || face.edge === 'right'
+    const pieces = (only?: Set<number>): [number, number][][] => {
+      const out: [number, number][][] = []
+      let cur: [number, number][] = []
+      let last = -10, lastV = 0
+      for (let line = 0; line < N; line++) {
+        const v = e[line]
+        if (v < 0 || (only && !only.has(line))) continue
+        const jump = line - last > 2 || Math.abs(v - lastV) > 6 * SCALE
+        if (jump && cur.length) { out.push(cur); cur = [] }
+        const pos = toUnit(v) + (face.edge === 'right' || face.edge === 'bottom' ? 0.5 / SCALE : -0.5 / SCALE)
+        cur.push(vertical ? [pos, toUnit(line)] : [toUnit(line), pos])
+        last = line; lastV = v
+      }
+      if (cur.length) out.push(cur)
+      return out.filter((piece) => piece.length > 1)
+    }
+    faces[key] = { face, full: pieces(), near: pieces(nearLines[key]) }
+  }
+  return { seams, faces, masks }
+}
+
+export const polylineD = (points: readonly [number, number][]) => points.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(2)} ${y.toFixed(2)}`).join('')
+/** 틈 줄들을 하나의 칠할 모양으로. */
+export function gapAreaD(ink: SeamInk): string {
+  const h = 1 / SCALE
+  return ink.rows.map((row) => ink.seam.axis === 'x'
+    ? `M${row.from.toFixed(2)} ${(row.at - h / 2).toFixed(2)}H${row.to.toFixed(2)}V${(row.at + h / 2 + 0.05).toFixed(2)}H${row.from.toFixed(2)}Z`
+    : `M${(row.at - h / 2).toFixed(2)} ${row.from.toFixed(2)}V${row.to.toFixed(2)}H${(row.at + h / 2 + 0.05).toFixed(2)}V${row.from.toFixed(2)}Z`).join('')
+}
+
+const distToPiece = (x: number, y: number, piece: readonly [number, number][]) => {
+  let best = Infinity
+  for (let i = 1; i < piece.length; i++) {
+    const [ax, ay] = piece[i - 1], [bx, by] = piece[i]
+    const dx = bx - ax, dy = by - ay
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)))
+    best = Math.min(best, Math.hypot(x - ax - t * dx, y - ay - t * dy))
+  }
+  return best
+}
+export const distToFace = (x: number, y: number, ink: FaceInk) => Math.min(Infinity, ...ink.near.map((piece) => distToPiece(x, y, piece)))
+/** 틈 자리까지 거리(안이면 0). */
+export function distToGap(x: number, y: number, ink: SeamInk): number {
+  const [u, v] = ink.seam.axis === 'x' ? [y, x] : [x, y] // u = 줄 위치, v = 축 방향
+  let best = Infinity
+  for (const row of ink.rows) {
+    const du = Math.abs(u - row.at)
+    const dv = v < row.from ? row.from - v : v > row.to ? v - row.to : 0
+    best = Math.min(best, Math.hypot(du, dv))
+  }
+  return best
+}
+
+/** 누른 자리에서 r(viewBox 단위) 안에 잉크가 있는 자소 중 가장 가까운 것. */
+export function partNear(masks: InkMasks, x: number, y: number, r: number): Part | null {
+  const cx = Math.round((x + PAD) * SCALE), cy = Math.round((y + PAD) * SCALE), R = Math.round(r * SCALE)
+  let best: Part | null = null, bestD = Infinity
+  for (const [part, mask] of Object.entries(masks) as [Part, Uint8Array][]) {
+    for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
+      const px = cx + dx, py = cy + dy
+      if (px < 0 || py < 0 || px >= N || py >= N || !mask[py * N + px]) continue
+      const d = dx * dx + dy * dy
+      if (d < bestD) { bestD = d; best = part }
+    }
+  }
+  return best
+}
+export const distToFaceFull = (x: number, y: number, ink: FaceInk) => Math.min(Infinity, ...ink.full.map((piece) => distToPiece(x, y, piece)))
