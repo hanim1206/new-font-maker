@@ -527,7 +527,7 @@ function MoldGlyphBody({ offKey, char, size, edits, look, drawn, sel, highlight,
     const widthOf = contrastWidthOf(contrast), shape = contrast === 0 ? undefined : () => ({ v: widthOf({ x: 0, y: 1 }, false), h: widthOf({ x: 1, y: 0 }, false) })
     // 받침 위(흐림 선 셋째 방향)까지 `haloCorrect` 하나로. 내보내기(`haloPlacement.ts`)도 같은 함수를 지난다.
     // 닿자를 줄였으면(jamo < 1) 줄이기 전 모양의 넓힘까지만 넓힌다 — 「가」 ㄱ 납작 막기(2026-11-27).
-    // 틈 규칙 「남은 자리 비례」(하니무스 2026-11-30 확정, `moldRoom.ts`): 흐림 선 세 칸의 개념에 새 숫자. 처음 굵기 이하는 400 표 그대로(t = 0).
+    // 틈 규칙 = 식 D 보이는 가운데(하니무스 2026-12-03, `moldRoom.ts`): 흐림 선 세 칸의 개념에 식 D. 처음 굵기 이하는 400 표 그대로(t = 0).
     if (ROOM_RULE()) {
       const fit = roomFit(budget.syllable, haloStrokesOf(budget.syllable, budgetBoxes, effective, mInk, shape), 0)
       return { fit: null, top: null, final: null, room: fit, boxes: roomBoxes(budgetBoxes, fit, keep) }
