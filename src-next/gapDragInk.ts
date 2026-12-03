@@ -27,7 +27,7 @@ function canvas(): CanvasRenderingContext2D | null {
 }
 
 /** 그려진 SVG에서 자소마다 잉크 칸 지도(N × N, 1 = 잉크). */
-export function inkMasksOf(svg: SVGSVGElement): InkMasks {
+export function inkMasksOf(svg: SVGSVGElement, only?: ReadonlySet<Part>, prev?: InkMasks): InkMasks {
   const ctx = canvas()
   if (!ctx) return {}
   const byPart = new Map<Part, SVGPathElement[]>()
@@ -42,6 +42,8 @@ export function inkMasksOf(svg: SVGSVGElement): InkMasks {
   }
   const out: InkMasks = {}
   for (const [part, paths] of byPart) {
+    // 찰흙 밀기는 누른 자소만 다시 칠한다(나머지는 앞 지도 그대로).
+    if (only && prev && !only.has(part) && prev[part]) { out[part] = prev[part]; continue }
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.clearRect(0, 0, N, N)
     ctx.setTransform(SCALE, 0, 0, SCALE, PAD * SCALE, PAD * SCALE)
@@ -61,9 +63,22 @@ export function inkMasksOf(svg: SVGSVGElement): InkMasks {
         ctx.stroke(shape)
       }
     }
-    const pixels = ctx.getImageData(0, 0, N, N).data
+    // 그린 자리만 읽는다(getImageData가 셈의 가장 큰 몫이었다).
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+    for (const path of paths) {
+      let b: DOMRect
+      try { b = path.getBBox() } catch { x0 = -PAD; y0 = -PAD; x1 = 100 + PAD; y1 = 100 + PAD; break }
+      const m = Number(path.getAttribute('stroke-width') ?? 0) / 2 + 1
+      x0 = Math.min(x0, b.x - m); y0 = Math.min(y0, b.y - m); x1 = Math.max(x1, b.x + b.width + m); y1 = Math.max(y1, b.y + b.height + m)
+    }
+    const px0 = Math.max(0, Math.floor((x0 + PAD) * SCALE)), py0 = Math.max(0, Math.floor((y0 + PAD) * SCALE))
+    const px1 = Math.min(N, Math.ceil((x1 + PAD) * SCALE)), py1 = Math.min(N, Math.ceil((y1 + PAD) * SCALE))
     const mask = new Uint8Array(N * N)
-    for (let i = 0; i < N * N; i++) mask[i] = pixels[i * 4 + 3] > 110 ? 1 : 0
+    if (px1 > px0 && py1 > py0) {
+      const w = px1 - px0
+      const pixels = ctx.getImageData(px0, py0, w, py1 - py0).data
+      for (let y = py0; y < py1; y++) for (let x = px0; x < px1; x++) mask[y * N + x] = pixels[((y - py0) * w + x - px0) * 4 + 3] > 110 ? 1 : 0
+    }
     out[part] = mask
   }
   return out

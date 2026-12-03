@@ -17,10 +17,8 @@ const SCALE = 2
 const N = (100 + PAD * 2) * SCALE
 const PART_OF_INK = new Map(Object.entries(PART_INK).map(([part, color]) => [color, part as Part]))
 
-/** 한 번에 이보다 더 납작하게는 안 누른다(가설 — 더 눌러야 하면 끌기가 멈춘다). */
-const MIN_SQUEEZE = 0.3
-/** 획 반 두께쯤(px). 가운데선 점이 그 둘레 잉크까지 같이 눌리게 최소 필터 폭. 손 맞춤. */
-const SPREAD = 9
+/** 처음 길이의 이보다 더 납작하게는 안 누른다(가설 — 더 눌러야 하면 끌기가 멈춘다). 0.3은 ㅌ · ㄹ이 줄로 뭉개져(12-03 21:42) 올림. */
+const MIN_SQUEEZE = 0.6
 
 interface ClayRule { part: Part; obstacles: Part[]; axis: 'x' | 'y'; dir: 1 | -1; anchor: number }
 
@@ -83,17 +81,10 @@ function squeezeOf(masks: InkMasks, rule: ClayRule, floorPx: (obstacle: Part) =>
     if (!over) continue
     const span = ext - anchorPx
     if (Math.abs(span) < 1) continue
-    s[line] = Math.max(MIN_SQUEEZE, Math.min(1, (limit - anchorPx) / span))
+    s[line] = Math.max(0, Math.min(1, (limit - anchorPx) / span))
     any = true
   }
-  if (!any) return null
-  // 획 두께만큼 둘레 줄도 같이(최소 필터) → 부드럽게(평균).
-  const spread = new Float32Array(N)
-  for (let i = 0; i < N; i++) { let v = 1; for (let k = Math.max(0, i - SPREAD); k <= Math.min(N - 1, i + SPREAD); k++) v = Math.min(v, s[k]); spread[i] = v }
-  const out = new Float32Array(N)
-  const R = 4
-  for (let i = 0; i < N; i++) { let sum = 0, n = 0; for (let k = Math.max(0, i - R); k <= Math.min(N - 1, i + R); k++) { sum += spread[k]; n++ } out[i] = Math.min(spread[i] + 0.02, sum / n) }
-  return out
+  return any ? s : null
 }
 
 const NUM = /-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/gi
@@ -131,6 +122,94 @@ function pathsByPart(svg: SVGSVGElement): Map<Part, SVGPathElement[]> {
   return out
 }
 
+interface StrokeSpan { path: SVGPathElement; near: number; far: number; lo: number; hi: number; half: number; floorK: number }
+
+/** path d의 점 좌표(제어점 포함). */
+function pointsOf(d: string): [number, number][] {
+  const out: [number, number][] = []
+  warpD(d, (x, y) => { out.push([x, y]); return [x, y] })
+  return out
+}
+
+/**
+ * 획을 통째로 누른다(하니무스 12-03 21:40 「ㅇ · ㅎ 같은 원은 납작해져도 스페이드 꼴이 되면 안 된다」, 21:42 텡의 ㅌ).
+ * 줄마다 다른 비로 점을 옮기면 곧은 획이 휘고 원이 뾰족해진다. 그래서 획마다 비 하나 — 곧은 획은 곧게, 원은 타원으로 남는다.
+ * 서로 닿은 획은 한 덩어리로 같은 비를 쓴다(이음이 안 떨어지게). 다만 덩어리에 「가까운 끝」으로만 붙은 획(ㅈ 다리 · ㅌ 가운데 보)은
+ * 제 비를 따로 써서, 막힌 획만 짧아지고 나머지는 그대로 남는다(찰흙 밀기). 누르는 기준은 그 덩어리 · 획의 가까운 면(벽 쪽).
+ */
+function warpStrokes(paths: SVGPathElement[], rule: ClayRule, s: Float32Array) {
+  const along = rule.axis === 'y' ? 1 : 0 // 누르는 축 좌표 번호
+  const sign = rule.dir
+  const spans: StrokeSpan[] = []
+  for (const path of paths) {
+    const pts = pointsOf(path.getAttribute('d') ?? '')
+    if (!pts.length) continue
+    const half = Number(path.getAttribute('stroke-width') ?? 0) / 2
+    const a = pts.map((p) => p[along] * sign)
+    const c = pts.map((p) => p[1 - along])
+    // 여러 번 누르면 겹쳐 쌓이니, 처음(원래 d) 길이 대비로 한계를 건다.
+    const a0 = pointsOf(path.dataset.origD ?? '').map((p) => p[along] * sign)
+    const span = Math.max(...a) - Math.min(...a), span0 = a0.length ? Math.max(...a0) - Math.min(...a0) : span
+    const floorK = span > 1e-6 ? Math.min(1, (MIN_SQUEEZE * span0) / span) : 1
+    spans.push({ path, near: Math.min(...a) - half, far: Math.max(...a) + half, lo: Math.min(...c) - half, hi: Math.max(...c) + half, half, floorK })
+  }
+  if (!spans.length) return
+  const anchor = rule.anchor * sign
+  // 획마다 줄 비의 최소 → 먼 면이 가야 할 곳.
+  const target = spans.map((sp) => {
+    let k = 1
+    for (let px = Math.max(0, toPx(sp.lo)); px <= Math.min(N - 1, toPx(sp.hi)); px++) k = Math.min(k, s[px])
+    return k >= 1 ? sp.far : anchor + (sp.far - anchor) * k
+  })
+  // 닿은 획 묶기(상자 겹침). 가까운 끝으로만 붙은 획은 따로.
+  const overlap = (p: StrokeSpan, q: StrokeSpan) => p.lo <= q.hi && q.lo <= p.hi && p.near <= q.far && q.near <= p.far
+  const free = spans.map((sp, i) => {
+    if (sp.far - sp.near < sp.half * 6) return false
+    let touched = false
+    for (let j = 0; j < spans.length; j++) {
+      if (j === i || !overlap(sp, spans[j])) continue
+      touched = true
+      const q = spans[j]
+      // 겹친 축 구간이 이 획의 가까운 끝 근처(두께 세 배 안)여야.
+      if (Math.min(sp.far, q.far) > sp.near + sp.half * 6) return false
+    }
+    return touched
+  })
+  const group = spans.map((_, i) => i)
+  const root = (i: number): number => (group[i] === i ? i : (group[i] = root(group[i])))
+  for (let i = 0; i < spans.length; i++) for (let j = i + 1; j < spans.length; j++) if (!free[i] && !free[j] && overlap(spans[i], spans[j])) group[root(i)] = root(j)
+  const groupNear = new Map<number, number>()
+  const groupK = new Map<number, number>()
+  const groupFloor = new Map<number, number>()
+  spans.forEach((sp, i) => { if (!free[i]) { const g = root(i); groupFloor.set(g, Math.max(groupFloor.get(g) ?? 0, sp.floorK)) } })
+  spans.forEach((sp, i) => { if (free[i]) return; const g = root(i); groupNear.set(g, Math.min(groupNear.get(g) ?? Infinity, sp.near)) })
+  spans.forEach((sp, i) => {
+    if (free[i]) return
+    const g = root(i), e = groupNear.get(g)!
+    const k = sp.far - e > 1e-6 ? (target[i] - e) / (sp.far - e) : 1
+    groupK.set(g, Math.min(groupK.get(g) ?? 1, k))
+  })
+  const mapGroup = (v: number, g: number) => { const e = groupNear.get(g)!; return e + (v - e) * Math.max(groupFloor.get(g) ?? 1, groupK.get(g) ?? 1) }
+  // 따로 쓰는 획은 붙은 덩어리를 따라 가까운 끝을 옮긴 뒤 제 비로.
+  const hostOf = (i: number) => { for (let j = 0; j < spans.length; j++) if (j !== i && !free[j] && overlap(spans[i], spans[j])) return root(j); return -1 }
+  spans.forEach((sp, i) => {
+    let move: (v: number) => number
+    if (free[i]) {
+      const host = hostOf(i)
+      const e0 = sp.near + sp.half
+      const e1 = host >= 0 ? mapGroup(e0, host) : e0
+      const k = sp.far - e0 > 1e-6 ? Math.max(sp.floorK, Math.min(1, (target[i] - sp.half - e1) / (sp.far - sp.half - e0))) : 1
+      move = (v) => e1 + (v - e0) * k
+    } else {
+      const g = root(i)
+      if ((groupK.get(g) ?? 1) >= 1 || (groupFloor.get(g) ?? 1) >= 1) return
+      move = (v) => mapGroup(v, g)
+    }
+    const warp = (x: number, y: number): [number, number] => along === 1 ? [x, move(y * sign) * sign] : [move(x * sign) * sign, y]
+    sp.path.setAttribute('d', warpD(sp.path.getAttribute('d') ?? '', warp))
+  })
+}
+
 /**
  * 그린 SVG에 찰흙 밀기를 입힌다(React가 그린 d를 그 자리에서 바꾼다 — 다음 그리기에서 React가 d를 안 바꿨으면 원래 d로 되돌린 뒤 다시 누른다).
  * `floorOf(part, obstacle)` = 그 쌍이 지킬 틈(em). 돌려주는 값 = 누른 뒤 다시 잰 잉크 지도.
@@ -149,22 +228,20 @@ export function applyClay(svg: SVGSVGElement, layout: LayoutType, def: LayoutSea
   if (!rules.length) return masks
   void layout
   let warped = false
-  for (let round = 0; round < 4; round++) {
+  for (let round = 0; round < 3; round++) {
     let changed = false
+    const touched = new Set<Part>()
     for (const rule of rules) {
-      const s = squeezeOf(masks, rule, (obstacle) => Math.max(0, floorOf(rule.part, obstacle) * 100 * SCALE))
+      // 처음부터 겹친 쌍(엔진 기본 — 훍의 ㅜ 기둥과 ㄺ)은 안 누른다(하니무스 12-03 21:40 「처음부터 이렇게 눌리면 안 돼」).
+      const s = squeezeOf(masks, rule, (obstacle) => { const f = floorOf(rule.part, obstacle); return f < 0 ? -Infinity : f * 100 * SCALE })
       if (!s) continue
       changed = true
-      const move = (x: number, y: number): [number, number] => {
-        if (rule.axis === 'y') { const k = s[Math.max(0, Math.min(N - 1, toPx(x)))]; return [x, rule.anchor + (y - rule.anchor) * k] }
-        const k = s[Math.max(0, Math.min(N - 1, toPx(y)))]
-        return [rule.anchor + (x - rule.anchor) * k, y]
-      }
-      for (const path of byPart.get(rule.part) ?? []) path.setAttribute('d', warpD(path.getAttribute('d') ?? '', move))
+      warpStrokes(byPart.get(rule.part) ?? [], rule, s)
+      touched.add(rule.part)
     }
     if (!changed) break
     warped = true
-    masks = inkMasksOf(svg)
+    masks = inkMasksOf(svg, touched, masks)
   }
   if (warped) for (const paths of byPart.values()) for (const path of paths) if (path.getAttribute('d') !== path.dataset.origD) path.dataset.clayD = path.getAttribute('d') ?? ''
   void toUnit

@@ -94,7 +94,18 @@ const InkGlyph = memo(function InkGlyph({ char, size, shape, baseGap, showBoxes,
     return { ...schemas[layout], padding, designBodyPadding: padding }
   }, [schemas, globalPadding, paddingOverrides, layout])
   const { placement } = useContextPlacement(syllable, schema, style)
-  const boxes = useMemo(() => placement.kind === 'boxes' ? shapedBoxes(placement.boxes, layout, shape, baseGap) : undefined, [placement, layout, shape, baseGap])
+  // 칸이 안 바뀐 글자(다른 짜임)는 같은 객체를 그대로 — 끌 때마다 모든 글자를 다시 재고 누르던 것이 버벅임의 큰 몫(하니무스 12-03 21:40 「버벅거리고 셈이 오래 걸려」).
+  const lastBoxes = useRef<{ key: string; boxes: Partial<Record<Part, BoxConfig>> } | null>(null)
+  const boxes = useMemo(() => {
+    if (placement.kind !== 'boxes') return undefined
+    const next = shapedBoxes(placement.boxes, layout, shape, baseGap)
+    const key = JSON.stringify(next)
+    if (lastBoxes.current?.key === key) return lastBoxes.current.boxes
+    lastBoxes.current = { key, boxes: next }
+    return next
+  }, [placement, layout, shape, baseGap])
+  const shapeNow = useRef(shape)
+  shapeNow.current = shape
   const ownRef = useRef<SVGSVGElement | null>(null)
   const ref = svgRef ?? ownRef
   const [ink, setInk] = useState<GlyphInk | null>(null)
@@ -106,8 +117,8 @@ const InkGlyph = memo(function InkGlyph({ char, size, shape, baseGap, showBoxes,
     const masks = applyClay(ref.current, layout, def, boxes, floorOf, !!clay?.on && !!rest)
     const measured = glyphInkOf(masks, def)
     setInk(measured)
-    onMeasure?.(char, { layout, ink: measured, boxes, offsets: shape.offsets, pristine: shape === PRISTINE })
-  }, [boxes, layout, char, onMeasure, ref, shape, clay])
+    onMeasure?.(char, { layout, ink: measured, boxes, offsets: shapeNow.current.offsets, pristine: shapeNow.current === PRISTINE })
+  }, [boxes, layout, char, onMeasure, ref, clay])
   if (placement.kind !== 'boxes') return <div style={{ width: size, height: size }} />
   return (
     <SvgRenderer
@@ -394,11 +405,20 @@ export function GapDragLabPage() {
       setHl((now) => ({ ...now, pins }))
     }
   }
+  // 손가락 움직임은 한 화면 그림(프레임)에 한 번만 셈한다 — 폰은 한 프레임에 move가 여러 번 와서 셈이 밀렸다.
+  const pending = useRef<{ x: number; y: number; frame: number } | null>(null)
   const onMove = (event: ReactPointerEvent<HTMLDivElement>) => {
     const d = drag.current
     if (!d || d.id !== event.pointerId) return
     const at = toUnits(event)
     if (!at) return
+    if (pending.current) { pending.current.x = at.x; pending.current.y = at.y; return }
+    pending.current = { x: at.x, y: at.y, frame: requestAnimationFrame(() => { const p = pending.current; pending.current = null; if (p) moveTo(p.x, p.y) }) }
+  }
+  const moveTo = (x: number, y: number) => {
+    const d = drag.current
+    if (!d) return
+    const at = { x, y }
     // 앞 시도가 되돌려지지 않고 그려졌으면 통과한 것.
     if (d.trying) d.good = { dx: d.trying.dx, dy: d.trying.dy }
     const want = { dx: (at.x - d.x0) / 100, dy: (at.y - d.y0) / 100 }
@@ -429,6 +449,8 @@ export function GapDragLabPage() {
   onDragMeasureRef.current = onDragMeasure
   const onUp = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (drag.current?.id !== event.pointerId) return
+    // 놓기 직전 남은 움직임은 버린다(놓은 뒤엔 잉크 검사가 안 돌아 겹친 채 남을 수 있다).
+    if (pending.current) { cancelAnimationFrame(pending.current.frame); pending.current = null }
     drag.current = null
     // 점 자리는 놓은 뒤에도 그대로 둔다(놓자마자 잉크로 다시 재면 점이 튄다). 글자 · 크기 · 처음으로가 바뀌면 다시 잰다.
     setHl((now) => ({ ...now, grip: null, layouts: now.flash ? now.layouts : [], origin: now.flash ? now.origin : null }))
