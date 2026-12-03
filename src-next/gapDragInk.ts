@@ -288,3 +288,52 @@ export function kkokjiGapsOf(ch: Uint8Array | undefined, ju: Uint8Array | undefi
   if (k === Infinity || b === Infinity) return undefined
   return { kkokjiGap: k / SCALE / 100, boGap: b / SCALE / 100, barY: toUnit(kBar) }
 }
+
+/** 잉크 쌍 사이 가장 가까운 거리를 잴 때 이보다 멀면 더 안 센다(em). 최소 틈 슬라이더 끝(0.08)보다 넉넉히. */
+const PAIR_CAP = 0.1
+/**
+ * 자소 잉크 쌍마다 가장 가까운 거리(em, `PAIR_CAP`까지). 겹치면 −0.01.
+ * 끌다가 멈출 자리는 칸 변 어림이 아니라 이 값으로 정한다(하니무스 2026-12-03 20:47 「이렇게 잉크가 겹치는 문제만 좀 .. 우리 최소틈 말한거」).
+ * 틈 줄(`glyphInkOf`)은 두 잉크가 겹친 줄을 건너뛰어 겹침을 못 봤다.
+ * 빠르게: 두 잉크 상자를 캡만큼 넓혀 겹치는 곳에서만 3-4 챔퍼 거리를 잰다.
+ */
+export function pairGapsOf(masks: InkMasks): Record<string, number> {
+  const R = Math.ceil(PAIR_CAP * 100 * SCALE) + 2
+  const parts = (Object.entries(masks) as [Part, Uint8Array][]).filter(([, m]) => !!m).map(([part, m]) => {
+    let x0 = N, y0 = N, x1 = -1, y1 = -1
+    for (let k = 0; k < N * N; k++) if (m[k]) { const x = k % N, y = (k / N) | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y }
+    return { part, m, x0, y0, x1, y1 }
+  }).filter((p) => p.x1 >= 0)
+  const out: Record<string, number> = {}
+  for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++) {
+    const A = parts[i], B = parts[j]
+    const key = `${A.part}|${B.part}`
+    // B 쪽에서 볼 곳: B 상자 ∩ (A 상자 + R). DT는 그 둘레 R까지.
+    const bx0 = Math.max(B.x0, A.x0 - R), by0 = Math.max(B.y0, A.y0 - R), bx1 = Math.min(B.x1, A.x1 + R), by1 = Math.min(B.y1, A.y1 + R)
+    if (bx0 > bx1 || by0 > by1) { out[key] = PAIR_CAP; continue }
+    const gx0 = Math.max(0, bx0 - R), gy0 = Math.max(0, by0 - R), gx1 = Math.min(N - 1, bx1 + R), gy1 = Math.min(N - 1, by1 + R)
+    const w = gx1 - gx0 + 1, h = gy1 - gy0 + 1
+    const big = R * 3 + 1
+    const dt = new Int32Array(w * h).fill(big)
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (A.m[(y + gy0) * N + x + gx0]) dt[y * w + x] = 0
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const k = y * w + x
+      let v = dt[k]
+      if (x > 0) v = Math.min(v, dt[k - 1] + 3)
+      if (y > 0) { v = Math.min(v, dt[k - w] + 3); if (x > 0) v = Math.min(v, dt[k - w - 1] + 4); if (x < w - 1) v = Math.min(v, dt[k - w + 1] + 4) }
+      dt[k] = v
+    }
+    for (let y = h - 1; y >= 0; y--) for (let x = w - 1; x >= 0; x--) {
+      const k = y * w + x
+      let v = dt[k]
+      if (x < w - 1) v = Math.min(v, dt[k + 1] + 3)
+      if (y < h - 1) { v = Math.min(v, dt[k + w] + 3); if (x < w - 1) v = Math.min(v, dt[k + w + 1] + 4); if (x > 0) v = Math.min(v, dt[k + w - 1] + 4) }
+      dt[k] = v
+    }
+    let best = big
+    for (let y = by0; y <= by1; y++) for (let x = bx0; x <= bx1; x++) if (B.m[y * N + x]) { const v = dt[(y - gy0) * w + x - gx0]; if (v < best) best = v }
+    // 픽셀 중심 사이 거리 − 1픽셀 = 흰 칸 수. 겹치면(0) −0.01.
+    out[key] = best === 0 ? -0.01 : Math.min(PAIR_CAP, (best / 3 - 1) / SCALE / 100)
+  }
+  return out
+}

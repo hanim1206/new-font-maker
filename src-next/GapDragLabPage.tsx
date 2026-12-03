@@ -15,7 +15,8 @@ import { Pressable } from './components/ui/pressable'
 import { Input } from './components/ui/input'
 import { BAR_KEY, BOGAP_KEY, GAP_FLOOR, KGAP_KEY, KKOKJI_KEY, SEAMS_OF, type LayoutSeams, clampMove, faceKey, movesHere, movesOf, offsetKey, shapedBoxes } from './gapDrag'
 import type { Face, Grip, GlyphAtStart, Offsets, Shape } from './gapDrag'
-import { PART_INK, kkokjiGapsOf, kkokjiOf, distToFace, distToFaceFull, distToGap, gapAreaD, glyphInkOf, inkMasksOf, partNear, polylineD } from './gapDragInk'
+import { applyClay } from './gapDragClay'
+import { PART_INK, pairGapsOf, kkokjiGapsOf, kkokjiOf, distToFace, distToFaceFull, distToGap, gapAreaD, glyphInkOf, partNear, polylineD } from './gapDragInk'
 import type { GlyphInk } from './gapDragInk'
 
 /**
@@ -57,14 +58,17 @@ const SNAP = 16 // 아무것도 안 맞으면 이 안의 가장 가까운 것에
 
 const PRISTINE: Shape = { offsets: {}, jamo: 1, gapScale: 1 }
 
-interface Measured { layout: LayoutType; ink: GlyphInk; boxes: Partial<Record<Part, BoxConfig>> }
+interface Measured { layout: LayoutType; ink: GlyphInk; boxes: Partial<Record<Part, BoxConfig>>; offsets: Offsets; pristine: boolean }
+/** 잉크 쌍 거리는 필요할 때만(끌기 시작 · 끄는 동안 · 최소 틈 바꿀 때) 잰다. */
+const pairCache = new WeakMap<Measured, Record<string, number>>()
+const pairsOf = (m: Measured) => { let got = pairCache.get(m); if (!got) { got = pairGapsOf(m.ink.masks); pairCache.set(m, got) } return got }
 /** `pins` = 끌기 시작 때 큰 글자의 점 자리 + 그 뒤 면이 간 만큼(끄는 동안 점은 다시 재지 않는다). */
 type Highlight = { grip: Grip | null; flash: string | null; layouts: readonly LayoutType[]; origin: LayoutType | null; pins?: Readonly<Record<string, [number, number]>> }
 
 const partColorOf = (source: { part: Part }) => PART_INK[source.part]
 
 /** 엔진 칸(자동 보정 없음) + 끈 양으로 그린 글자 하나. 그린 뒤 잉크를 재서 올려 준다. */
-const InkGlyph = memo(function InkGlyph({ char, size, shape, baseGap, showBoxes, onMeasure, overlay, svgRef }: {
+const InkGlyph = memo(function InkGlyph({ char, size, shape, baseGap, showBoxes, onMeasure, overlay, svgRef, clay }: {
   char: string
   size: number
   shape: Shape
@@ -73,6 +77,8 @@ const InkGlyph = memo(function InkGlyph({ char, size, shape, baseGap, showBoxes,
   onMeasure?: (char: string, measured: Measured) => void
   overlay?: (ink: GlyphInk | null, layout: LayoutType, boxes: Partial<Record<Part, BoxConfig>> | undefined) => ReactNode
   svgRef?: React.RefObject<SVGSVGElement | null>
+  /** 찰흙 밀기: 켬 · 최소 틈 · 그 글자 처음(아무것도 안 끈) 잉크 쌍 거리. 처음 거리가 없으면 안 누른다. */
+  clay?: { on: boolean; minGap: number; rest?: Readonly<Record<string, number>> }
 }) {
   const choseong = useJamoStore((state) => state.choseong)
   const jungseong = useJamoStore((state) => state.jungseong)
@@ -95,10 +101,13 @@ const InkGlyph = memo(function InkGlyph({ char, size, shape, baseGap, showBoxes,
   useLayoutEffect(() => {
     const def = SEAMS_OF[layout]
     if (!ref.current || !boxes || !def) return
-    const measured = glyphInkOf(inkMasksOf(ref.current), def)
+    const rest = clay?.rest
+    const floorOf = (a: Part, b: Part) => Math.min(clay?.minGap ?? 0, rest?.[`${a}|${b}`] ?? rest?.[`${b}|${a}`] ?? Infinity)
+    const masks = applyClay(ref.current, layout, def, boxes, floorOf, !!clay?.on && !!rest)
+    const measured = glyphInkOf(masks, def)
     setInk(measured)
-    onMeasure?.(char, { layout, ink: measured, boxes })
-  }, [boxes, layout, char, onMeasure, ref])
+    onMeasure?.(char, { layout, ink: measured, boxes, offsets: shape.offsets, pristine: shape === PRISTINE })
+  }, [boxes, layout, char, onMeasure, ref, shape, clay])
   if (placement.kind !== 'boxes') return <div style={{ width: size, height: size }} />
   return (
     <SvgRenderer
@@ -257,6 +266,18 @@ const gripName = (grip: Grip | null): string => {
 export function GapDragLabPage() {
   const [shape, setShape] = useState<Shape>(PRISTINE)
   const [minGap, setMinGap] = useState(GAP_FLOOR)
+  const [clayOn, setClayOn] = useState(true)
+  // 글자마다 처음(아무것도 안 끈) 잉크 쌍 거리 — 찰흙 밀기가 「처음부터 가까운 쌍」은 더 벌리지 않게.
+  const [restPairs, setRestPairs] = useState<Record<string, Record<string, number>>>({})
+  const clayOf = useMemo(() => {
+    const out: Record<string, { on: boolean; minGap: number; rest?: Readonly<Record<string, number>> }> = {}
+    for (const char of new Set([...CHARS, ...Object.keys(restPairs)])) out[char] = { on: clayOn, minGap, rest: restPairs[char] }
+    return out
+  }, [clayOn, minGap, restPairs])
+  const noteRest = useCallback((char: string, measured: Measured) => {
+    if (!measured.pristine) return
+    setRestPairs((all) => (all[char] ? all : { ...all, [char]: pairsOf(measured) }))
+  }, [])
   const [focus, setFocus] = useState<string>('각')
   const [typed, setTyped] = useState('')
   const chars = useMemo(() => charsOf(typed), [typed])
@@ -268,19 +289,31 @@ export function GapDragLabPage() {
   const [bigInk, setBigInk] = useState<Measured | null>(null)
   const [baseGaps, setBaseGaps] = useState<Record<string, Record<string, number>>>({})
   const bigRef = useRef<SVGSVGElement | null>(null)
-  const drag = useRef<{ id: number; grip: Grip; x0: number; y0: number; start: Offsets; origin: LayoutType; glyphs: GlyphAtStart[]; pins0: Record<string, [number, number]> } | null>(null)
+  const drag = useRef<{ id: number; grip: Grip; x0: number; y0: number; start: Offsets; origin: LayoutType; glyphs: GlyphAtStart[]; pins0: Record<string, [number, number]>
+    /** 시작 때 글자마다 잉크 쌍 거리. 이보다 더 가까워지는 쪽만 최소 틈으로 막는다(처음부터 붙은 쌍은 멀어지는 건 된다). */
+    startPairs: Record<string, Record<string, number>>
+    /** 그려 보고 잉크로 잰 뒤 통과한 마지막 양 · 지금 시험 중인 양 · 다음 후보(가로만 · 세로만). */
+    good: { dx: number; dy: number }
+    trying: { dx: number; dy: number; offsets: Offsets } | null
+    queue: { dx: number; dy: number }[]
+    live: readonly string[] } | null>(null)
   const flashTimer = useRef<number>(0)
   // 자동 보정 스위치 자리(이번엔 잇지 않음 · 숨김).
   const [correction, setCorrection] = useState(false)
 
   const onMeasure = useCallback((char: string, measured: Measured) => {
     measures.current[char] = measured
-  }, [])
+    ;Object.assign(window, { __gapDragAll: measures.current, __pairsOf: pairsOf }) // 확인 스크립트용
+    noteRest(char, measured)
+    onDragMeasureRef.current?.(char, measured)
+  }, [noteRest])
   const onBigMeasure = useCallback((char: string, measured: Measured) => {
     measures.current[char] = measured
     ;(window as unknown as { __gapDrag?: Measured }).__gapDrag = measured // 확인 스크립트용
     setBigInk(measured)
-  }, [])
+    noteRest(char, measured)
+    onDragMeasureRef.current?.(char, measured)
+  }, [noteRest])
   // 틈 배수의 바탕: 틈 배수만 1로 둔 같은 글자를 따로 그려 잰 틈.
   const onBaseMeasure = useCallback((char: string, measured: Measured) => {
     const gaps: Record<string, number> = Object.fromEntries(Object.entries(measured.ink.seams).map(([id, s]) => [id, s.gap]))
@@ -332,28 +365,25 @@ export function GapDragLabPage() {
     const def = SEAMS_OF[big.layout]
     const pins0: Record<string, [number, number]> = {}
     for (const knot of def?.knots ?? []) { const pos = hl.pins?.[knot.id] ?? knotAt(big.ink, knot.seams); if (pos) pins0[knot.id] = pos }
-    drag.current = { id: event.pointerId, grip, x0: at.x, y0: at.y, start: shape.offsets, origin: big.layout, glyphs, pins0 }
+    const liveChars = [...new Set([...chars, focus])].filter((char) => measures.current[char])
+    const startPairs = Object.fromEntries(liveChars.map((char) => [char, pairsOf(measures.current[char])]))
+    drag.current = { id: event.pointerId, grip, x0: at.x, y0: at.y, start: shape.offsets, origin: big.layout, glyphs, pins0, startPairs, good: { dx: 0, dy: 0 }, trying: null, queue: [], live: liveChars }
     setHl({ grip, flash: null, layouts, origin: big.layout, pins: pins0 })
   }
-  const onMove = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const d = drag.current
-    if (!d || d.id !== event.pointerId) return
-    const at = toUnits(event)
-    if (!at) return
-    const want = { dx: (at.x - d.x0) / 100, dy: (at.y - d.y0) / 100 }
-    // 끌기 시작 때의 틈에서 센다(그 뒤 움직인 양을 통째로).
-    const got = clampMove(d.grip, want.dx, want.dy, d.origin, d.glyphs, minGap)
+  /** 끈 양(dx, dy)을 그리게 한다: 면 옮김 + 점 자리. 그린 뒤 잉크로 재서 `onDragMeasure`가 통과 · 되돌림을 정한다. */
+  const tryMove = (d: NonNullable<typeof drag.current>, dx: number, dy: number) => {
     const offsets: Record<string, number> = { ...d.start }
-    for (const move of movesOf(d.grip, got.dx, got.dy)) {
+    for (const move of movesOf(d.grip, dx, dy)) {
       const key = offsetKey(d.origin, move.face)
       offsets[key] = (d.start[key] ?? 0) + move.d
     }
+    d.trying = { dx, dy, offsets }
     setShape((now) => ({ ...now, offsets }))
     // 점 자리: 그 점의 틈마다 양쪽 면이 간 양의 평균(둘 다 가면 그만큼, 하나만 가면 반).
     const big = measures.current[focus]
     const def = big ? SEAMS_OF[big.layout] : undefined
     if (big && def) {
-      const here = movesHere(movesOf(d.grip, got.dx, got.dy), d.origin, big.layout)
+      const here = movesHere(movesOf(d.grip, dx, dy), d.origin, big.layout)
       const shiftOf = (axis: 'x' | 'y', ids: readonly string[]) => {
         const seams = ids.map((id) => def.seams.find((seam) => seam.id === id)).filter((seam): seam is NonNullable<typeof seam> => !!seam && seam.axis === axis)
         if (!seams.length) return 0
@@ -363,8 +393,40 @@ export function GapDragLabPage() {
       for (const knot of def.knots) { const p0 = d.pins0[knot.id]; if (p0) pins[knot.id] = [p0[0] + shiftOf('x', knot.seams), p0[1] + shiftOf('y', knot.seams)] }
       setHl((now) => ({ ...now, pins }))
     }
-    if (got.stopped && got.stopped !== 'box') flash(got.stopped, hl.layouts, d.origin)
   }
+  const onMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const d = drag.current
+    if (!d || d.id !== event.pointerId) return
+    const at = toUnits(event)
+    if (!at) return
+    // 앞 시도가 되돌려지지 않고 그려졌으면 통과한 것.
+    if (d.trying) d.good = { dx: d.trying.dx, dy: d.trying.dy }
+    const want = { dx: (at.x - d.x0) / 100, dy: (at.y - d.y0) / 100 }
+    // 칸 최소만 미리 막고(틈은 안 봄), 틈은 그려 본 실제 잉크로 잰다.
+    const got = clampMove(d.grip, want.dx, want.dy, d.origin, d.glyphs, -Infinity)
+    // 한 축이 막히면 다른 축은 가게 — 후보: 둘 다 → 가로만 → 세로만(원점으로 튕기지 않게, 하니무스 2026-12-03 「원점으로 튕김」).
+    d.queue = [{ dx: got.dx, dy: d.good.dy }, { dx: d.good.dx, dy: got.dy }]
+    tryMove(d, got.dx, got.dy)
+  }
+  /** 그린 글자를 잰 뒤: 지금 시험 중인 양에서 어떤 잉크 쌍이 최소 틈보다 (시작보다 더) 가까워졌으면 다음 후보 · 마지막 통과 양으로 되돌린다. */
+  const onDragMeasure = (char: string, measured: Measured) => {
+    const d = drag.current
+    if (!d || !d.trying || measured.offsets !== d.trying.offsets || !d.live.includes(char)) return
+    const start = d.startPairs[char] ?? {}
+    const bad = Object.entries(pairsOf(measured)).find(([pair, gap]) => gap < minGap - 1e-4 && gap < (start[pair] ?? Infinity) - 0.003)
+    if (!bad) return
+    const next = d.queue.shift()
+    if (next) { tryMove(d, next.dx, next.dy); return }
+    tryMove(d, d.good.dx, d.good.dy)
+    d.trying = null // 통과한 양으로 돌아왔으니 다시 재지 않는다.
+    const [p1, p2] = bad[0].split('|') as [Part, Part]
+    const def = SEAMS_OF[measured.layout]
+    const seam = def?.seams.find((sm) => (sm.a.some((f) => f.part === p1) && sm.b.some((f) => f.part === p2)) || (sm.a.some((f) => f.part === p2) && sm.b.some((f) => f.part === p1)))
+      ?? def?.seams.find((sm) => [...sm.a, ...sm.b].some((f) => f.part === p1 || f.part === p2))
+    if (seam) flash(seam.id, hl.layouts.length ? hl.layouts : [measured.layout], d.origin)
+  }
+  const onDragMeasureRef = useRef(onDragMeasure)
+  onDragMeasureRef.current = onDragMeasure
   const onUp = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (drag.current?.id !== event.pointerId) return
     drag.current = null
@@ -378,8 +440,11 @@ export function GapDragLabPage() {
     setMinGap(value)
     const big = measures.current[focus]
     if (!big) return
-    const under = Object.values(big.ink.seams).find((s) => s.gap < value - 1e-9)
-    if (under) flash(under.seam.id, [big.layout], null)
+    const under = Object.entries(pairsOf(big)).find(([, gap]) => gap < value - 1e-9)
+    if (!under) return
+    const [p1, p2] = under[0].split('|')
+    const seam = SEAMS_OF[big.layout]?.seams.find((sm) => [...sm.a, ...sm.b].some((f) => f.part === p1) && [...sm.a, ...sm.b].some((f) => f.part === p2))
+    if (seam) flash(seam.id, [big.layout], null)
   }
 
   const bigOverlay = useCallback((ink: GlyphInk | null, layout: LayoutType) => marks(ink, layout, hl, true, 1, mode), [hl, mode])
@@ -404,14 +469,14 @@ export function GapDragLabPage() {
           onLostPointerCapture={onUp}
           data-testid="gap-drag-big"
         >
-          <InkGlyph char={focus} size={BIG} shape={shape} baseGap={baseGaps[focus]} showBoxes={showBoxes} onMeasure={onBigMeasure} overlay={bigOverlay} svgRef={bigRef} />
+          <InkGlyph char={focus} size={BIG} shape={shape} baseGap={baseGaps[focus]} showBoxes={showBoxes} onMeasure={onBigMeasure} overlay={bigOverlay} svgRef={bigRef} clay={clayOf[focus]} />
         </div>
         <p className={`min-h-5 text-14 font-semibold ${hl.flash ? 'text-destructive' : 'text-text-dim-3'}`} data-testid="gap-drag-status">{status}</p>
       </div>
       <div className="grid grid-cols-4 gap-2">
         {chars.map((char) => (
           <Pressable key={char} onClick={() => setFocus(char)} aria-pressed={focus === char} className={`flex items-center justify-center rounded-md bg-surface py-1 ${focus === char ? 'ring-2 ring-primary' : ''}`} data-testid={`gap-drag-glyph-${char}`}>
-            <InkGlyph char={char} size={SMALL} shape={shape} baseGap={baseGaps[char]} showBoxes={showBoxes} onMeasure={onMeasure} overlay={smallOverlay} />
+            <InkGlyph char={char} size={SMALL} shape={shape} baseGap={baseGaps[char]} showBoxes={showBoxes} onMeasure={onMeasure} overlay={smallOverlay} clay={clayOf[char]} />
           </Pressable>
         ))}
       </div>
@@ -434,6 +499,10 @@ export function GapDragLabPage() {
           <RangeBar min={5} max={80} step={5} value={Math.round(minGap * 1000)} onChange={(event) => changeMinGap(Number(event.target.value) / 1000)} data-testid="gap-drag-min-gap" />
         </Field>
         <p className="mt-1 text-12 text-text-dim-3">끌어서 획끼리 가까워질 때 이만큼은 남기고 멈춰요. 지금 틈은 그대로예요. 처음 값 {(GAP_FLOOR * 100).toFixed(1)}% = 지금 엔진 최소.</p>
+        <label className="mt-5 flex items-center justify-between text-14 font-semibold text-text-dim-3">
+          찰흙 밀기 (막힌 곳만 멈추고 나머지는 늘어남)
+          <Switch checked={clayOn} onCheckedChange={setClayOn} data-testid="gap-drag-clay" />
+        </label>
         <label className="mt-5 flex items-center justify-between text-14 font-semibold text-text-dim-3">
           칸 보기 (배우는 사람용)
           <Switch checked={showBoxes} onCheckedChange={setShowBoxes} data-testid="gap-drag-boxes" />
