@@ -27,6 +27,21 @@ import type { GlyphInk } from './gapDragInk'
  */
 
 const CHARS = ['가', '곡', '각', '곽', '사', '속', '삭', '솩'] as const
+/**
+ * 랜덤: 여섯 짜임(옆 · 아래 · 섞임 × 받침 없음 · 있음)이 하나씩 다 나오게 고르고, 두 자는 아무 짜임이나(하니무스 2026-12-03 20:11 「랜덤 버튼을 넣어줘. 레이아웃은 다 보이게」).
+ * 홀자 번호(유니코드 중성 순서): 세로 ㅏ~ㅖ · ㅣ, 가로 ㅗ ㅛ ㅜ ㅠ ㅡ, 섞임 ㅘ ㅙ ㅚ ㅝ ㅞ ㅟ ㅢ.
+ */
+const VOWELS = { side: [0, 1, 2, 3, 4, 5, 6, 7, 20], under: [8, 12, 13, 17, 18], mixed: [9, 10, 11, 14, 15, 16, 19] } as const
+const pickOf = <T,>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)]
+const syllableOf = (vowels: readonly number[], jong: boolean) => String.fromCharCode(0xac00 + (Math.floor(Math.random() * 19) * 21 + pickOf(vowels)) * 28 + (jong ? 1 + Math.floor(Math.random() * 27) : 0))
+function randomChars(): string {
+  const groups = [VOWELS.side, VOWELS.under, VOWELS.mixed]
+  const out = new Set<string>()
+  for (const jong of [false, true]) for (const vowels of groups) out.add(syllableOf(vowels, jong))
+  while (out.size < 8) out.add(syllableOf(pickOf(groups), Math.random() < 0.5))
+  return [...out].join('')
+}
+
 /** 직접 넣은 글(한글 음절만, 겹치지 않게, 여덟 자까지). 비면 기본 여덟 글자. */
 const charsOf = (text: string): readonly string[] => {
   const got = [...new Set([...text].filter((c) => c >= '가' && c <= '힣'))].slice(0, 8)
@@ -234,6 +249,7 @@ export function GapDragLabPage() {
   const [focus, setFocus] = useState<string>('각')
   const [typed, setTyped] = useState('')
   const chars = useMemo(() => charsOf(typed), [typed])
+  const typeChars = (next: string) => { setTyped(next); const list = charsOf(next); if (!list.includes(focus)) setFocus(list[0]) }
   const [showBoxes, setShowBoxes] = useState(false)
   const [mode, setMode] = useState<Mode>('gap')
   const [hl, setHl] = useState<Highlight>({ grip: null, flash: null, layouts: [], origin: null })
@@ -385,13 +401,16 @@ export function GapDragLabPage() {
           </Pressable>
         ))}
       </div>
-      <Input
-        value={typed}
-        onChange={(event) => { const next = event.target.value; setTyped(next); const list = charsOf(next); if (!list.includes(focus)) setFocus(list[0]) }}
-        placeholder="글자 직접 넣기 (예: 한글날뷁) — 비우면 기본 여덟 자"
-        aria-label="글자 직접 넣기"
-        data-testid="gap-drag-input"
-      />
+      <div className="flex gap-2">
+        <Input
+          value={typed}
+          onChange={(event) => typeChars(event.target.value)}
+          placeholder="글자 직접 넣기 (예: 한글날뷁) — 비우면 기본 여덟 자"
+          aria-label="글자 직접 넣기"
+          data-testid="gap-drag-input"
+        />
+        <Button variant="secondary" className="shrink-0" onClick={() => typeChars(randomChars())} data-testid="gap-drag-random">랜덤</Button>
+      </div>
       <p className="text-12 text-text-dim-3">끌면 같은 짜임 글자가 다 같이 바뀝니다(차이로 더하기). 가 · 각의 닿자|홀자 세로 틈은 묶여 있어요.</p>
       <div className="rounded-lg bg-surface px-4 pb-4 shadow-sm">
         <Field label="닿자 크기" value={`${Math.round(shape.jamo * 100)}%`}>
