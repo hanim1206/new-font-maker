@@ -352,3 +352,39 @@ export function pairGapsOf(masks: InkMasks): Record<string, number> {
   }
   return out
 }
+
+/**
+ * 자소 안 속공간(같은 자소의 획과 획 사이 흰 틈, em). 열쇠 `CH|CH:v`(세로로 잰 것) · `CH|CH:h`(가로).
+ * 하니무스 12-03 22:52 「짧을 아래로 내리면 ㄹ과 ㅂ이 납작해져 그냥 네모가 됨. ㄹ이 납작해져도 속공간에 최소 틈이 있어야 함」.
+ * 세는 법: 세로줄(열)마다 그 자소 잉크 사이 흰 칸 중 가장 짧은 것 → 이어진 열 묶음(속공간 하나)마다 그중 가장 긴 열 → 묶음끼리 가장 작은 것.
+ * 가로줄도 같게 센다. 잉크 사이 흰 칸이 없는 자소(ㄱ · ㅅ · ㅣ)는 안 센다.
+ * 「가장 짧은 묶음」만 보면 ㅈ · ㅅ 꼭짓점 같은 원래 붙은 곳이 늘 0이라, 열마다 가장 짧은 것 중 가장 긴 열을 쓴다.
+ */
+export function innerGapsOf(masks: InkMasks): Record<string, number> {
+  const out: Record<string, number> = {}
+  for (const [part, m] of Object.entries(masks) as [Part, Uint8Array | undefined][]) {
+    if (!m) continue
+    // 흰 칸이 있는 줄이 이어진 묶음 = 속공간 하나(ㄼ이면 ㄹ 쪽 · ㅂ 쪽). 묶음마다 가장 긴 것, 묶음끼리는 가장 작은 것 — 하나만 닫혀도 잡힌다.
+    const best = (vertical: boolean) => {
+      let worst = Infinity, groupTop = -1, groupWidth = 0
+      const close = () => { if (groupWidth >= 3) worst = Math.min(worst, groupTop); groupTop = -1; groupWidth = 0 }
+      for (let line = 0; line < N; line++) {
+        let prev = -1, shortest = Infinity
+        for (let k = 0; k < N; k++) {
+          if (!m[vertical ? k * N + line : line * N + k]) continue
+          if (prev >= 0 && k - prev > 1) shortest = Math.min(shortest, k - prev - 1)
+          prev = k
+        }
+        if (Number.isFinite(shortest)) { groupTop = Math.max(groupTop, shortest); groupWidth++ } else close()
+      }
+      close()
+      return Number.isFinite(worst) ? worst : -1
+    }
+    // 세로 · 가로를 따로 둔다(ㄼ처럼 한 자소 칸에 둘이 들면 가로 틈은 ㄹ과 ㅂ 사이라 처음부터 좁을 수 있다).
+    const v = best(true), h = best(false)
+    // 흰 칸이 하나도 없으면 0(속공간이 닫힘). 처음부터 0인 자소(ㄱ · ㅅ)는 더 줄 수 없어 안 막힌다.
+    out[`${part}|${part}:v`] = Math.min(PAIR_CAP, Math.max(0, v) / SCALE / 100)
+    out[`${part}|${part}:h`] = Math.min(PAIR_CAP, Math.max(0, h) / SCALE / 100)
+  }
+  return out
+}

@@ -16,7 +16,7 @@ import { Input } from './components/ui/input'
 import { BAR_KEY, BOGAP_KEY, GAP_FLOOR, KGAP_KEY, KKOKJI_KEY, SEAMS_OF, type LayoutSeams, clampMove, faceKey, movesHere, movesOf, offsetKey, shapedBoxes } from './gapDrag'
 import type { Face, Grip, GlyphAtStart, Offsets, Shape } from './gapDrag'
 import { applyClay } from './gapDragClay'
-import { PART_INK, pairGapsOf, kkokjiGapsOf, kkokjiOf, distToFace, distToFaceFull, distToGap, gapAreaD, glyphInkOf, partNear, polylineD } from './gapDragInk'
+import { PART_INK, pairGapsOf, innerGapsOf, kkokjiGapsOf, kkokjiOf, distToFace, distToFaceFull, distToGap, gapAreaD, glyphInkOf, partNear, polylineD } from './gapDragInk'
 import type { GlyphInk } from './gapDragInk'
 
 /**
@@ -61,7 +61,7 @@ const PRISTINE: Shape = { offsets: {}, jamo: 1, gapScale: 1 }
 interface Measured { layout: LayoutType; ink: GlyphInk; boxes: Partial<Record<Part, BoxConfig>>; offsets: Offsets; pristine: boolean }
 /** 잉크 쌍 거리는 필요할 때만(끌기 시작 · 끄는 동안 · 최소 틈 바꿀 때) 잰다. */
 const pairCache = new WeakMap<Measured, Record<string, number>>()
-const pairsOf = (m: Measured) => { let got = pairCache.get(m); if (!got) { got = pairGapsOf(m.ink.masks); pairCache.set(m, got) } return got }
+const pairsOf = (m: Measured) => { let got = pairCache.get(m); if (!got) { got = { ...pairGapsOf(m.ink.masks), ...innerGapsOf(m.ink.masks) }; pairCache.set(m, got) } return got }
 /** `pins` = 끌기 시작 때 큰 글자의 점 자리 + 그 뒤 면이 간 만큼(끄는 동안 점은 다시 재지 않는다). */
 type Highlight = { grip: Grip | null; flash: string | null; layouts: readonly LayoutType[]; origin: LayoutType | null; pins?: Readonly<Record<string, [number, number]>> }
 
