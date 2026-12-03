@@ -21,6 +21,7 @@ const LAB_NAMES: Record<LabRoute, string> = {
   '/fence-lab': '울타리 실험지',
   '/mold-lab': '빚기 시험판',
   '/gap-drag-lab': '틈 · 면 끌기',
+  '/seam-shift-lab': '이음 옮기기',
   '/ink-parity-lab': '면 그리기 견줌',
   '/style-guide': '스타일가이드',
 }

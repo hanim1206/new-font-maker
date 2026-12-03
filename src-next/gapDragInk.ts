@@ -388,3 +388,18 @@ export function innerGapsOf(masks: InkMasks): Record<string, number> {
   }
   return out
 }
+
+/** 이음 둘(세로 · 가로)이 만나는 점 자리(viewBox 단위). 틈 · 면 끌기와 이음 옮기기 실험실이 같이 쓴다. */
+export function knotAt(ink: GlyphInk, seams: readonly string[]): [number, number] | null {
+  const found = seams.map((id) => ink.seams[id]).filter(Boolean)
+  const v = found.find((s) => s.seam.axis === 'x'), h = found.find((s) => s.seam.axis === 'y')
+  if (!v || !h) return null
+  // 두 틈이 만나는 자리 둘레만 본다. 전에는 세로 틈 전체 줄의 평균 x를 써서, 다른 점을 끌어 세로 틈 아래 끝(ㅏ 밑)이 늘고 줄 때마다
+  // 이 점도 왔다 갔다 했다(하니무스 2026-12-03 19:50 「파란 점 잡고 끌면 하얀 점이 달달 떨려」).
+  const nearest = <T extends { at: number }>(rows: readonly T[], at: number) => rows.reduce((best, row) => (Math.abs(row.at - at) < Math.abs(best.at - at) ? row : best), rows[0])
+  const mid = (row: { from: number; to: number }) => (row.from + row.to) / 2
+  const y0 = mid(nearest(h.rows, v.center))
+  const local = v.rows.filter((row) => Math.abs(row.at - y0) <= 3).map(mid).sort((a, b) => a - b)
+  const x = local.length ? local[local.length >> 1] : v.center
+  return [x, mid(nearest(h.rows, x))]
+}
