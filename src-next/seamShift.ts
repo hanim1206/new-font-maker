@@ -51,10 +51,6 @@ export function shiftedBoxes(boxes: Partial<Record<Part, BoxConfig>>, layout: La
   return out
 }
 
-const VOWEL_PARTS: ReadonlySet<Part> = new Set<Part>(['JU', 'JU_H', 'JU_V'])
-/** 「홀자가 닻」: 이음을 옮긴 짜임에서는 보정이 홀자를 다시 옮기지 않는다. 닿자 · 받침 쪽 면으로만 틈을 맞춘다(C037). */
-export const keepOf = (shifts: Shifts, layout: LayoutType): ReadonlySet<Part> | undefined => (isShifted(shifts, layout) ? VOWEL_PARTS : undefined)
-
 // ── 획 사이 거리(그리기 전에 센다) ──
 
 type Pt = readonly [number, number]
@@ -156,10 +152,6 @@ export function clearanceOf(strokes: readonly InkStroke[]): Map<string, Clear> {
   return out
 }
 
-/** 닿자(첫닿자 · 받침)와 다른 자소 사이의 쌍인가. 이 틈은 자동 보정이 정한다(옆 · 위 · 받침 위). */
-export const acrossConsonant = (parts: readonly [Part, Part]) => parts[0] !== parts[1] && parts.some((part) => part === 'CH' || part === 'JO')
-/** 그 밖의 쌍: 한 자소 안(속공간 · 꺾임 · 곁줄기)과 홀자끼리. */
-export const withinOrVowels = (parts: readonly [Part, Part]) => !acrossConsonant(parts)
 
 /** 여유 = 지금 틈 − 지켜야 할 틈(min(바닥, 처음 틈)). 처음부터 붙은 쌍은 벌어짐으로 잰다. 잴 것이 없으면 null. */
 function slackOf(clear: Clear, first: Clear | undefined, floor?: number): number | null {

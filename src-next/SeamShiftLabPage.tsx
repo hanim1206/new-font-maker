@@ -1,30 +1,33 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { SvgRenderer } from '../src/renderers/SvgRenderer'
-import { flattenStrokeCenterlineWithAnchors } from '../src/services/brushGeometry'
+import { flattenStrokeCenterline, flattenStrokeCenterlineWithAnchors } from '../src/services/brushGeometry'
 import { resolveGlyphInkPrimitives } from '../src/services/glyphInkResolver'
 import { useEffectiveGlobalStyle, weightToMultiplier } from '../src/stores/globalStyleStore'
 import { useJamoStore } from '../src/stores/jamoStore'
 import { mergePadding, useLayoutStore } from '../src/stores/layoutStore'
 import type { BoxConfig, LayoutType, Part, StrokeDataV2 } from '../src/types'
 import { decomposeSyllable } from '../src/utils/hangulUtils'
-import { useContextPlacement } from './notoModel'
+import { useContextPlacement, useNotoModel } from './notoModel'
+import { avgFloorOf } from './moldFloor'
+import { moldBaseStyle } from './moldLab'
+import { roomBoxes, roomFit } from './moldRoom'
+import type { HaloStroke } from './moldHalo'
 import { EDIT_COLOR } from './editColors'
 import { Button } from './components/ui/button'
 import { Switch } from './components/ui/switch'
 import { Pressable } from './components/ui/pressable'
 import { Input } from './components/ui/input'
 import { SEAMS_OF } from './gapDrag'
-import { engineGapOf } from './moldGap'
-import { haloPlacementOf } from './haloPlacement'
-import { PART_INK, distToGap, gapAreaD, glyphInkOf, inkMasksOf, innerGapsOf, knotAt, pairGapsOf } from './gapDragInk'
+import { PART_INK, gapAreaD, glyphInkOf, inkMasksOf, innerGapsOf, knotAt, pairGapsOf } from './gapDragInk'
 import type { GlyphInk } from './gapDragInk'
-import { acrossConsonant, axesOf, clampShift, clearanceOf, deficitOf, withinOrVowels, keepOf, shiftedBoxes, shiftKey, tightestOf, type Axis, type Clear, type InkStroke, type Shifts } from './seamShift'
+import { axesOf, clampShift, clearanceOf, deficitOf, shiftedBoxes, shiftKey, tightestOf, type Axis, type Clear, type InkStroke, type Shifts } from './seamShift'
 
 /**
  * 이음 옮기기 실험실 — 「인상 잡기 + 부위 다듬기」 합친 화면의 G0(하니무스 2026-12-03 23:38 승인).
  * 큰 글자에서 틈(한 방향)이나 점(두 방향)을 잡고 끌면 홀자 · 받침선의 자리만 바뀐다. 틈 넓이는 보정 몫, 닿자 크기는 레일 몫이라 여기 없다.
- * 자동 보정은 켠 채이고, 옮긴 짜임에서는 홀자를 붙든다(`keepOf`). 멈춤은 그리기 전에 획 사이 거리로 센다 — 그려 보고 되돌리지 않는다.
+ * 바탕은 사다리와 같은 평균 칸, 보정은 식 D(`moldRoom.ts`의 보이는 가운데)다 — 옛 흐림 선은 안 쓴다(하니무스 2026-12-04 00:42).
+ * 식 D는 첫닿자 · 받침만 옮기므로 홀자는 늘 사용자가 놓은 자리에 있다. 멈춤은 그리기 전에 획 사이 거리로 센다 — 그려 보고 되돌리지 않는다.
  * 저장 없음. 틈 · 면 끌기 프로토타입(`GapDragLabPage`)은 그대로 둔다.
  */
 
@@ -55,24 +58,33 @@ function useGlyphGeo(char: string) {
   const paddingOverrides = useLayoutStore((state) => state.paddingOverrides)
   const syllable = useMemo(() => decomposeSyllable(char, choseong, jungseong, jongseong), [char, choseong, jungseong, jongseong])
   const layout = syllable.layoutType
-  const style = useEffectiveGlobalStyle(layout)
+  const live = useEffectiveGlobalStyle(layout)
+  const style = useMemo(() => moldBaseStyle(live), [live])
+  const { bundle } = useNotoModel()
+  const floor = useMemo(() => (bundle ? avgFloorOf(bundle).bundle : undefined), [bundle])
   const schema = useMemo(() => {
     const padding = mergePadding(globalPadding, paddingOverrides[layout])
     return { ...schemas[layout], padding, designBodyPadding: padding }
   }, [schemas, globalPadding, paddingOverrides, layout])
-  const { placement } = useContextPlacement(syllable, schema, style)
+  const { placement } = useContextPlacement(syllable, schema, style, undefined, floor)
   return useMemo(() => ({ syllable, layout, style, placement, bodyRight: 1 - (schema.padding?.right ?? 0) }), [syllable, layout, style, placement, schema])
 }
 type Geo = ReturnType<typeof useGlyphGeo>
 type Boxes = Partial<Record<Part, BoxConfig>>
 
-/** 모델 칸 → 이음 옮김 → (켰으면) 자동 보정. 옮긴 짜임에서는 보정이 홀자를 안 옮긴다. */
+/** 식 D가 재는 잉크(사다리 `haloStrokesOf`와 같은 풀이): 중심선 + 두께. */
+function roomStrokesOf(geo: Geo, boxes: Boxes): HaloStroke[] {
+  const m = weightToMultiplier(geo.style.weight)
+  return resolveGlyphInkPrimitives({ syllable: geo.syllable, placement: { kind: 'boxes', boxes }, weightMultiplier: 1, globalLinecap: geo.style.linecap, globalLinejoin: geo.style.linejoin, horizontalInkBounds: { min: 0, max: 1 } })
+    .primitives.map((primitive) => ({ part: primitive.source.part, points: flattenStrokeCenterline(primitive.stroke as StrokeDataV2, primitive.box), thickness: primitive.stroke.thickness * m, closed: primitive.stroke.closed, cap: (primitive.stroke as StrokeDataV2).linecap ?? geo.style.linecap }))
+}
+
+/** 평균 칸 → 이음 옮김 → (켰으면) 식 D. 식 D는 첫닿자 · 받침 칸만 통째로 옮긴다 — 홀자는 옮긴 자리 그대로다. */
 function boxesAt(geo: Geo, shifts: Shifts, correction: boolean): Boxes | undefined {
   if (geo.placement.kind !== 'boxes') return undefined
   const shifted = shiftedBoxes(geo.placement.boxes, geo.layout, shifts)
   if (!correction) return shifted
-  const out = haloPlacementOf(geo.syllable, { kind: 'boxes', boxes: shifted as Record<Part, BoxConfig> }, geo.style, geo.bodyRight, keepOf(shifts, geo.layout))
-  return out.kind === 'boxes' ? out.boxes : shifted
+  return roomBoxes(shifted, roomFit(geo.syllable, roomStrokesOf(geo, shifted), 0))
 }
 
 /** 그 칸에 그려질 획(렌더러와 같은 풀이). */
@@ -98,31 +110,11 @@ function clearAt(geo: Geo, shifts: Shifts, correction: boolean): Map<string, Cle
   return boxes && !tooThin(geo, boxes) ? clearanceOf(strokesAt(geo, boxes)) : null
 }
 
-/**
- * 멈춤을 재는 두 벌. 한 자소 안 · 홀자끼리는 그려질 모양(보정까지)으로 — 보정이 닿자를 더 누르면 속공간이 먼저 닫힌다(곡을 올릴 때 ㄱ).
- * 닿자와 다른 자소 사이는 보정 전(사용자 층)으로 — 그 틈은 보정이 정하는데, 받침 위 틈을 엔진 바닥보다 좁게(각 2.1) 잡는 곳이 있어
- * 그려질 모양으로 세면 끌기가 까닭 없이 막혔다. 층 나눔(하니무스 2026-12-03 18:47: 자모 → 레이아웃 → 보정).
- */
-interface Clears { drawn: Map<string, Clear>; plain: Map<string, Clear> }
-function clearsAt(geo: Geo, shifts: Shifts, correction: boolean): Clears | null {
-  const plain = clearAt(geo, shifts, false), drawn = correction ? clearAt(geo, shifts, true) : plain
-  return plain && drawn ? { drawn, plain } : null
-}
-/**
- * 보정이 정한 닿자 사이 틈은 엔진 바닥의 이 몫까지 봐준다. 임시 값(가설) — 각에서 보정이 잡은 가장 좁은 받침 위 틈이 2.1(바닥 2.5의 0.84)이라 그 아래로 잡았다.
- * 이 아래는 진짜 겹침이다(곡을 끝까지 내리면 보정이 납작해진 받침을 23이나 올려 ㅗ와 겹쳤다).
- */
-const CORRECTED_GAP_SHARE = 0.5
-const correctedFloor = engineGapOf(0) * CORRECTED_GAP_SHARE
-const deficitAt = (now: Clears, rest: Clears) => Math.max(
-  deficitOf(now.drawn, rest.drawn, undefined, withinOrVowels).deficit,
-  deficitOf(now.plain, rest.plain, undefined, acrossConsonant).deficit,
-  now.drawn === now.plain ? 0 : deficitOf(now.drawn, rest.drawn, correctedFloor, acrossConsonant).deficit,
-)
-function tightestAt(now: Clears, rest: Clears) {
-  const all = [tightestOf(now.drawn, rest.drawn, undefined, withinOrVowels), tightestOf(now.plain, rest.plain, undefined, acrossConsonant), now.drawn === now.plain ? null : tightestOf(now.drawn, rest.drawn, correctedFloor, acrossConsonant)]
-  return all.reduce((best, got) => (got && (!best || got.room < best.room) ? got : best), null) // 여유가 가장 적은 곳
-}
+/** 멈춤은 그려질 모양(식 D까지 입힌 뒤) 하나로 잰다. 바닥 = 엔진 틈 바닥, 처음부터 더 좁은 쌍은 처음 틈을 지킨다. */
+type Clears = Map<string, Clear>
+const clearsAt = clearAt
+const deficitAt = (now: Clears, rest: Clears) => deficitOf(now, rest).deficit
+const tightestAt = (now: Clears, rest: Clears) => tightestOf(now, rest)
 
 const ShiftGlyph = memo(function ShiftGlyph({ char, size, shifts, correction, overlay, onInk, onTight, svgRef }: {
   char: string
@@ -202,8 +194,21 @@ export function SeamShiftLabPage() {
     const def = big && SEAMS_OF[big.layout]
     if (!big || !def) return null
     for (const knot of def.knots) { const pos = knotAt(big.ink, knot.seams); if (pos && Math.hypot(x - pos[0], y - pos[1]) <= KNOT_HIT) return axesOf(big.layout) }
-    let best: { axis: Axis; dist: number } | null = null
-    for (const seam of def.seams) { const s = big.ink.seams[seam.id]; if (!s) continue; const dist = distToGap(x, y, s); if (dist <= SNAP && (!best || dist < best.dist)) best = { axis: seam.axis, dist } }
+    // 두 틈 자리가 겹치는 곳(각의 ㄱ 아래)에서는 그 자리에서 더 좁은 틈을 잡는다 — 넓게 트인 쪽은 지나가는 자리다.
+    let best: { axis: Axis; dist: number; width: number } | null = null
+    for (const seam of def.seams) {
+      const s = big.ink.seams[seam.id]
+      if (!s) continue
+      const [u, v] = seam.axis === 'x' ? [y, x] : [x, y]
+      let dist = Infinity, width = Infinity
+      for (const row of s.rows) {
+        const d = Math.hypot(Math.abs(u - row.at), v < row.from ? row.from - v : v > row.to ? v - row.to : 0)
+        if (d < dist - 1e-9) { dist = d; width = row.to - row.from }
+      }
+      if (dist > SNAP) continue
+      const tie = best && Math.abs(dist - best.dist) <= 1
+      if (!best || (tie ? width < best.width : dist < best.dist)) best = { axis: seam.axis, dist, width }
+    }
     return best ? [(best as { axis: Axis }).axis] : null
   }
   const onDown = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -314,7 +319,7 @@ export function SeamShiftLabPage() {
       <p className="text-12 text-text-dim-3">끌면 같은 짜임 글자가 다 같이 바뀌어요(차이로 더하기). 빨간 테두리 = 그 글자에서는 획이 닿으려 해요.</p>
       <div className="rounded-lg bg-surface px-4 py-4 shadow-sm">
         <label className="flex items-center justify-between text-14 font-semibold text-text-dim-3">
-          자동 보정 (옮긴 짜임에서는 홀자를 붙듦)
+          자동 보정 (식 D)
           <Switch checked={correction} onCheckedChange={setCorrection} data-testid="seam-shift-correction" />
         </label>
         <Button variant="secondary" className="mt-4 w-full" disabled={!touched} onClick={() => { setShifts(NONE); setTight({}) }} data-testid="seam-shift-reset">처음으로</Button>

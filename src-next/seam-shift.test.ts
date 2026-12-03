@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { BoxConfig, Part } from '../src/types'
-import { axesOf, clampShift, clearanceOf, deficitOf, keepOf, shiftKey, shiftedBoxes, type InkStroke } from './seamShift'
+import { axesOf, clampShift, clearanceOf, deficitOf, shiftKey, shiftedBoxes, type InkStroke } from './seamShift'
 
 const box = (x: number, y: number, width: number, height: number): BoxConfig => ({ x, y, width, height })
 const V = 'choseong-jungseong-vertical', VJ = 'choseong-jungseong-vertical-jongseong', HJ = 'choseong-jungseong-horizontal-jongseong', MJ = 'choseong-jungseong-mixed-jongseong'
@@ -37,12 +37,6 @@ describe('이음 옮기기', () => {
     const up = shiftedBoxes(boxes, MJ, { [shiftKey(MJ, 'y')]: -0.05 })
     expect(up.JU_V!.y).toBeCloseTo(0.1)
     expect(up.JU_V!.height).toBeCloseTo(0.45)
-  })
-  it('옮긴 짜임에서만 홀자를 붙든다', () => {
-    expect(keepOf({}, V)).toBeUndefined()
-    const keep = keepOf({ [shiftKey(V, 'x')]: 0.02 }, VJ)
-    expect(keep && [...keep].sort()).toEqual(['JU', 'JU_H', 'JU_V'])
-    expect(keepOf({ [shiftKey(V, 'x')]: 0.02 }, HJ)).toBeUndefined()
   })
 })
 
