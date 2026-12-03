@@ -16,6 +16,7 @@ import { Input } from './components/ui/input'
 import { BAR_KEY, BOGAP_KEY, GAP_FLOOR, KGAP_KEY, KKOKJI_KEY, SEAMS_OF, type LayoutSeams, clampMove, faceKey, movesHere, movesOf, offsetKey, shapedBoxes } from './gapDrag'
 import type { Face, Grip, GlyphAtStart, Offsets, Shape } from './gapDrag'
 import { applyClay } from './gapDragClay'
+import { haloPlacementOf } from './haloPlacement'
 import { PART_INK, pairGapsOf, innerGapsOf, kkokjiGapsOf, kkokjiOf, distToFace, distToFaceFull, distToGap, gapAreaD, glyphInkOf, partNear, polylineD } from './gapDragInk'
 import type { GlyphInk } from './gapDragInk'
 
@@ -68,7 +69,7 @@ type Highlight = { grip: Grip | null; flash: string | null; layouts: readonly La
 const partColorOf = (source: { part: Part }) => PART_INK[source.part]
 
 /** 엔진 칸(자동 보정 없음) + 끈 양으로 그린 글자 하나. 그린 뒤 잉크를 재서 올려 준다. */
-const InkGlyph = memo(function InkGlyph({ char, size, shape, baseGap, showBoxes, onMeasure, overlay, svgRef, clay, active }: {
+const InkGlyph = memo(function InkGlyph({ char, size, shape, baseGap, showBoxes, onMeasure, overlay, svgRef, clay, active, halo }: {
   char: string
   size: number
   shape: Shape
@@ -81,6 +82,8 @@ const InkGlyph = memo(function InkGlyph({ char, size, shape, baseGap, showBoxes,
   clay?: { on: boolean; minGap: number; rest?: Readonly<Record<string, number>> }
   /** 끄는 중 같이 바뀌는 짜임. 여기 든 글자는 시도마다 꼭 다시 잰다(칸이 앞 시도와 같아도 — 안 재면 되돌릴 시도가 통과로 남는다). */
   active?: readonly LayoutType[]
+  /** 끈 칸 위에 흐림 선(제품 자동 보정, `haloPlacementOf`)을 다시 입힌다 — 보정이 끈 양을 얼마나 지우나 재는 실험(부엉이 12-03 23:20 주문). */
+  halo?: boolean
 }) {
   const choseong = useJamoStore((state) => state.choseong)
   const jungseong = useJamoStore((state) => state.jungseong)
@@ -100,12 +103,14 @@ const InkGlyph = memo(function InkGlyph({ char, size, shape, baseGap, showBoxes,
   const lastBoxes = useRef<{ key: string; boxes: Partial<Record<Part, BoxConfig>> } | null>(null)
   const boxes = useMemo(() => {
     if (placement.kind !== 'boxes') return undefined
-    const next = shapedBoxes(placement.boxes, layout, shape, baseGap)
+    const shaped = shapedBoxes(placement.boxes, layout, shape, baseGap)
+    const corrected = halo ? haloPlacementOf(syllable, { kind: 'boxes', boxes: shaped as Record<Part, BoxConfig> }, style, 1 - (schema.padding?.right ?? 0)) : null
+    const next = corrected?.kind === 'boxes' ? corrected.boxes : shaped
     const key = JSON.stringify(next)
     if (lastBoxes.current?.key === key) return lastBoxes.current.boxes
     lastBoxes.current = { key, boxes: next }
     return next
-  }, [placement, layout, shape, baseGap])
+  }, [placement, layout, shape, baseGap, halo, syllable, style, schema])
   const shapeNow = useRef(shape)
   const track = active?.includes(layout) ? shape : null
   shapeNow.current = shape
@@ -501,14 +506,14 @@ export function GapDragLabPage() {
           onLostPointerCapture={onUp}
           data-testid="gap-drag-big"
         >
-          <InkGlyph char={focus} size={BIG} shape={shape} baseGap={baseGaps[focus]} showBoxes={showBoxes} onMeasure={onBigMeasure} overlay={bigOverlay} svgRef={bigRef} clay={clayOf[focus]} active={hl.layouts} />
+          <InkGlyph char={focus} size={BIG} shape={shape} baseGap={baseGaps[focus]} showBoxes={showBoxes} onMeasure={onBigMeasure} overlay={bigOverlay} svgRef={bigRef} clay={clayOf[focus]} active={hl.layouts} halo={correction} />
         </div>
         <p className={`min-h-5 text-14 font-semibold ${hl.flash ? 'text-destructive' : 'text-text-dim-3'}`} data-testid="gap-drag-status">{status}</p>
       </div>
       <div className="grid grid-cols-4 gap-2">
         {chars.map((char) => (
           <Pressable key={char} onClick={() => setFocus(char)} aria-pressed={focus === char} className={`flex items-center justify-center rounded-md bg-surface py-1 ${focus === char ? 'ring-2 ring-primary' : tight[char] ? 'ring-2 ring-destructive' : ''}`} data-testid={`gap-drag-glyph-${char}`}>
-            <InkGlyph char={char} size={SMALL} shape={shape} baseGap={baseGaps[char]} showBoxes={showBoxes} onMeasure={onMeasure} overlay={smallOverlay} clay={clayOf[char]} active={hl.layouts} />
+            <InkGlyph char={char} size={SMALL} shape={shape} baseGap={baseGaps[char]} showBoxes={showBoxes} onMeasure={onMeasure} overlay={smallOverlay} clay={clayOf[char]} active={hl.layouts} halo={correction} />
           </Pressable>
         ))}
       </div>
@@ -539,9 +544,9 @@ export function GapDragLabPage() {
           칸 보기 (배우는 사람용)
           <Switch checked={showBoxes} onCheckedChange={setShowBoxes} data-testid="gap-drag-boxes" />
         </label>
-        <label className="mt-4 hidden items-center justify-between text-14 font-semibold text-text-dim-3" hidden data-testid="gap-drag-correction">
-          자동 보정
-          <Switch checked={correction} onCheckedChange={setCorrection} disabled />
+        <label className="mt-5 flex items-center justify-between text-14 font-semibold text-text-dim-3">
+          자동 보정 켜기 (흐림 선, 실험 — 끈 칸 위에 엔진 보정을 다시 입힘)
+          <Switch checked={correction} onCheckedChange={setCorrection} data-testid="gap-drag-correction" />
         </label>
         <Button variant="secondary" className="mt-5 w-full" disabled={!touched} onClick={() => { setShape(PRISTINE); setMinGap(GAP_FLOOR); setTight({}); setHl((now) => ({ ...now, pins: undefined })) }} data-testid="gap-drag-reset">처음으로</Button>
       </div>
