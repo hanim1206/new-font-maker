@@ -145,6 +145,12 @@ function knotAt(ink: GlyphInk, seams: readonly string[]): [number, number] | nul
 type Mode = 'gap' | 'face'
 
 /** 누른 자리 → 잡을 것. 고른 방식 것만 잡는다. 틈: 점 → 틈(가까운 것에 붙기). 면: 잉크 위면 그 자소의 면 → 가까운 면. */
+/** ㅗ 통째로 옮길 때 같이 가는 가로 틈. */
+const OBLOCK: Partial<Record<LayoutType, readonly string[]>> = {
+  'choseong-jungseong-horizontal-jongseong': ['h0', 'h'],
+  'choseong-jungseong-mixed-jongseong': ['h0', 'h', 'hV'],
+}
+
 function gripAt(x: number, y: number, ink: GlyphInk, layout: LayoutType, mode: Mode): Grip | null {
   const def = SEAMS_OF[layout]
   if (!def) return null
@@ -159,7 +165,14 @@ function gripAt(x: number, y: number, ink: GlyphInk, layout: LayoutType, mode: M
     }
     if (best) return pick()
     for (const seam of def.seams) { const s = ink.seams[seam.id]; if (s) offer({ kind: 'seam', seam }, distToGap(x, y, s), SNAP) }
-    return pick()
+    const got = pick()
+    // ㅗ가 든 짜임: ㅗ 위 · 아래 가로 틈 어느 쪽을 잡든 ㅗ가 통째로(보 · 꼭지 같이, 두 틈 그대로) 위아래로 간다 — 가 · 각의 세로 틈처럼 홀자를 중심으로 무게가 옮겨 간다(하니무스 2026-12-03 19:39).
+    // 섞임(곽 · 솩)은 ㅏ 밑 틈도 같이 둬 받침 위 틈이 다 그대로다.
+    if (got?.kind === 'seam' && (got.seam.id === 'h0' || got.seam.id === 'h') && OBLOCK[layout]) {
+      const ids = OBLOCK[layout]!
+      return { kind: 'knot', knot: { id: 'o', seams: ids }, seams: ids.map((id) => def.seams.find((seam) => seam.id === id)!).filter(Boolean) }
+    }
+    return got
   }
   const faceGrips = def.seams.flatMap((seam) => ([['a', seam.a], ['b', seam.b]] as const).flatMap(([side, faces]) => faces.map((face): Grip => ({ kind: 'face', seam, face, side }))))
   const onInk = partNear(ink.masks, x, y, 1.5)
@@ -178,7 +191,7 @@ function gripAt(x: number, y: number, ink: GlyphInk, layout: LayoutType, mode: M
 const gripName = (grip: Grip | null): string => {
   if (!grip) return ''
   const name: Record<Part, string> = { CH: '첫닿자', JU: '홀자', JU_H: '가로 홀자', JU_V: '세로 홀자', JO: '받침' }
-  if (grip.kind === 'knot') return '점 — 두 틈을 같이'
+  if (grip.kind === 'knot') return grip.knot.id === 'o' ? 'ㅗ 통째로 — 위 · 아래 틈 그대로' : '점 — 두 틈을 같이'
   if (grip.kind === 'seam') return `틈 — ${grip.seam.a.map((f) => name[f.part]).join('·')} | ${grip.seam.b.map((f) => name[f.part]).join('·')}`
   return `면 — ${name[grip.face.part]} ${({ left: '왼쪽', right: '오른쪽', top: '위', bottom: '아래' } as const)[grip.face.edge]}`
 }
