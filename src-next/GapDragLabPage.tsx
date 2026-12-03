@@ -37,7 +37,8 @@ const SNAP = 16 // 아무것도 안 맞으면 이 안의 가장 가까운 것에
 const PRISTINE: Shape = { offsets: {}, jamo: 1, gapScale: 1 }
 
 interface Measured { layout: LayoutType; ink: GlyphInk; boxes: Partial<Record<Part, BoxConfig>> }
-type Highlight = { grip: Grip | null; flash: string | null; layouts: readonly LayoutType[]; origin: LayoutType | null }
+/** `pins` = 끌기 시작 때 큰 글자의 점 자리 + 그 뒤 면이 간 만큼(끄는 동안 점은 다시 재지 않는다). */
+type Highlight = { grip: Grip | null; flash: string | null; layouts: readonly LayoutType[]; origin: LayoutType | null; pins?: Readonly<Record<string, [number, number]>> }
 
 const partColorOf = (source: { part: Part }) => PART_INK[source.part]
 
@@ -124,7 +125,9 @@ function marks(ink: GlyphInk | null, layout: LayoutType, hl: Highlight, rest: bo
     if (face) for (const [i, piece] of face.full.entries()) out.push(<path key={`f-${i}`} d={polylineD(piece)} fill="none" stroke={BLUE} strokeWidth={2.4 * unit} strokeLinecap="round" strokeLinejoin="round" />)
   }
   if (rest && mode === 'gap') for (const knot of def.knots) {
-    const pos = knotAt(ink, knot.seams)
+    // 끄는 동안 점은 잉크를 다시 재지 않고 시작 자리 + 면이 간 만큼만 간다. 잉크로 다시 재면 대각선으로 끌 때 다른 점이 틈 모양 따라 튀었다
+    // (하니무스 2026-12-03 19:50 「파란 점 잡고 끌면 하얀 점이 달달 떨려」 · 19:52 「대각선으로 끌 때」).
+    const pos = hl.pins?.[knot.id] ?? knotAt(ink, knot.seams)
     if (!pos) continue
     const on = grip?.kind === 'knot' && grip.knot.id === knot.id
     out.push(<circle key={`k-${knot.id}`} cx={pos[0]} cy={pos[1]} r={on ? 3.2 : 2.4} fill={on ? BLUE : EDIT_COLOR.surface} stroke={on ? BLUE : EDIT_COLOR.text5} strokeWidth={0.8} />)
@@ -136,9 +139,14 @@ function knotAt(ink: GlyphInk, seams: readonly string[]): [number, number] | nul
   const found = seams.map((id) => ink.seams[id]).filter(Boolean)
   const v = found.find((s) => s.seam.axis === 'x'), h = found.find((s) => s.seam.axis === 'y')
   if (!v || !h) return null
-  // 세로 틈의 가운데 x, 가로 틈은 그 x에서 가장 가까운 줄의 가운데 y.
-  const near = h.rows.reduce((best, row) => (Math.abs(row.at - v.center) < Math.abs(best.at - v.center) ? row : best), h.rows[0])
-  return [v.center, near ? (near.from + near.to) / 2 : h.center]
+  // 두 틈이 만나는 자리 둘레만 본다. 전에는 세로 틈 전체 줄의 평균 x를 써서, 다른 점을 끌어 세로 틈 아래 끝(ㅏ 밑)이 늘고 줄 때마다
+  // 이 점도 왔다 갔다 했다(하니무스 2026-12-03 19:50 「파란 점 잡고 끌면 하얀 점이 달달 떨려」).
+  const nearest = <T extends { at: number }>(rows: readonly T[], at: number) => rows.reduce((best, row) => (Math.abs(row.at - at) < Math.abs(best.at - at) ? row : best), rows[0])
+  const mid = (row: { from: number; to: number }) => (row.from + row.to) / 2
+  const y0 = mid(nearest(h.rows, v.center))
+  const local = v.rows.filter((row) => Math.abs(row.at - y0) <= 3).map(mid).sort((a, b) => a - b)
+  const x = local.length ? local[local.length >> 1] : v.center
+  return [x, mid(nearest(h.rows, x))]
 }
 
 /** 잡기 방식(하단 고정 단추). 틈 = 틈 · 점(선 둘), 면 = 면 하나. 하니무스 2026-12-03 「틈을 잡으려다 면이, 면을 잡으려다 틈이 잡힌다」. */
@@ -167,7 +175,7 @@ function withColumn(grip: Grip | null, def: LayoutSeams, layout: LayoutType): Gr
   return { kind: 'knot', knot: { id: 'a', seams: all }, seams }
 }
 
-function gripAt(x: number, y: number, ink: GlyphInk, layout: LayoutType, mode: Mode): Grip | null {
+function gripAt(x: number, y: number, ink: GlyphInk, layout: LayoutType, mode: Mode, pins?: Readonly<Record<string, [number, number]>>): Grip | null {
   const def = SEAMS_OF[layout]
   if (!def) return null
   let best: { grip: Grip; dist: number } | null = null
@@ -175,7 +183,7 @@ function gripAt(x: number, y: number, ink: GlyphInk, layout: LayoutType, mode: M
   const pick = () => (best ? (best as { grip: Grip }).grip : null)
   if (mode === 'gap') {
     for (const knot of def.knots) {
-      const pos = knotAt(ink, knot.seams)
+      const pos = pins?.[knot.id] ?? knotAt(ink, knot.seams)
       const seams = knot.seams.map((id) => def.seams.find((seam) => seam.id === id)!)
       if (pos) offer({ kind: 'knot', knot, seams }, Math.hypot(x - pos[0], y - pos[1]), KNOT_HIT)
     }
@@ -222,7 +230,7 @@ export function GapDragLabPage() {
   const [bigInk, setBigInk] = useState<Measured | null>(null)
   const [baseGaps, setBaseGaps] = useState<Record<string, Record<string, number>>>({})
   const bigRef = useRef<SVGSVGElement | null>(null)
-  const drag = useRef<{ id: number; grip: Grip; x0: number; y0: number; start: Offsets; origin: LayoutType; glyphs: GlyphAtStart[] } | null>(null)
+  const drag = useRef<{ id: number; grip: Grip; x0: number; y0: number; start: Offsets; origin: LayoutType; glyphs: GlyphAtStart[]; pins0: Record<string, [number, number]> } | null>(null)
   const flashTimer = useRef<number>(0)
   // 자동 보정 스위치 자리(이번엔 잇지 않음 · 숨김).
   const [correction, setCorrection] = useState(false)
@@ -251,6 +259,7 @@ export function GapDragLabPage() {
     })
   }, [])
   // 끈 면 · 틈 배수를 뺀 모양에서 잰다 — 끄는 동안 바탕 틈이 바뀌면 벌림 양도 바뀌어 맞은편 자소가 따라 움직였다(하니무스 2026-12-03 「ㄱ의 면 잡고 늘리는데 왜 ㅏ도 같이 움직여」).
+  useEffect(() => { setHl((now) => (now.pins ? { ...now, pins: undefined } : now)) }, [focus, shape.jamo, shape.gapScale])
   const baseShape = useMemo(() => ({ offsets: {}, jamo: shape.jamo, gapScale: 1 }), [shape.jamo])
 
   const flash = (seam: string, layouts: readonly LayoutType[], origin: LayoutType | null) => {
@@ -272,15 +281,18 @@ export function GapDragLabPage() {
     const at = toUnits(event)
     const big = measures.current[focus]
     if (!at || !big) return
-    const grip = gripAt(at.x, at.y, big.ink, big.layout, mode)
+    const grip = gripAt(at.x, at.y, big.ink, big.layout, mode, hl.pins)
     if (!grip) return
     event.currentTarget.setPointerCapture(event.pointerId)
     const glyphs: GlyphAtStart[] = Object.values(measures.current).map((m) => ({ layout: m.layout, boxes: m.boxes, gap: Object.fromEntries(Object.entries(m.ink.seams).map(([id, s]) => [id, s.gap])) }))
     // 같이 바뀌는 짜임: 이 글자 짜임 + 묶인 경계를 쓰는 짜임.
     const moves = movesOf(grip, 1, 1)
     const layouts = [...new Set(Object.values(measures.current).map((m) => m.layout).filter((layout) => movesHere(moves, big.layout, layout).size > 0))]
-    drag.current = { id: event.pointerId, grip, x0: at.x, y0: at.y, start: shape.offsets, origin: big.layout, glyphs }
-    setHl({ grip, flash: null, layouts, origin: big.layout })
+    const def = SEAMS_OF[big.layout]
+    const pins0: Record<string, [number, number]> = {}
+    for (const knot of def?.knots ?? []) { const pos = hl.pins?.[knot.id] ?? knotAt(big.ink, knot.seams); if (pos) pins0[knot.id] = pos }
+    drag.current = { id: event.pointerId, grip, x0: at.x, y0: at.y, start: shape.offsets, origin: big.layout, glyphs, pins0 }
+    setHl({ grip, flash: null, layouts, origin: big.layout, pins: pins0 })
   }
   const onMove = (event: ReactPointerEvent<HTMLDivElement>) => {
     const d = drag.current
@@ -296,11 +308,26 @@ export function GapDragLabPage() {
       offsets[key] = (d.start[key] ?? 0) + move.d
     }
     setShape((now) => ({ ...now, offsets }))
+    // 점 자리: 그 점의 틈마다 양쪽 면이 간 양의 평균(둘 다 가면 그만큼, 하나만 가면 반).
+    const big = measures.current[focus]
+    const def = big ? SEAMS_OF[big.layout] : undefined
+    if (big && def) {
+      const here = movesHere(movesOf(d.grip, got.dx, got.dy), d.origin, big.layout)
+      const shiftOf = (axis: 'x' | 'y', ids: readonly string[]) => {
+        const seams = ids.map((id) => def.seams.find((seam) => seam.id === id)).filter((seam): seam is NonNullable<typeof seam> => !!seam && seam.axis === axis)
+        if (!seams.length) return 0
+        return seams.reduce((sum, seam) => { const faces = [...seam.a, ...seam.b]; return sum + faces.reduce((t, face) => t + (here.get(faceKey(face)) ?? 0), 0) / faces.length }, 0) / seams.length * 100
+      }
+      const pins: Record<string, [number, number]> = {}
+      for (const knot of def.knots) { const p0 = d.pins0[knot.id]; if (p0) pins[knot.id] = [p0[0] + shiftOf('x', knot.seams), p0[1] + shiftOf('y', knot.seams)] }
+      setHl((now) => ({ ...now, pins }))
+    }
     if (got.stopped && got.stopped !== 'box') flash(got.stopped, hl.layouts, d.origin)
   }
   const onUp = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (drag.current?.id !== event.pointerId) return
     drag.current = null
+    // 점 자리는 놓은 뒤에도 그대로 둔다(놓자마자 잉크로 다시 재면 점이 튄다). 글자 · 크기 · 처음으로가 바뀌면 다시 잰다.
     setHl((now) => ({ ...now, grip: null, layouts: now.flash ? now.layouts : [], origin: now.flash ? now.origin : null }))
   }
 
@@ -366,7 +393,7 @@ export function GapDragLabPage() {
           자동 보정
           <Switch checked={correction} onCheckedChange={setCorrection} disabled />
         </label>
-        <Button variant="secondary" className="mt-5 w-full" disabled={!touched} onClick={() => setShape(PRISTINE)} data-testid="gap-drag-reset">처음으로</Button>
+        <Button variant="secondary" className="mt-5 w-full" disabled={!touched} onClick={() => { setShape(PRISTINE); setHl((now) => ({ ...now, pins: undefined })) }} data-testid="gap-drag-reset">처음으로</Button>
       </div>
       {/* 틈 배수 바탕을 재는 숨은 글자(틈 배수만 1). */}
       {shape.gapScale !== 1 && (
