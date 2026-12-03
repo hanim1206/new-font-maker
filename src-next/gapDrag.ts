@@ -25,6 +25,19 @@ export const SEAMS_OF: Partial<Record<LayoutType, LayoutSeams>> = {
     seams: [{ id: 'v', axis: 'x', a: [f('CH', 'right')], b: [f('JU', 'left')] }],
     knots: [],
   },
+  // 받침 없는 아래 짜임 · 섞임(고 · 과). 직접 입력한 글자용(하니무스 2026-12-03 20:07 「다른 글씨로도 보고 싶어」).
+  'choseong-jungseong-horizontal': {
+    seams: [{ id: 'h0', axis: 'y', a: [f('CH', 'bottom')], b: [f('JU', 'top')] }],
+    knots: [],
+  },
+  'choseong-jungseong-mixed': {
+    seams: [
+      { id: 'v', axis: 'x', a: [f('CH', 'right')], b: [f('JU_V', 'left')] },
+      { id: 'h0', axis: 'y', a: [f('CH', 'bottom')], b: [f('JU_H', 'top')] },
+      { id: 'v1', axis: 'x', a: [f('JU_H', 'right')], b: [f('JU_V', 'left')] },
+    ],
+    knots: [{ id: 'k0', seams: ['v', 'h0'] }],
+  },
   'choseong-jungseong-vertical-jongseong': {
     seams: [
       { id: 'v', axis: 'x', a: [f('CH', 'right')], b: [f('JU', 'left')] },
@@ -195,11 +208,11 @@ export interface GlyphAtStart {
  * 틈은 「면이 간 만큼 잉크도 간다」로 미리 센다(가설 — 획 두께는 그대로라 잉크 끝이 칸 변을 따라간다). 그린 뒤 실제로 다시 잰다.
  * 돌려주는 `stopped`는 끝에 걸린 이음 id(빨강으로 잠깐 보일 것), 칸 최소에 걸렸으면 'box'.
  */
-export function clampMove(grip: Grip, dx: number, dy: number, origin: LayoutType, glyphs: readonly GlyphAtStart[]): { dx: number; dy: number; stopped: string | null } {
-  if (blocked(grip, dx, dy, origin, glyphs) === null) return { dx, dy, stopped: null }
+export function clampMove(grip: Grip, dx: number, dy: number, origin: LayoutType, glyphs: readonly GlyphAtStart[], floor = GAP_FLOOR): { dx: number; dy: number; stopped: string | null } {
+  if (blocked(grip, dx, dy, origin, glyphs, floor) === null) return { dx, dy, stopped: null }
   // 가로 · 세로를 따로 줄인다. 한 축이 막혔다고 다른 축까지 같은 비율로 줄이면, 손을 멀리 끌수록 글자가 처음 자리로 되돌아갔다(하니무스 2026-12-03 「원점으로 튕김」).
   const along = (fixedX: number, wantY: number, axis: 'x' | 'y') => {
-    const at = (t: number) => (axis === 'x' ? blocked(grip, dx * t, 0, origin, glyphs) : blocked(grip, fixedX, wantY * t, origin, glyphs))
+    const at = (t: number) => (axis === 'x' ? blocked(grip, dx * t, 0, origin, glyphs, floor) : blocked(grip, fixedX, wantY * t, origin, glyphs, floor))
     if (at(1) === null) return { t: 1, stopped: null as string | null }
     let lo = 0, hi = 1
     for (let i = 0; i < 18; i++) { const mid = (lo + hi) / 2; if (at(mid) === null) lo = mid; else hi = mid }
@@ -217,7 +230,7 @@ export function movesHere(moves: readonly { face: Face; d: number }[], origin: L
   return out
 }
 
-function blocked(grip: Grip, dx: number, dy: number, origin: LayoutType, glyphs: readonly GlyphAtStart[]): string | null {
+function blocked(grip: Grip, dx: number, dy: number, origin: LayoutType, glyphs: readonly GlyphAtStart[], floor: number): string | null {
   const moves = movesOf(grip, dx, dy)
   for (const glyph of glyphs) {
     const def = SEAMS_OF[glyph.layout]
@@ -230,7 +243,7 @@ function blocked(grip: Grip, dx: number, dy: number, origin: LayoutType, glyphs:
       const aMax = Math.max(...seam.a.map((face) => moved.get(faceKey(face)) ?? 0))
       const bMin = Math.min(...seam.b.map((face) => moved.get(faceKey(face)) ?? 0))
       const shrink = aMax - bMin
-      if (shrink > 1e-9 && g - shrink < GAP_FLOOR) return seam.id
+      if (shrink > 1e-9 && g - shrink < floor) return seam.id
     }
     for (const [part, box] of Object.entries(glyph.boxes) as [Part, BoxConfig][]) {
       let b = box

@@ -1,4 +1,4 @@
-import type { BoxConfig, Part } from '../src/types'
+import type { Part } from '../src/types'
 import type { Edge, Face, LayoutSeams, Seam } from './gapDrag'
 
 /**
@@ -113,7 +113,7 @@ function fillHoles(line: Float64Array) {
 }
 
 /** 자소 지도 → 이음마다 틈 · 면마다 윤곽. */
-export function glyphInkOf(masks: InkMasks, def: LayoutSeams, boxes: Partial<Record<Part, BoxConfig>>): GlyphInk {
+export function glyphInkOf(masks: InkMasks, def: LayoutSeams): GlyphInk {
   const ext = new Map<string, Int16Array>()
   const extOf = (face: Face) => {
     const key = `${face.part}.${face.edge}`
@@ -142,20 +142,32 @@ export function glyphInkOf(masks: InkMasks, def: LayoutSeams, boxes: Partial<Rec
     }
     if (raw.length === 0) continue
     const least = Math.min(...raw.map((row) => pixelGap(row.a, row.b)))
-    // 틈 자리: 두 잉크 끝 사이. 잉크가 멀리 물러난 곳(ㄱ 삐침 밑 같은 열린 자리)은 칸 경계 둘레 띠까지만 칠한다 — 손 맞춤 값.
-    const edgeOf = (face: Face) => { const b = boxes[face.part]; if (!b) return null; return (face.edge === 'left' ? b.x : face.edge === 'right' ? b.x + b.width : face.edge === 'top' ? b.y : b.y + b.height) * 100 }
-    const aEdges = seam.a.map(edgeOf).filter((v): v is number => v !== null), bEdges = seam.b.map(edgeOf).filter((v): v is number => v !== null)
-    const mid = aEdges.length && bEdges.length ? (Math.max(...aEdges) + Math.min(...bEdges)) / 2 : null
-    const half = Math.max(least / SCALE / 2 + 5, 7)
+    // 틈 자리: 두 잉크 끝 사이의 흰 자리만 칠한다. 잉크(어느 자소든) 위는 안 덮는다 — 칸이 떨어진 틈(가의 ㄱ|ㅏ)도, 칸이 겹쳐 잉크가 파고든 틈(솩의 ㅅ 다리 사이 ㅗ 꼭지)도 같은 규칙.
+    // 전에는 칸 경계 둘레 띠를 네모로 칠해, 겹친 칸에서는 엉뚱한 곳이 틈처럼 보였다(하니무스 2026-12-03 19:57 「여집합 · 교집합이 같은 파란 박스면 헷갈린다」 → 20:01 「추천으로 가보자」).
+    const anyInk = Object.values(masks).filter((m): m is Uint8Array => !!m)
+    const inkAt = (line: number, k: number) => anyInk.some((m) => (seam.axis === 'x' ? m[line * N + k] : m[k * N + line]) === 1)
     const rows: GapRow[] = []
     const kept: typeof raw = []
     for (const row of raw) {
-      let from = toUnit(row.a) + 0.5 / SCALE, to = toUnit(row.b) - 0.5 / SCALE
-      if (mid !== null) { from = Math.max(from, mid - half); to = Math.min(to, mid + half) }
-      if (to - from < 0.4) continue
-      rows.push({ at: toUnit(row.line), from, to })
-      kept.push(row)
+      let start = -1
+      let any = false
+      const from0 = Math.ceil(row.a) + 1, to0 = Math.floor(row.b) - 1
+      for (let k = from0; k <= to0 + 1; k++) {
+        const white = k <= to0 && !inkAt(row.line, k)
+        if (white && start < 0) start = k
+        if (!white && start >= 0) {
+          const from = toUnit(start) - 0.5 / SCALE, to = toUnit(k - 1) + 0.5 / SCALE
+          if (to - from >= 0.4) { rows.push({ at: toUnit(row.line), from, to }); any = true }
+          start = -1
+        }
+      }
+      if (any) kept.push(row)
     }
+    // 서너 줄짜리 가는 띠는 버린다 — 획 끝 높이가 달라 한 줄만 저쪽 획까지 이어지는 자리(사 · 솩의 ㅅ 다리 끝).
+    const near = (r: GapRow, q: GapRow) => q !== r && Math.abs(q.at - r.at) <= 3 / SCALE + 1e-6 && q.from < r.to && r.from < q.to
+    const thick = rows.filter((r) => rows.filter((q) => near(r, q)).length >= 4)
+    rows.length = 0
+    rows.push(...thick)
     if (rows.length === 0) continue
     const center = rows.reduce((sum, row) => sum + (row.from + row.to) / 2, 0) / rows.length
     seams[seam.id] = { seam, rows, gap: (least / SCALE) / 100, center, span: [rows[0].at, rows[rows.length - 1].at] }
@@ -199,7 +211,7 @@ export function gapAreaD(ink: SeamInk): string {
   const h = 1 / SCALE
   return ink.rows.map((row) => ink.seam.axis === 'x'
     ? `M${row.from.toFixed(2)} ${(row.at - h / 2).toFixed(2)}H${row.to.toFixed(2)}V${(row.at + h / 2 + 0.05).toFixed(2)}H${row.from.toFixed(2)}Z`
-    : `M${(row.at - h / 2).toFixed(2)} ${row.from.toFixed(2)}V${row.to.toFixed(2)}H${(row.at + h / 2 + 0.05).toFixed(2)}V${row.from.toFixed(2)}Z`).join('')
+    : `M${(row.at - h / 2).toFixed(2)} ${row.from.toFixed(2)}H${(row.at + h / 2 + 0.05).toFixed(2)}V${row.to.toFixed(2)}H${(row.at - h / 2).toFixed(2)}Z`).join('') // 같은 감김 방향 — 여러 틈을 한 path로 합칠 때 겹친 곳이 비지 않게
 }
 
 const distToPiece = (x: number, y: number, piece: readonly [number, number][]) => {

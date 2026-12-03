@@ -12,7 +12,8 @@ import { Button } from './components/ui/button'
 import { Field, RangeBar } from './components/ui/range'
 import { Switch } from './components/ui/switch'
 import { Pressable } from './components/ui/pressable'
-import { BAR_KEY, BOGAP_KEY, GAP_FLOOR, KGAP_KEY, KKOKJI_KEY, NOT_SEAM, SEAMS_OF, type LayoutSeams, clampMove, faceKey, movesHere, movesOf, offsetKey, shapedBoxes } from './gapDrag'
+import { Input } from './components/ui/input'
+import { BAR_KEY, BOGAP_KEY, GAP_FLOOR, KGAP_KEY, KKOKJI_KEY, SEAMS_OF, type LayoutSeams, clampMove, faceKey, movesHere, movesOf, offsetKey, shapedBoxes } from './gapDrag'
 import type { Face, Grip, GlyphAtStart, Offsets, Shape } from './gapDrag'
 import { PART_INK, kkokjiGapsOf, kkokjiOf, distToFace, distToFaceFull, distToGap, gapAreaD, glyphInkOf, inkMasksOf, partNear, polylineD } from './gapDragInk'
 import type { GlyphInk } from './gapDragInk'
@@ -26,6 +27,11 @@ import type { GlyphInk } from './gapDragInk'
  */
 
 const CHARS = ['가', '곡', '각', '곽', '사', '속', '삭', '솩'] as const
+/** 직접 넣은 글(한글 음절만, 겹치지 않게, 여덟 자까지). 비면 기본 여덟 글자. */
+const charsOf = (text: string): readonly string[] => {
+  const got = [...new Set([...text].filter((c) => c >= '가' && c <= '힣'))].slice(0, 8)
+  return got.length ? got : CHARS
+}
 const BIG = 260
 const SMALL = 76
 const BLUE = EDIT_COLOR.editSelect
@@ -74,7 +80,7 @@ const InkGlyph = memo(function InkGlyph({ char, size, shape, baseGap, showBoxes,
   useLayoutEffect(() => {
     const def = SEAMS_OF[layout]
     if (!ref.current || !boxes || !def) return
-    const measured = glyphInkOf(inkMasksOf(ref.current), def, boxes)
+    const measured = glyphInkOf(inkMasksOf(ref.current), def)
     setInk(measured)
     onMeasure?.(char, { layout, ink: measured, boxes })
   }, [boxes, layout, char, onMeasure, ref])
@@ -112,9 +118,11 @@ function marks(ink: GlyphInk | null, layout: LayoutType, hl: Highlight, rest: bo
   const gapsOn = new Set<string>()
   if (grip?.kind === 'seam' && sameKey(grip.seam.a[0])) gapsOn.add(grip.seam.id)
   if (grip?.kind === 'knot') for (const seam of grip.seams) gapsOn.add(seam.id)
-  for (const id of gapsOn) { const s = ink.seams[id]; if (s) out.push(<path key={`g-${id}`} d={gapAreaD(s)} fill={BLUE} opacity={0.45} />) }
+  const onD = [...gapsOn].map((id) => ink.seams[id]).filter(Boolean).map(gapAreaD).join('')
+  if (onD) out.push(<path key="g" d={onD} fill={BLUE} opacity={0.45} />)
   if (tied && hl.flash && ink.seams[hl.flash]) out.push(<path key="flash" d={gapAreaD(ink.seams[hl.flash])} fill={RED} opacity={0.85} />)
-  if (rest && !grip && mode === 'gap') for (const s of Object.values(ink.seams)) out.push(<path key={`rg-${s.seam.id}`} d={gapAreaD(s)} fill={BLUE} opacity={0.14} />)
+  // 평소 틈은 한 path로 — 두 틈이 겹치는 자리(각의 ㄱ 아래)가 두 번 칠해져 진해지지 않게.
+  if (rest && !grip && mode === 'gap') out.push(<path key="rg" d={Object.values(ink.seams).map(gapAreaD).join('')} fill={BLUE} opacity={0.14} />)
   if (rest && !grip && mode === 'face') {
     for (const face of Object.values(ink.faces)) for (const [i, piece] of face.near.entries()) {
       out.push(<path key={`r-${faceKey(face.face)}-${i}`} d={polylineD(piece)} fill="none" stroke={BLUE} strokeOpacity={0.6} strokeWidth={1.3 * unit} strokeLinecap="round" strokeLinejoin="round" />)
@@ -163,7 +171,7 @@ const OBLOCK: Partial<Record<LayoutType, readonly string[]>> = {
  * 섞임(곽 · 솩): ㅏ 왼쪽 세로 틈 둘(닿자|ㅏ · ㅗ|ㅏ)은 같이 간다. ㅏ를 옆으로 끌면 닿자 · ㅗ 오른변이 같이 밀려 너비가 줄고 는다(바깥 벽 그대로) — 가 · 각과 같다.
  * 하니무스 2026-12-03 19:47 「곽에서 ㅘ를 움직이면 닿자 너비도 줄어야 하는 거 아님? 밀려서?」. 전에는 ㅗ|ㅏ 틈이나 아래 점을 잡으면 닿자는 제자리라 닿자|ㅏ 틈만 좁아졌다.
  */
-const COLUMN: Partial<Record<LayoutType, readonly string[]>> = { 'choseong-jungseong-mixed-jongseong': ['v', 'v1'] }
+const COLUMN: Partial<Record<LayoutType, readonly string[]>> = { 'choseong-jungseong-mixed-jongseong': ['v', 'v1'], 'choseong-jungseong-mixed': ['v', 'v1'] }
 function withColumn(grip: Grip | null, def: LayoutSeams, layout: LayoutType): Grip | null {
   const ids = COLUMN[layout]
   if (!grip || !ids || grip.kind === 'face') return grip
@@ -222,7 +230,10 @@ const gripName = (grip: Grip | null): string => {
 
 export function GapDragLabPage() {
   const [shape, setShape] = useState<Shape>(PRISTINE)
+  const [minGap, setMinGap] = useState(GAP_FLOOR)
   const [focus, setFocus] = useState<string>('각')
+  const [typed, setTyped] = useState('')
+  const chars = useMemo(() => charsOf(typed), [typed])
   const [showBoxes, setShowBoxes] = useState(false)
   const [mode, setMode] = useState<Mode>('gap')
   const [hl, setHl] = useState<Highlight>({ grip: null, flash: null, layouts: [], origin: null })
@@ -301,7 +312,7 @@ export function GapDragLabPage() {
     if (!at) return
     const want = { dx: (at.x - d.x0) / 100, dy: (at.y - d.y0) / 100 }
     // 끌기 시작 때의 틈에서 센다(그 뒤 움직인 양을 통째로).
-    const got = clampMove(d.grip, want.dx, want.dy, d.origin, d.glyphs)
+    const got = clampMove(d.grip, want.dx, want.dy, d.origin, d.glyphs, minGap)
     const offsets: Record<string, number> = { ...d.start }
     for (const move of movesOf(d.grip, got.dx, got.dy)) {
       const key = offsetKey(d.origin, move.face)
@@ -331,23 +342,20 @@ export function GapDragLabPage() {
     setHl((now) => ({ ...now, grip: null, layouts: now.flash ? now.layouts : [], origin: now.flash ? now.origin : null }))
   }
 
-  // 틈 크기 슬라이더: 틈 최소 아래로 내려가는 이음은 최소에서 멈추고 빨갛게.
-  const setGapScale = (value: number) => {
-    setShape((now) => ({ ...now, gapScale: value }))
-    if (value < 1) {
-      const big = measures.current[focus]
-      const base = baseGaps[focus]
-      if (big && base) {
-        const hit = Object.entries(base).find(([id, g]) => !NOT_SEAM.has(id) && g * value < GAP_FLOOR)
-        if (hit) flash(hit[0] === KGAP_KEY || hit[0] === BOGAP_KEY ? 'h0' : hit[0], [big.layout], null)
-      }
-    }
+  // 최소 틈 슬라이더: 획과 획이 닿으려 할 때 남길 틈(보정이 지키는 값)을 사용자가 정한다. 평소 틈은 안 바꾸고, 끌다가 멈추는 자리 · 빨강만 따른다.
+  // 하니무스 2026-12-03 20:05 「틈 슬라이더를 말했던 거는 최소 틈 … 유저가 바꿀 수 있게」. 전에 있던 「틈 크기(모든 틈 배수)」는 뺐다(셈은 gapDrag.ts에 남김).
+  const changeMinGap = (value: number) => {
+    setMinGap(value)
+    const big = measures.current[focus]
+    if (!big) return
+    const under = Object.values(big.ink.seams).find((s) => s.gap < value - 1e-9)
+    if (under) flash(under.seam.id, [big.layout], null)
   }
 
   const bigOverlay = useCallback((ink: GlyphInk | null, layout: LayoutType) => marks(ink, layout, hl, true, 1, mode), [hl, mode])
   const smallOverlay = useCallback((ink: GlyphInk | null, layout: LayoutType) => marks(ink, layout, hl, false, 2.4, mode), [hl, mode])
-  const status = hl.flash ? '틈 최소 — 더는 안 좁아짐' : hl.grip ? gripName(hl.grip) : bigInk ? (mode === 'gap' ? '틈이나 점을 잡고 끌어 보세요' : '면(잉크 가장자리)을 잡고 끌어 보세요') : '글자 그리는 중…'
-  const touched = Object.values(shape.offsets).some((v) => Math.abs(v) > 1e-6) || shape.jamo !== 1 || shape.gapScale !== 1
+  const status = hl.flash ? `최소 틈 ${(minGap * 100).toFixed(1)}% — 더는 안 좁아짐` : hl.grip ? gripName(hl.grip) : bigInk ? (mode === 'gap' ? '틈이나 점을 잡고 끌어 보세요' : '면(잉크 가장자리)을 잡고 끌어 보세요') : '글자 그리는 중…'
+  const touched = Object.values(shape.offsets).some((v) => Math.abs(v) > 1e-6) || shape.jamo !== 1 || shape.gapScale !== 1 || minGap !== GAP_FLOOR
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-[440px] flex-col gap-3 bg-background px-4 pb-28 pt-4 text-foreground" data-pinch-lock>
@@ -371,20 +379,28 @@ export function GapDragLabPage() {
         <p className={`min-h-5 text-14 font-semibold ${hl.flash ? 'text-destructive' : 'text-text-dim-3'}`} data-testid="gap-drag-status">{status}</p>
       </div>
       <div className="grid grid-cols-4 gap-2">
-        {CHARS.map((char) => (
+        {chars.map((char) => (
           <Pressable key={char} onClick={() => setFocus(char)} aria-pressed={focus === char} className={`flex items-center justify-center rounded-md bg-surface py-1 ${focus === char ? 'ring-2 ring-primary' : ''}`} data-testid={`gap-drag-glyph-${char}`}>
             <InkGlyph char={char} size={SMALL} shape={shape} baseGap={baseGaps[char]} showBoxes={showBoxes} onMeasure={onMeasure} overlay={smallOverlay} />
           </Pressable>
         ))}
       </div>
+      <Input
+        value={typed}
+        onChange={(event) => { const next = event.target.value; setTyped(next); const list = charsOf(next); if (!list.includes(focus)) setFocus(list[0]) }}
+        placeholder="글자 직접 넣기 (예: 한글날뷁) — 비우면 기본 여덟 자"
+        aria-label="글자 직접 넣기"
+        data-testid="gap-drag-input"
+      />
       <p className="text-12 text-text-dim-3">끌면 같은 짜임 글자가 다 같이 바뀝니다(차이로 더하기). 가 · 각의 닿자|홀자 세로 틈은 묶여 있어요.</p>
       <div className="rounded-lg bg-surface px-4 pb-4 shadow-sm">
         <Field label="닿자 크기" value={`${Math.round(shape.jamo * 100)}%`}>
           <RangeBar min={70} max={115} step={1} value={Math.round(shape.jamo * 100)} onChange={(event) => setShape((now) => ({ ...now, jamo: Number(event.target.value) / 100 }))} data-testid="gap-drag-jamo" />
         </Field>
-        <Field label="틈 크기 (모든 짜임)" value={`${Math.round(shape.gapScale * 100)}%`}>
-          <RangeBar min={40} max={250} step={5} value={Math.round(shape.gapScale * 100)} onChange={(event) => setGapScale(Number(event.target.value) / 100)} data-testid="gap-drag-gap" />
+        <Field label="최소 틈 (글자 폭의 %)" value={`${(minGap * 100).toFixed(1)}%`}>
+          <RangeBar min={5} max={80} step={5} value={Math.round(minGap * 1000)} onChange={(event) => changeMinGap(Number(event.target.value) / 1000)} data-testid="gap-drag-min-gap" />
         </Field>
+        <p className="mt-1 text-12 text-text-dim-3">끌어서 획끼리 가까워질 때 이만큼은 남기고 멈춰요. 지금 틈은 그대로예요. 처음 값 {(GAP_FLOOR * 100).toFixed(1)}% = 지금 엔진 최소.</p>
         <label className="mt-5 flex items-center justify-between text-14 font-semibold text-text-dim-3">
           칸 보기 (배우는 사람용)
           <Switch checked={showBoxes} onCheckedChange={setShowBoxes} data-testid="gap-drag-boxes" />
@@ -393,12 +409,12 @@ export function GapDragLabPage() {
           자동 보정
           <Switch checked={correction} onCheckedChange={setCorrection} disabled />
         </label>
-        <Button variant="secondary" className="mt-5 w-full" disabled={!touched} onClick={() => { setShape(PRISTINE); setHl((now) => ({ ...now, pins: undefined })) }} data-testid="gap-drag-reset">처음으로</Button>
+        <Button variant="secondary" className="mt-5 w-full" disabled={!touched} onClick={() => { setShape(PRISTINE); setMinGap(GAP_FLOOR); setHl((now) => ({ ...now, pins: undefined })) }} data-testid="gap-drag-reset">처음으로</Button>
       </div>
       {/* 틈 배수 바탕을 재는 숨은 글자(틈 배수만 1). */}
       {shape.gapScale !== 1 && (
         <div aria-hidden className="pointer-events-none fixed -left-[9999px] top-0 opacity-0">
-          {CHARS.map((char) => <InkGlyph key={char} char={char} size={SMALL} shape={baseShape} onMeasure={onBaseMeasure} />)}
+          {chars.map((char) => <InkGlyph key={char} char={char} size={SMALL} shape={baseShape} onMeasure={onBaseMeasure} />)}
         </div>
       )}
       {/* 무엇을 잡을지 — 화면 아래 고정(하니무스 2026-12-03 「고정해두면 괜춘할듯 버튼을 하단에」). */}
