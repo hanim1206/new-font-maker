@@ -12,7 +12,7 @@ import { Button } from './components/ui/button'
 import { Field, RangeBar } from './components/ui/range'
 import { Switch } from './components/ui/switch'
 import { Pressable } from './components/ui/pressable'
-import { BAR_KEY, BOGAP_KEY, GAP_FLOOR, KGAP_KEY, KKOKJI_KEY, NOT_SEAM, SEAMS_OF, clampMove, faceKey, movesHere, movesOf, offsetKey, shapedBoxes } from './gapDrag'
+import { BAR_KEY, BOGAP_KEY, GAP_FLOOR, KGAP_KEY, KKOKJI_KEY, NOT_SEAM, SEAMS_OF, type LayoutSeams, clampMove, faceKey, movesHere, movesOf, offsetKey, shapedBoxes } from './gapDrag'
 import type { Face, Grip, GlyphAtStart, Offsets, Shape } from './gapDrag'
 import { PART_INK, kkokjiGapsOf, kkokjiOf, distToFace, distToFaceFull, distToGap, gapAreaD, glyphInkOf, inkMasksOf, partNear, polylineD } from './gapDragInk'
 import type { GlyphInk } from './gapDragInk'
@@ -151,6 +151,22 @@ const OBLOCK: Partial<Record<LayoutType, readonly string[]>> = {
   'choseong-jungseong-mixed-jongseong': ['h0', 'h', 'hV'],
 }
 
+/**
+ * 섞임(곽 · 솩): ㅏ 왼쪽 세로 틈 둘(닿자|ㅏ · ㅗ|ㅏ)은 같이 간다. ㅏ를 옆으로 끌면 닿자 · ㅗ 오른변이 같이 밀려 너비가 줄고 는다(바깥 벽 그대로) — 가 · 각과 같다.
+ * 하니무스 2026-12-03 19:47 「곽에서 ㅘ를 움직이면 닿자 너비도 줄어야 하는 거 아님? 밀려서?」. 전에는 ㅗ|ㅏ 틈이나 아래 점을 잡으면 닿자는 제자리라 닿자|ㅏ 틈만 좁아졌다.
+ */
+const COLUMN: Partial<Record<LayoutType, readonly string[]>> = { 'choseong-jungseong-mixed-jongseong': ['v', 'v1'] }
+function withColumn(grip: Grip | null, def: LayoutSeams, layout: LayoutType): Grip | null {
+  const ids = COLUMN[layout]
+  if (!grip || !ids || grip.kind === 'face') return grip
+  const has = grip.kind === 'seam' ? [grip.seam.id] : grip.seams.map((seam) => seam.id)
+  if (!has.some((id) => ids.includes(id))) return grip
+  const all = [...new Set([...has, ...ids])]
+  const seams = all.map((id) => def.seams.find((seam) => seam.id === id)!).filter(Boolean)
+  if (grip.kind === 'knot') return { ...grip, seams }
+  return { kind: 'knot', knot: { id: 'a', seams: all }, seams }
+}
+
 function gripAt(x: number, y: number, ink: GlyphInk, layout: LayoutType, mode: Mode): Grip | null {
   const def = SEAMS_OF[layout]
   if (!def) return null
@@ -163,9 +179,9 @@ function gripAt(x: number, y: number, ink: GlyphInk, layout: LayoutType, mode: M
       const seams = knot.seams.map((id) => def.seams.find((seam) => seam.id === id)!)
       if (pos) offer({ kind: 'knot', knot, seams }, Math.hypot(x - pos[0], y - pos[1]), KNOT_HIT)
     }
-    if (best) return pick()
+    if (best) return withColumn(pick(), def, layout)
     for (const seam of def.seams) { const s = ink.seams[seam.id]; if (s) offer({ kind: 'seam', seam }, distToGap(x, y, s), SNAP) }
-    const got = pick()
+    const got = withColumn(pick(), def, layout)
     // ㅗ가 든 짜임: ㅗ 위 · 아래 가로 틈 어느 쪽을 잡든 ㅗ가 통째로(보 · 꼭지 같이, 두 틈 그대로) 위아래로 간다 — 가 · 각의 세로 틈처럼 홀자를 중심으로 무게가 옮겨 간다(하니무스 2026-12-03 19:39).
     // 섞임(곽 · 솩)은 ㅏ 밑 틈도 같이 둬 받침 위 틈이 다 그대로다.
     if (got?.kind === 'seam' && (got.seam.id === 'h0' || got.seam.id === 'h') && OBLOCK[layout]) {
@@ -191,7 +207,7 @@ function gripAt(x: number, y: number, ink: GlyphInk, layout: LayoutType, mode: M
 const gripName = (grip: Grip | null): string => {
   if (!grip) return ''
   const name: Record<Part, string> = { CH: '첫닿자', JU: '홀자', JU_H: '가로 홀자', JU_V: '세로 홀자', JO: '받침' }
-  if (grip.kind === 'knot') return grip.knot.id === 'o' ? 'ㅗ 통째로 — 위 · 아래 틈 그대로' : '점 — 두 틈을 같이'
+  if (grip.kind === 'knot') return grip.knot.id === 'o' ? 'ㅗ 통째로 — 위 · 아래 틈 그대로' : grip.knot.id === 'a' ? 'ㅏ 옆으로 — 닿자 · ㅗ 너비가 따라 바뀜' : '점 — 두 틈을 같이'
   if (grip.kind === 'seam') return `틈 — ${grip.seam.a.map((f) => name[f.part]).join('·')} | ${grip.seam.b.map((f) => name[f.part]).join('·')}`
   return `면 — ${name[grip.face.part]} ${({ left: '왼쪽', right: '오른쪽', top: '위', bottom: '아래' } as const)[grip.face.edge]}`
 }
