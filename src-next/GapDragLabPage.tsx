@@ -133,11 +133,13 @@ function marks(ink: GlyphInk | null, layout: LayoutType, hl: Highlight, rest: bo
   return out
 }
 
-function knotAt(ink: GlyphInk, seams: readonly [string, string]): [number, number] | null {
-  const [a, b] = seams.map((id) => ink.seams[id])
-  if (!a || !b) return null
-  const v = a.seam.axis === 'x' ? a : b, h = a.seam.axis === 'x' ? b : a
-  return [v.center, h.center]
+function knotAt(ink: GlyphInk, seams: readonly string[]): [number, number] | null {
+  const found = seams.map((id) => ink.seams[id]).filter(Boolean)
+  const v = found.find((s) => s.seam.axis === 'x'), h = found.find((s) => s.seam.axis === 'y')
+  if (!v || !h) return null
+  // 세로 틈의 가운데 x, 가로 틈은 그 x에서 가장 가까운 줄의 가운데 y.
+  const near = h.rows.reduce((best, row) => (Math.abs(row.at - v.center) < Math.abs(best.at - v.center) ? row : best), h.rows[0])
+  return [v.center, near ? (near.from + near.to) / 2 : h.center]
 }
 
 /** 누른 자리 → 잡을 것. 점 → (잉크 위면) 그 자소의 면 → (흰 자리면) 틈 → 가까운 것에 붙기. */
@@ -149,7 +151,7 @@ function gripAt(x: number, y: number, ink: GlyphInk, layout: LayoutType): Grip |
   for (const knot of def.knots) {
     const pos = knotAt(ink, knot.seams)
     const pair = knot.seams.map((id) => def.seams.find((seam) => seam.id === id)!)
-    if (pos) offer({ kind: 'knot', knot, seams: [pair[0], pair[1]] }, Math.hypot(x - pos[0], y - pos[1]), KNOT_HIT)
+    if (pos) offer({ kind: 'knot', knot, seams: pair }, Math.hypot(x - pos[0], y - pos[1]), KNOT_HIT)
   }
   if (best) return (best as { grip: Grip }).grip
   const faceGrips = def.seams.flatMap((seam) => ([['a', seam.a], ['b', seam.b]] as const).flatMap(([side, faces]) => faces.map((face): Grip => ({ kind: 'face', seam, face, side }))))

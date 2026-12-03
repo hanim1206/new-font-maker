@@ -12,7 +12,7 @@ export interface Face { part: Part; edge: Edge }
 /** 마주 보는 면 묶음 사이의 이음 하나. `a` = 왼쪽 · 위, `b` = 오른쪽 · 아래. */
 export interface Seam { id: string; axis: 'x' | 'y'; a: readonly Face[]; b: readonly Face[] }
 /** 이음 둘이 만나는 점. 잡으면 두 이음을 같이(틈 그대로) 옮긴다. */
-export interface Knot { id: string; seams: readonly [string, string] }
+export interface Knot { id: string; seams: readonly string[] }
 export interface LayoutSeams { seams: readonly Seam[]; knots: readonly Knot[] }
 
 export const faceKey = (face: Face) => `${face.part}.${face.edge}`
@@ -40,13 +40,16 @@ export const SEAMS_OF: Partial<Record<LayoutType, LayoutSeams>> = {
     knots: [],
   },
   'choseong-jungseong-mixed-jongseong': {
+    // 섞인 홀자의 가로(ㅗ) · 세로(ㅏ)는 따로 간다(하니무스 2026-12-03 19:09). 세로 틈은 위(닿자|ㅏ) · 아래(ㅗ|ㅏ), 받침 위 틈은 ㅗ|받침 · ㅏ|받침.
     seams: [
-      { id: 'v', axis: 'x', a: [f('CH', 'right'), f('JU_H', 'right')], b: [f('JU_V', 'left')] },
+      { id: 'v', axis: 'x', a: [f('CH', 'right')], b: [f('JU_V', 'left')] },
       { id: 'h0', axis: 'y', a: [f('CH', 'bottom')], b: [f('JU_H', 'top')] },
-      { id: 'h', axis: 'y', a: [f('JU_H', 'bottom'), f('JU_V', 'bottom')], b: [f('JO', 'top')] },
+      { id: 'v1', axis: 'x', a: [f('JU_H', 'right')], b: [f('JU_V', 'left')] },
+      { id: 'h', axis: 'y', a: [f('JU_H', 'bottom')], b: [f('JO', 'top')] },
+      { id: 'hV', axis: 'y', a: [f('JU_V', 'bottom')], b: [f('JO', 'top')] },
     ],
     // 위 점(닿자 · ㅗ · ㅏ), 아래 점(ㅗ · ㅏ · 받침). 점마다 따로(하니무스 18:10).
-    knots: [{ id: 'k0', seams: ['v', 'h0'] }, { id: 'k', seams: ['v', 'h'] }],
+    knots: [{ id: 'k0', seams: ['v', 'h0'] }, { id: 'k', seams: ['v1', 'h', 'hV'] }],
   },
 }
 
@@ -121,7 +124,7 @@ export function shapedBoxes(boxes: Partial<Record<Part, BoxConfig>>, layout: Lay
 export type Grip =
   | { kind: 'seam'; seam: Seam }
   | { kind: 'face'; seam: Seam; face: Face; side: 'a' | 'b' }
-  | { kind: 'knot'; knot: Knot; seams: readonly [Seam, Seam] }
+  | { kind: 'knot'; knot: Knot; seams: readonly Seam[] }
 
 /** 잡은 것을 (dx, dy)em 끌면 바뀌는 면과 양. 이음 · 점은 양쪽 면이 같이(틈 그대로), 면은 그것만. */
 export function movesOf(grip: Grip, dx: number, dy: number): { face: Face; d: number }[] {
