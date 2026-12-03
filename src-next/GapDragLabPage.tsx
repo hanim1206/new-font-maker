@@ -215,7 +215,8 @@ export function GapDragLabPage() {
       return { ...all, [char]: gaps }
     })
   }, [])
-  const baseShape = useMemo(() => ({ ...shape, gapScale: 1 }), [shape])
+  // 끈 면 · 틈 배수를 뺀 모양에서 잰다 — 끄는 동안 바탕 틈이 바뀌면 벌림 양도 바뀌어 맞은편 자소가 따라 움직였다(하니무스 2026-12-03 「ㄱ의 면 잡고 늘리는데 왜 ㅏ도 같이 움직여」).
+  const baseShape = useMemo(() => ({ offsets: {}, jamo: shape.jamo, gapScale: 1 }), [shape.jamo])
 
   const flash = (seam: string, layouts: readonly LayoutType[], origin: LayoutType | null) => {
     window.clearTimeout(flashTimer.current)
