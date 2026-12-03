@@ -198,6 +198,17 @@ function withColumn(grip: Grip | null, def: LayoutSeams, layout: LayoutType): Gr
   return { kind: 'knot', knot: { id: 'a', seams: all }, seams }
 }
 
+/**
+ * 섞임(곽 · 솩 · 과): 틈이든 점이든 잡으면 ㅘ가 통째로 간다 — 위아래로 끌면 ㅗ 위 · 아래 틈과 ㅏ 밑 틈이 같이, 옆으로 끌면 ㅏ 왼쪽 두 틈이 같이.
+ * 닿자 · 받침은 밀려 커지고 작아지고, 바깥 벽(닿자 꼭대기 · 받침 바닥 · ㅏ 꼭대기)은 그대로. 곡의 「ㅗ 통째로」와 같은 생각(하니무스 2026-12-03 19:39 · 20:38
+ * 「국에서 홀자 무게중심 옮기라 했잖아. 혼합에선 왜 그렇게 안 돼 있어?」). 전에는 위 점(닿자 · ㅗ · ㅏ)을 잡으면 ㅗ 위 틈만, 아래 점을 잡으면 ㅗ 아래 틈만 따라가 ㅗ가 늘고 줄었다.
+ */
+function wholeVowel(grip: Grip | null, def: LayoutSeams, layout: LayoutType): Grip | null {
+  if (!grip || grip.kind === 'face' || (layout !== 'choseong-jungseong-mixed-jongseong' && layout !== 'choseong-jungseong-mixed')) return grip
+  const ids = def.seams.map((seam) => seam.id)
+  return { kind: 'knot', knot: { id: 'w', seams: ids }, seams: [...def.seams] }
+}
+
 function gripAt(x: number, y: number, ink: GlyphInk, layout: LayoutType, mode: Mode, pins?: Readonly<Record<string, [number, number]>>): Grip | null {
   const def = SEAMS_OF[layout]
   if (!def) return null
@@ -210,9 +221,9 @@ function gripAt(x: number, y: number, ink: GlyphInk, layout: LayoutType, mode: M
       const seams = knot.seams.map((id) => def.seams.find((seam) => seam.id === id)!)
       if (pos) offer({ kind: 'knot', knot, seams }, Math.hypot(x - pos[0], y - pos[1]), KNOT_HIT)
     }
-    if (best) return withColumn(pick(), def, layout)
+    if (best) return wholeVowel(withColumn(pick(), def, layout), def, layout)
     for (const seam of def.seams) { const s = ink.seams[seam.id]; if (s) offer({ kind: 'seam', seam }, distToGap(x, y, s), SNAP) }
-    const got = withColumn(pick(), def, layout)
+    const got = wholeVowel(withColumn(pick(), def, layout), def, layout)
     // ㅗ가 든 짜임: ㅗ 위 · 아래 가로 틈 어느 쪽을 잡든 ㅗ가 통째로(보 · 꼭지 같이, 두 틈 그대로) 위아래로 간다 — 가 · 각의 세로 틈처럼 홀자를 중심으로 무게가 옮겨 간다(하니무스 2026-12-03 19:39).
     // 섞임(곽 · 솩)은 ㅏ 밑 틈도 같이 둬 받침 위 틈이 다 그대로다.
     if (got?.kind === 'seam' && (got.seam.id === 'h0' || got.seam.id === 'h') && OBLOCK[layout]) {
@@ -238,7 +249,7 @@ function gripAt(x: number, y: number, ink: GlyphInk, layout: LayoutType, mode: M
 const gripName = (grip: Grip | null): string => {
   if (!grip) return ''
   const name: Record<Part, string> = { CH: '첫닿자', JU: '홀자', JU_H: '가로 홀자', JU_V: '세로 홀자', JO: '받침' }
-  if (grip.kind === 'knot') return grip.knot.id === 'o' ? 'ㅗ 통째로 — 위 · 아래 틈 그대로' : grip.knot.id === 'a' ? 'ㅏ 옆으로 — 닿자 · ㅗ 너비가 따라 바뀜' : '점 — 두 틈을 같이'
+  if (grip.kind === 'knot') return grip.knot.id === 'o' ? 'ㅗ 통째로 — 위 · 아래 틈 그대로' : grip.knot.id === 'w' ? 'ㅘ 통째로 — 틈 그대로, 닿자 · 받침이 밀림' : grip.knot.id === 'a' ? 'ㅏ 옆으로 — 닿자 · ㅗ 너비가 따라 바뀜' : '점 — 두 틈을 같이'
   if (grip.kind === 'seam') return `틈 — ${grip.seam.a.map((f) => name[f.part]).join('·')} | ${grip.seam.b.map((f) => name[f.part]).join('·')}`
   return `면 — ${name[grip.face.part]} ${({ left: '왼쪽', right: '오른쪽', top: '위', bottom: '아래' } as const)[grip.face.edge]}`
 }
