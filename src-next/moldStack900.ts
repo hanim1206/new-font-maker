@@ -641,7 +641,8 @@ function keepCounters(st: StackStroke[], st0: readonly StackStroke[], G: number,
     if (!short.length) break
     const runs = runsOf(out), groups = new Set(short.flatMap((f) => [runs[f.a].group, runs[f.b].group]))
     for (const g of groups) {
-      const ok = (q: number) => { const y = { ...yieldV, [g]: q }; return !shortOf(widen ? fit(y) : reclaim(st, y), y).length }
+      // 이 자소가 낀 쌍만 본다. 다른 자소끼리의 모자란 쌍까지 보면, 못 채우는 쌍 하나 때문에 상관없는 자소까지 바닥으로 가늘어진다(「갛」 ㅎ 받침 탓에 ㄱ · ㅏ 가로획까지, 2026-12-04 전수 점검).
+      const ok = (q: number) => { const y = { ...yieldV, [g]: q }, s2 = widen ? fit(y) : reclaim(st, y), r2 = runsOf(s2); return !shortOf(s2, y).some((f) => r2[f.a].group === g || r2[f.b].group === g) }
       let lo = THIN_FLOOR, hi = yieldV[g] ?? 1
       if (ok(hi)) continue
       if (!ok(lo)) { yieldV = { ...yieldV, [g]: lo }; continue }
