@@ -1356,7 +1356,7 @@ const SEAM_GAP_MIN = GAP_MIN[400] / PX
 const SEAM_TOUCH = 1.5 / PX
 /** 임시: 홀자의 가장 긴 줄기에 견주어 이보다 짧으면 꼭지 · 곁줄기로 친다. */
 const SEAM_STUB = 0.5
-const seamFloor = (clear: Clear) => (clear.soft && !off('gapTip') ? SEAM_TOUCH : SEAM_GAP_MIN)
+const seamFloor = (grow: number) => (clear: Clear) => (clear.soft && !off('gapTip') ? SEAM_TOUCH : SEAM_GAP_MIN + grow)
 /** 끄는 동안 한 번에 재 보는 걸음(이보다 길면 잘게 나눠 걷는다)과, 막힌 방향을 다시 두드려 보는 걸음. */
 const SEAM_STEP = 0.02, SEAM_TOE = 0.004
 const SEAM_SLACK = 1 / PX
@@ -1371,7 +1371,8 @@ type ShiftBoxes = Partial<Record<Part, BoxConfig>>
  */
 function seamProbeOf(syllable: DecomposedSyllable, effective: GlobalStyle, molded: ShiftBoxes, weight: number) {
   const layout = syllable.layoutType
-  const m = weightToMultiplier(scaledWeight(effective.weight, weight))
+  // 굵을 때(풍선 굵기)는 그리는 길도 칸을 처음 굵기로 재고 굵기는 맨 끝에서 푼다. 멈춤도 처음 굵기로 잰다 — 굵은 획으로 재면 처음부터 붙은 쌍이 많아 틈을 못 재고 너무 멀리 간다(다람쥐 검수 2026-12-04: 900에서 원 · 줙 · 곽 · 며).
+  const m = weightToMultiplier(scaledWeight(effective.weight, BALLOON_WEIGHT ? Math.min(weight, 1) : weight))
   const clearAt = (shifts: Shifts): Map<string, Clear> | null => {
     const shifted = shiftedBoxes(molded, layout, shifts)
     for (const [part, box] of Object.entries(shifted) as [Part, BoxConfig][]) {
@@ -1390,11 +1391,15 @@ function seamProbeOf(syllable: DecomposedSyllable, effective: GlobalStyle, molde
     const reach = (stroke: InkStroke) => { const xs = stroke.points.map((pt) => pt.x), ys = stroke.points.map((pt) => pt.y); return Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) }
     const longest = Math.max(0, ...strokes.filter((stroke) => stroke.part === 'JU').map(reach))
     for (const stroke of strokes) stroke.soft = stroke.part === 'JU' ? reach(stroke) < SEAM_STUB * longest : stroke.part === 'CH' && !!fit?.tip
+    thickest = Math.max(0, ...strokes.map((stroke) => stroke.thickness))
     return clearanceOf(strokes)
   }
+  let thickest = 0
   const rest = clearAt(NO_SHIFTS)
+  // 굵을 때: 획이 양쪽으로 굵어지는 만큼(처음 두께 × (배율 − 1), 어림) 틈이 줄어드니 그만큼 바닥을 올린다. 처음 틈이 그보다 좁은 쌍은 더 좁아지지 못한다.
+  const floor = seamFloor(BALLOON_WEIGHT && weight > 1 ? thickest * (heavyThicknessOf(weight) - 1) : 0)
   // 못 가는 자리(칸이 뒤집히거나 바닥보다 얇음)는 끝없이 모자란 것으로 친다 — 어디서 출발했든 그쪽으로는 못 간다.
-  const deficit = (shifts: Shifts) => { const now = clearAt(shifts); return now && rest ? deficitOf(now, rest, seamFloor).deficit : Infinity }
+  const deficit = (shifts: Shifts) => { const now = clearAt(shifts); return now && rest ? deficitOf(now, rest, floor).deficit : Infinity }
   /**
    * 이 글자가 실제로 받는 값. 이음 값은 같은 짜임 글자가 같이 쓰지만, 글자마다 제 획이 닿기 직전까지만 따라간다(처음 자리에서 그 값 쪽으로 가다 멈춘 곳).
    * 그래서 한 글자에서 끝까지 끌어도 더 빽빽한 글자가 깨지지 않는다(하니무스 2026-12-04 오류 제보: 심에서 끌자 며 · 지가 깨짐).
@@ -1412,7 +1417,7 @@ function seamProbeOf(syllable: DecomposedSyllable, effective: GlobalStyle, molde
     for (let i = 0; i < 6; i++) { const mid = (lo + hi) / 2; if (fits(mid)) lo = mid; else hi = mid }
     return lo > 0 ? at(lo) : NO_SHIFTS
   }
-  return { layout, clearAt, rest, deficit, own }
+  return { layout, clearAt, rest, deficit, own, floor }
 }
 type SeamProbe = ReturnType<typeof seamProbeOf>
 
@@ -1503,7 +1508,7 @@ function SeamIsland({ char, drawn, edits, look, shifts: saved, setShifts, onBegi
     // 막은 곳 고리: 자리가 바뀌었거나 처음 막혔을 때만 다시 찾는다.
     if (!stopped) { if (ring.current) { ring.current = null; setHl({ axes: d.axes, stop: null }) } return }
     if (same && ring.current) return
-    const clear = probe.rest ? probe.clearAt(now) : null, where = clear && probe.rest ? tightestOf(clear, probe.rest, seamFloor) : null
+    const clear = probe.rest ? probe.clearAt(now) : null, where = clear && probe.rest ? tightestOf(clear, probe.rest, probe.floor) : null
     ring.current = where?.at ?? null
     setHl({ axes: d.axes, stop: ring.current })
   }
