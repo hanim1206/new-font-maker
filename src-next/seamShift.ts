@@ -113,7 +113,7 @@ function quadGap(p: Quad, q: Quad): { d: number; at: Pt } {
 }
 
 /** `open`: 붙어 있는 다리 쌍(꺾임 · 이은 획)의 벌어짐 — 한 다리의 먼 끝에서 다른 다리까지 남은 잉크 틈. 닿자가 눌려 꺾임이 접히거나 곁줄기가 사라지는 것을 잡는다. */
-export interface Clear { gap: number; open?: number; at: Pt; floor: number; parts: readonly [Part, Part]; /** 첫닿자 ↔ 홀자 쌍이고 한쪽이 닿아도 되는 줄기다. */ soft?: boolean }
+export interface Clear { gap: number; open?: number; at: Pt; floor: number; parts: readonly [Part, Part]; /** 한 획의 중심선이 다른 획의 중심선을 가로지른다(끝이 상대 획 속을 지나 반대쪽으로 나옴). 처음부터 닿아 있던 쌍은 틈이 0이라 얼마나 파고들었는지 못 재므로 이것으로 막는다(머: 곁줄기가 ㅁ 벽을 뚫음). */ pierced?: boolean; /** 첫닿자 ↔ 홀자 쌍이고 한쪽이 닿아도 되는 줄기다. */ soft?: boolean }
 /** 바닥: 값 하나이거나 쌍마다 다른 값. */
 export type Floor = number | ((clear: Clear) => number)
 const floorOf = (floor: Floor | undefined, clear: Clear) => (typeof floor === 'function' ? floor(clear) : floor ?? clear.floor)
@@ -131,7 +131,8 @@ function openingOf(a: Leg, b: Leg): { d: number; at: Pt } {
 export function clearanceOf(strokes: readonly InkStroke[]): Map<string, Clear> {
   const { quads, legs } = quadsOf(strokes)
   const out = new Map<string, Clear>()
-  const joined = new Set<string>()
+  const joined = new Set<string>(), pierced = new Set<string>()
+  const mid = (a: Pt, b: Pt): Pt => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
   for (let i = 0; i < quads.length; i++) for (let j = i + 1; j < quads.length; j++) {
     const p = quads[i], q = quads[j]
     if (p.leg === q.leg) continue
@@ -141,6 +142,7 @@ export function clearanceOf(strokes: readonly InkStroke[]): Map<string, Clear> {
     }
     const key = `${p.leg}|${q.leg}`
     const had = out.get(key)
+    if (p.stroke !== q.stroke && !pierced.has(key) && crosses(mid(p.pts[0], p.pts[3]), mid(p.pts[1], p.pts[2]), mid(q.pts[0], q.pts[3]), mid(q.pts[1], q.pts[2]))) pierced.add(key)
     const apart = Math.hypot(Math.max(0, p.min[0] - q.max[0], q.min[0] - p.max[0]), Math.max(0, p.min[1] - q.max[1], q.min[1] - p.max[1]))
     if (had && apart >= had.gap) continue
     const got = quadGap(p, q)
@@ -153,13 +155,17 @@ export function clearanceOf(strokes: readonly InkStroke[]): Map<string, Clear> {
     const open = openingOf(la, lb), had = out.get(key)
     out.set(key, { gap: had?.gap ?? 0, open: open.d, at: had && had.gap >= TOUCHING ? had.at : open.at, floor: engineGapOf(Math.max(la.thickness, lb.thickness)), parts: [strokes[Number(a.split(':')[0])].part, strokes[Number(b.split(':')[0])].part], soft: softOf(strokes[Number(a.split(':')[0])], strokes[Number(b.split(':')[0])]) })
   }
+  for (const key of pierced) { const clear = out.get(key); if (clear) clear.pierced = true }
   return out
 }
 
 
+/** 뚫고 나온 쌍의 모자람(어떤 바닥보다 크게). */
+const PIERCED = 1
 /** 여유 = 지금 틈 − 지켜야 할 틈(min(바닥, 처음 틈)). 처음부터 붙은 쌍은 벌어짐으로 잰다. 잴 것이 없으면 null. */
 function slackOf(clear: Clear, first: Clear | undefined, floor?: Floor): number | null {
   if (!first) return null
+  if (clear.pierced && !first.pierced) return -PIERCED
   // 붙어 있던 쌍이 떨어졌으면(곁줄기가 다 줄어 기둥 밖으로) 벌어짐 0으로 친다.
   // 닿아도 되는 줄기가 처음부터 닿아 있다가 떨어지는 것은 괜찮다(ㄱ 내림 끝 ↔ 보).
   if (first.gap < TOUCHING && clear.soft && clear.open === undefined) return clear.gap

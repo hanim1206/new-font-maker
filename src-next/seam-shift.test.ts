@@ -106,4 +106,12 @@ describe('획 사이 거리', () => {
       expect(deficitOf(apart, rest, floor).deficit).toBe(0)
     })
   })
+
+  it('처음부터 닿아 있던 줄기가 상대 획을 뚫고 나오면 모자람으로 친다', () => {
+    const wall: InkStroke = { part: 'CH', points: [{ x: 0.4, y: 0.2 }, { x: 0.4, y: 0.8 }], thickness: 0.06, butt: true }
+    const stub = (x: number): InkStroke => ({ part: 'JU', points: [{ x, y: 0.5 }, { x: 0.8, y: 0.5 }], thickness: 0.06, butt: true })
+    const rest = clearanceOf([wall, stub(0.43)])
+    expect(deficitOf(clearanceOf([wall, stub(0.41)]), rest).deficit).toBe(0)
+    expect(deficitOf(clearanceOf([wall, stub(0.33)]), rest).deficit).toBeGreaterThan(0.5)
+  })
 })
