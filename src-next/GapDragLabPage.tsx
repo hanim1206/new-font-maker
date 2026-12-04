@@ -17,7 +17,7 @@ import { BAR_KEY, BOGAP_KEY, GAP_FLOOR, KGAP_KEY, KKOKJI_KEY, SEAMS_OF, type Lay
 import type { Face, Grip, GlyphAtStart, Offsets, Shape } from './gapDrag'
 import { applyClay } from './gapDragClay'
 import { haloPlacementOf } from './haloPlacement'
-import { PART_INK, pairGapsOf, innerGapsOf, kkokjiGapsOf, kkokjiOf, distToFace, distToFaceFull, distToGap, gapAreaD, glyphInkOf, partNear, polylineD } from './gapDragInk'
+import { PART_INK, pairGapsOf, innerGapsOf, kkokjiGapsOf, kkokjiOf, distToFace, distToFaceFull, distToGap, gapAreaD, glyphInkOf, knotAt, partNear, polylineD } from './gapDragInk'
 import type { GlyphInk } from './gapDragInk'
 
 /**
@@ -184,20 +184,6 @@ function marks(ink: GlyphInk | null, layout: LayoutType, hl: Highlight, rest: bo
     out.push(<circle key={`k-${knot.id}`} cx={pos[0]} cy={pos[1]} r={on ? 3.2 : 2.4} fill={on ? BLUE : EDIT_COLOR.surface} stroke={on ? BLUE : EDIT_COLOR.text5} strokeWidth={0.8} />)
   }
   return out
-}
-
-function knotAt(ink: GlyphInk, seams: readonly string[]): [number, number] | null {
-  const found = seams.map((id) => ink.seams[id]).filter(Boolean)
-  const v = found.find((s) => s.seam.axis === 'x'), h = found.find((s) => s.seam.axis === 'y')
-  if (!v || !h) return null
-  // 두 틈이 만나는 자리 둘레만 본다. 전에는 세로 틈 전체 줄의 평균 x를 써서, 다른 점을 끌어 세로 틈 아래 끝(ㅏ 밑)이 늘고 줄 때마다
-  // 이 점도 왔다 갔다 했다(하니무스 2026-12-03 19:50 「파란 점 잡고 끌면 하얀 점이 달달 떨려」).
-  const nearest = <T extends { at: number }>(rows: readonly T[], at: number) => rows.reduce((best, row) => (Math.abs(row.at - at) < Math.abs(best.at - at) ? row : best), rows[0])
-  const mid = (row: { from: number; to: number }) => (row.from + row.to) / 2
-  const y0 = mid(nearest(h.rows, v.center))
-  const local = v.rows.filter((row) => Math.abs(row.at - y0) <= 3).map(mid).sort((a, b) => a - b)
-  const x = local.length ? local[local.length >> 1] : v.center
-  return [x, mid(nearest(h.rows, x))]
 }
 
 /** 잡기 방식(하단 고정 단추). 틈 = 틈 · 점(선 둘), 면 = 면 하나. 하니무스 2026-12-03 「틈을 잡으려다 면이, 면을 잡으려다 틈이 잡힌다」. */

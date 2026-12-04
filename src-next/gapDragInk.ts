@@ -388,3 +388,41 @@ export function innerGapsOf(masks: InkMasks): Record<string, number> {
   }
   return out
 }
+
+/** 이음 둘(세로 · 가로)이 만나는 점 자리(viewBox 단위). 틈 · 면 끌기와 이음 옮기기 실험실이 같이 쓴다. */
+export function knotAt(ink: GlyphInk, seams: readonly string[]): [number, number] | null {
+  const found = seams.map((id) => ink.seams[id]).filter(Boolean)
+  const v = found.find((s) => s.seam.axis === 'x'), h = found.find((s) => s.seam.axis === 'y')
+  if (!v || !h) return null
+  // 두 틈이 만나는 자리 둘레만 본다. 전에는 세로 틈 전체 줄의 평균 x를 써서, 다른 점을 끌어 세로 틈 아래 끝(ㅏ 밑)이 늘고 줄 때마다
+  // 이 점도 왔다 갔다 했다(하니무스 2026-12-03 19:50 「파란 점 잡고 끌면 하얀 점이 달달 떨려」).
+  const nearest = <T extends { at: number }>(rows: readonly T[], at: number) => rows.reduce((best, row) => (Math.abs(row.at - at) < Math.abs(best.at - at) ? row : best), rows[0])
+  const mid = (row: { from: number; to: number }) => (row.from + row.to) / 2
+  const y0 = mid(nearest(h.rows, v.center))
+  const local = v.rows.filter((row) => Math.abs(row.at - y0) <= 3).map(mid).sort((a, b) => a - b)
+  const x = local.length ? local[local.length >> 1] : v.center
+  return [x, mid(nearest(h.rows, x))]
+}
+
+/**
+ * 누른 자리 → 끌 방향. 점 = 두 방향, 틈 = 그 틈의 방향, 아무것도 아니면 null.
+ * 두 틈 자리가 겹치는 곳(각의 ㄱ 아래)에서는 그 자리에서 더 좁은 틈을 잡는다 — 넓게 트인 쪽은 지나가는 자리다.
+ */
+export function seamAxesAt(ink: GlyphInk, def: LayoutSeams, x: number, y: number, snap: number, knotHit: number): readonly ('x' | 'y')[] | null {
+  for (const knot of def.knots) { const pos = knotAt(ink, knot.seams); if (pos && Math.hypot(x - pos[0], y - pos[1]) <= knotHit) return [...new Set(def.seams.map((seam) => seam.axis))] }
+  let best: { axis: 'x' | 'y'; dist: number; width: number } | null = null
+  for (const seam of def.seams) {
+    const s = ink.seams[seam.id]
+    if (!s) continue
+    const [u, v] = seam.axis === 'x' ? [y, x] : [x, y]
+    let dist = Infinity, width = Infinity
+    for (const row of s.rows) {
+      const d = Math.hypot(Math.abs(u - row.at), v < row.from ? row.from - v : v > row.to ? v - row.to : 0)
+      if (d < dist - 1e-9) { dist = d; width = row.to - row.from }
+    }
+    if (dist > snap) continue
+    const tie = best && Math.abs(dist - best.dist) <= 1
+    if (!best || (tie ? width < best.width : dist < best.dist)) best = { axis: seam.axis, dist, width }
+  }
+  return best ? [best.axis] : null
+}
