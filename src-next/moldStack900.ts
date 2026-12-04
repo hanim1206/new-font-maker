@@ -437,18 +437,36 @@ function cutBarBeforeSide(st: StackStroke[], thick: StackThick, G: number): Stac
   const out = [...st]
   // 기둥 밑(곁줄기가 내려갈 수 있는 끝).
   const pillarBottom = Math.max(-Infinity, ...st.filter((s) => s.part === 'JU_V' && !flat(s)).flatMap((s) => s.points.map((p) => p.y)))
-  const finalTop = Math.min(Infinity, ...st.filter((s) => s.part === 'JO').flatMap((s) => s.points.map((p) => p.y - s.thickness * thick.h / 2)))
+  const finalTopAll = Math.min(Infinity, ...st.filter((s) => s.part === 'JO').flatMap((s) => s.points.map((p) => p.y - s.thickness * thick.h / 2)))
+  // 곁줄기 바로 아래에 있는 받침 잉크의 윗변. 「원」의 ㄴ처럼 받침 세로줄기가 곁줄기 왼쪽에 비켜 서 있으면 그 꼭대기는 세지 않는다
+  // (900 뿌리 평균 「원」: 곁줄기 61.6이 ㄴ 세로줄기 꼭대기 67.7 옆 빈 속 위에 선다. 예전에는 받침 전체 윗변을 써서 곁줄기를 보 높이로 올렸다).
+  const finalTopUnder = (l: number, r: number) => {
+    let top = Infinity
+    for (const f of st) {
+      if (f.part !== 'JO') continue
+      const hv = f.thickness * thick.v / 2, hh = f.thickness * thick.h / 2
+      const pts = f.points
+      for (let i = 0; i < Math.max(1, pts.length - 1); i++) {
+        const a = pts[i], b = pts[Math.min(i + 1, pts.length - 1)]
+        if (Math.max(a.x, b.x) + hv <= l || Math.min(a.x, b.x) - hv >= r) continue
+        top = Math.min(top, Math.min(a.y, b.y) - hh)
+      }
+    }
+    return top
+  }
   for (const [k, s] of st.entries()) {
     if (s.part !== 'JU_V' || !flat(s)) continue
     const left = Math.min(s.points[0].x, s.points[1].x), dy = Math.abs(s.points[0].y - by)
     if (left >= bRight) continue
+    const finalTop = finalTopUnder(left, Math.max(s.points[0].x, s.points[1].x))
     const need = (bar.s.thickness + s.thickness) * thick.h / 2 + G - dy
     if (need <= 1e-9) continue
     // 곁줄기가 보 아래에 있으면 보를 자르지 않고 곁줄기를 틈만큼 내린다 — 폰트는 ㅜ 보가 길고 곁줄기가 그 아래에 선다
     // (뭐 · 워 보 길이 ÷ 글자 폭: 폰트 900 0.74~0.78, 자르던 때 0.58. 하니무스 2026-11-27 "뭐에서 ㅜ가 짧거든").
     const low = s.points[0].y + need + s.thickness * thick.h / 2
     // 받침이 있으면 받침 윗변과도 틈을 남길 때만 내린다 — 「뭘」처럼 보 · 곁줄기 · 받침이 한 덩어리로 뭉치지 않게.
-    if (s.points[0].y > by && low <= pillarBottom && low + G <= finalTop) {
+    // 받침이 있는 글자는 틈을 벌리려고 더 내리지 않는다 — 곁줄기가 기둥 맨 밑까지 내려가 발처럼 보인다. 아래 `armUnder`가 제자리에 둔다(보와 닿음).
+    if (s.points[0].y > by && low <= pillarBottom && low + G <= finalTop && (off('armUnder') || !Number.isFinite(finalTopAll))) {
       out[k] = { ...s, points: s.points.map((p) => ({ ...p, y: p.y + need })), anchors: s.anchors.map((p) => ({ ...p, y: p.y + need, ...(p.handleIn ? { handleIn: { ...p.handleIn, y: p.handleIn.y + need } } : {}), ...(p.handleOut ? { handleOut: { ...p.handleOut, y: p.handleOut.y + need } } : {}) })) }
       continue
     }
@@ -476,7 +494,7 @@ function cutBarBeforeSide(st: StackStroke[], thick: StackThick, G: number): Stac
   // ㅜ 짧은기둥은 받침 윗변과 고른 틈을 남기고 끝난다(「뭘」에서 ㄹ 윗줄에 붙던 것).
   for (const [k, s] of out.entries()) {
     if (s.part !== 'JU_H' || flat(s) || s.points.length !== 2 || Math.abs(s.points[1].x - s.points[0].x) > 1e-6) continue
-    const end = finalTop - G, lowY = Math.max(s.points[0].y, s.points[1].y)
+    const end = finalTopAll - G, lowY = Math.max(s.points[0].y, s.points[1].y)
     if (lowY <= end || end <= by + bar.s.thickness * thick.h / 2) continue
     out[k] = { ...s, points: s.points.map((p) => (p.y === lowY ? { ...p, y: end } : p)), anchors: s.anchors.map((p) => (Math.abs(p.y - lowY) < 1e-9 ? { ...p, y: end } : p)) }
   }
@@ -606,6 +624,9 @@ function keepCounters(st: StackStroke[], st0: readonly StackStroke[], G: number,
   const runsNow = runsOf(st)
   for (let i = 0; i < runsNow.length; i++) for (let j = i + 1; j < runsNow.length; j++) {
     if (runsNow[i].s !== runsNow[j].s && runDist(runsNow[i], runsNow[j]) < 0.5 * Math.min(st[runsNow[i].s].thickness, st[runsNow[j].s].thickness)) joined.add(`${i}|${j}`)
+    // ㅝ · ㅞ 곁줄기가 보 아래에 닿아 선 것(`armUnder`)도 이어진 것이다 — 잉크가 겹치면 사이에 지킬 흰 속이 없다(「원」 가로획이 0.69배로 가늘어졌다).
+    else if (!off('armUnder') && new Set([st[runsNow[i].s].part, st[runsNow[j].s].part]).size === 2 && [st[runsNow[i].s].part, st[runsNow[j].s].part].every((q) => q === 'JU_H' || q === 'JU_V')
+      && runDist(runsNow[i], runsNow[j]) < 0.5 * (st[runsNow[i].s].thickness + st[runsNow[j].s].thickness) * thick.v) joined.add(`${i}|${j}`)
   }
   const box0 = inkBox(st, thick), width0 = box0.x1 - box0.x0, cx = (box0.x0 + box0.x1) / 2
   const shortOf = (s: StackStroke[], y: Yield) => facesOf(s, runsOf(s), thick, y, joined, G, inner0, apart).filter((f) => f.white < f.want - 1e-6)
