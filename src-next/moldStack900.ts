@@ -579,6 +579,12 @@ function keepCounters(st: StackStroke[], st0: readonly StackStroke[], G: number,
   for (let i = 0; i < runs0.length; i++) for (let j = i + 1; j < runs0.length; j++) {
     if (runDist(runs0[i], runs0[j]) < 0.5 * Math.min(st0[runs0[i].s].thickness, st0[runs0[j].s].thickness)) joined.add(`${i}|${j}`)
   }
+  // 옮긴 뒤 한 줄로 이어 붙은 쌍(ㅞ · ㅝ의 ㅜ 보와 곁줄기 — `cutBarBeforeSide`가 곁줄기를 보 높이로 올린다)도 이어진 것이다.
+  // 마주 선 속으로 세면 틈이 늘 모자라, 그 자소뿐 아니라 다른 자소 가로획까지 바닥으로 가늘어졌다(하니무스 2026-12-04 「뷁에서 ㅜ가 너무 얇다」).
+  const runsNow = runsOf(st)
+  for (let i = 0; i < runsNow.length; i++) for (let j = i + 1; j < runsNow.length; j++) {
+    if (runsNow[i].s !== runsNow[j].s && runDist(runsNow[i], runsNow[j]) < 0.5 * Math.min(st[runsNow[i].s].thickness, st[runsNow[j].s].thickness)) joined.add(`${i}|${j}`)
+  }
   const box0 = inkBox(st, thick), width0 = box0.x1 - box0.x0, cx = (box0.x0 + box0.x1) / 2
   const shortOf = (s: StackStroke[], y: Yield) => facesOf(s, runsOf(s), thick, y, joined, G, inner0, apart).filter((f) => f.white < f.want - 1e-6)
   const center = (s: StackStroke[]) => { const b = inkBox(s, thick), d = cx - (b.x0 + b.x1) / 2; return s.map((x) => mapStroke(x, (p) => ({ x: p.x + d, y: p.y }))) }
