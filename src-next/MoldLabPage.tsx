@@ -1395,7 +1395,8 @@ function seamProbeOf(syllable: DecomposedSyllable, effective: GlobalStyle, molde
     // 처음 자리 → 그 값을 잇는 곧은 길에서 닿기 전 가장 먼 곳. 그 값이 통째로 되면(거의 늘 그렇다) 두 번만 잰다.
     const kx = shiftKey(layout, 'x'), ky = shiftKey(layout, 'y')
     const at = (t: number): Shifts => ({ [kx]: x * t, [ky]: y * t })
-    const fits = (t: number) => deficit(at(t)) <= 1e-6
+    // 끄는 쪽(섬)과 같은 눈금으로 잰다: 식 D의 화소 흔들림 한 칸은 봐준다. 안 봐주면 처음 틈을 그대로 지켜야 하는 글자가 아예 안 따라온다(하니무스 2026-12-04 「급」 위아래가 다름).
+    const fits = (t: number) => deficit(at(t)) <= SEAM_SLACK
     if (fits(1) && fits(0.5)) return at(1)
     let lo = 0, hi = 1
     for (let i = 0; i < 6; i++) { const mid = (lo + hi) / 2; if (fits(mid)) lo = mid; else hi = mid }
