@@ -57,7 +57,7 @@ type Pt = readonly [number, number]
 /** 이보다 가까우면 붙어 있는 쌍(꺾임 · 이은 획). 그런 쌍은 틈 대신 벌어짐(`open`)으로 잰다. */
 const TOUCHING = 0.004
 /** 획 하나: 중심선(글자 칸 좌표) · 두께 · 앵커 자리(다리 = 앵커에서 앵커까지). */
-export interface InkStroke { part: Part; points: readonly { x: number; y: number }[]; anchors?: ReadonlySet<number>; thickness: number; closed?: boolean; /** 열린 끝이 각진 끝(butt)이면 잉크가 끝점에서 멈춘다. 아니면 반 두께 더 나간다. */ butt?: boolean }
+export interface InkStroke { part: Part; points: readonly { x: number; y: number }[]; anchors?: ReadonlySet<number>; thickness: number; closed?: boolean; /** 열린 끝이 각진 끝(butt)이면 잉크가 끝점에서 멈춘다. 아니면 반 두께 더 나간다. */ butt?: boolean; /** 끝이 다른 자소에 닿아도 되는 줄기(꼭지 · 곁줄기 · ㄱ 내림). 첫닿자 ↔ 홀자 쌍에서만 본다. */ soft?: boolean }
 interface Quad { leg: string; stroke: number; index: number; of: number; closed: boolean; thickness: number; pts: readonly [Pt, Pt, Pt, Pt]; min: Pt; max: Pt }
 
 interface Leg { pts: Pt[]; thickness: number }
@@ -113,7 +113,11 @@ function quadGap(p: Quad, q: Quad): { d: number; at: Pt } {
 }
 
 /** `open`: 붙어 있는 다리 쌍(꺾임 · 이은 획)의 벌어짐 — 한 다리의 먼 끝에서 다른 다리까지 남은 잉크 틈. 닿자가 눌려 꺾임이 접히거나 곁줄기가 사라지는 것을 잡는다. */
-export interface Clear { gap: number; open?: number; at: Pt; floor: number; parts: readonly [Part, Part] }
+export interface Clear { gap: number; open?: number; at: Pt; floor: number; parts: readonly [Part, Part]; /** 첫닿자 ↔ 홀자 쌍이고 한쪽이 닿아도 되는 줄기다. */ soft?: boolean }
+/** 바닥: 값 하나이거나 쌍마다 다른 값. */
+export type Floor = number | ((clear: Clear) => number)
+const floorOf = (floor: Floor | undefined, clear: Clear) => (typeof floor === 'function' ? floor(clear) : floor ?? clear.floor)
+const softOf = (a: InkStroke, b: InkStroke) => (a.soft || b.soft) && ((a.part === 'CH' && b.part === 'JU') || (a.part === 'JU' && b.part === 'CH')) || undefined
 const toLine = (p: Pt, line: readonly Pt[]) => { let best = Infinity; for (let i = 0; i + 1 < line.length; i++) best = Math.min(best, pointSeg(p, line[i], line[i + 1]).d); return best }
 function openingOf(a: Leg, b: Leg): { d: number; at: Pt } {
   const far = (leg: Leg, other: Leg) => { const ends = [leg.pts[0], leg.pts[leg.pts.length - 1]].map((p) => ({ p, d: toLine(p, other.pts) })); return ends[0].d > ends[1].d ? ends[0] : ends[1] }
@@ -140,32 +144,34 @@ export function clearanceOf(strokes: readonly InkStroke[]): Map<string, Clear> {
     const apart = Math.hypot(Math.max(0, p.min[0] - q.max[0], q.min[0] - p.max[0]), Math.max(0, p.min[1] - q.max[1], q.min[1] - p.max[1]))
     if (had && apart >= had.gap) continue
     const got = quadGap(p, q)
-    if (!had || got.d < had.gap) out.set(key, { gap: got.d, at: got.at, floor: engineGapOf(Math.max(p.thickness, q.thickness)), parts: [strokes[p.stroke].part, strokes[q.stroke].part] })
+    if (!had || got.d < had.gap) out.set(key, { gap: got.d, at: got.at, floor: engineGapOf(Math.max(p.thickness, q.thickness)), parts: [strokes[p.stroke].part, strokes[q.stroke].part], soft: softOf(strokes[p.stroke], strokes[q.stroke]) })
   }
   for (const [key, clear] of out) if (clear.gap < TOUCHING) joined.add(key)
   for (const key of joined) {
     const [a, b] = key.split('|'), la = legs.get(a), lb = legs.get(b)
     if (!la || !lb) continue
     const open = openingOf(la, lb), had = out.get(key)
-    out.set(key, { gap: had?.gap ?? 0, open: open.d, at: had && had.gap >= TOUCHING ? had.at : open.at, floor: engineGapOf(Math.max(la.thickness, lb.thickness)), parts: [strokes[Number(a.split(':')[0])].part, strokes[Number(b.split(':')[0])].part] })
+    out.set(key, { gap: had?.gap ?? 0, open: open.d, at: had && had.gap >= TOUCHING ? had.at : open.at, floor: engineGapOf(Math.max(la.thickness, lb.thickness)), parts: [strokes[Number(a.split(':')[0])].part, strokes[Number(b.split(':')[0])].part], soft: softOf(strokes[Number(a.split(':')[0])], strokes[Number(b.split(':')[0])]) })
   }
   return out
 }
 
 
 /** 여유 = 지금 틈 − 지켜야 할 틈(min(바닥, 처음 틈)). 처음부터 붙은 쌍은 벌어짐으로 잰다. 잴 것이 없으면 null. */
-function slackOf(clear: Clear, first: Clear | undefined, floor?: number): number | null {
+function slackOf(clear: Clear, first: Clear | undefined, floor?: Floor): number | null {
   if (!first) return null
   // 붙어 있던 쌍이 떨어졌으면(곁줄기가 다 줄어 기둥 밖으로) 벌어짐 0으로 친다.
-  if (first.gap < TOUCHING) return first.open === undefined ? null : (clear.open ?? 0) - Math.min(floor ?? clear.floor, first.open)
-  return clear.gap - Math.min(floor ?? clear.floor, first.gap)
+  // 닿아도 되는 줄기가 처음부터 닿아 있다가 떨어지는 것은 괜찮다(ㄱ 내림 끝 ↔ 보).
+  if (first.gap < TOUCHING && clear.soft && clear.open === undefined) return clear.gap
+  if (first.gap < TOUCHING) return first.open === undefined ? null : (clear.open ?? 0) - Math.min(floorOf(floor, clear), first.open)
+  return clear.gap - Math.min(floorOf(floor, clear), first.gap)
 }
 
 /**
  * 처음(`rest`)보다 나빠진 가장 큰 모자람: 쌍마다 지켜야 할 틈 = min(바닥, 처음 틈). 그보다 좁으면 모자란 만큼.
  * `floor`를 주면 엔진 바닥 대신 그 값(최소 틈 손잡이).
  */
-export function deficitOf(now: ReadonlyMap<string, Clear>, rest: ReadonlyMap<string, Clear>, floor?: number, only?: (parts: readonly [Part, Part]) => boolean): { deficit: number; at: Pt | null; parts: readonly [Part, Part] | null } {
+export function deficitOf(now: ReadonlyMap<string, Clear>, rest: ReadonlyMap<string, Clear>, floor?: Floor, only?: (parts: readonly [Part, Part]) => boolean): { deficit: number; at: Pt | null; parts: readonly [Part, Part] | null } {
   let worst = 0, at: Pt | null = null, parts: readonly [Part, Part] | null = null
   for (const [key, clear] of now) {
     const first = rest.get(key)
@@ -176,14 +182,14 @@ export function deficitOf(now: ReadonlyMap<string, Clear>, rest: ReadonlyMap<str
   // 붙어 있던 쌍이 아예 없어졌으면(다리 길이 0 — 곁줄기가 사라짐) 벌어짐 0으로 친다.
   for (const [key, first] of rest) {
     if (now.has(key) || first.gap >= TOUCHING || first.open === undefined || (only && !only(first.parts))) continue
-    const need = Math.min(floor ?? first.floor, first.open)
+    const need = Math.min(floorOf(floor, first), first.open)
     if (need > worst + 1e-9) { worst = need; at = first.at; parts = first.parts }
   }
   return { deficit: worst, at, parts }
 }
 
 /** 지금 가장 빠듯한 곳(여유 = 틈 − 지켜야 할 틈이 가장 작은 쌍). 멈췄을 때 「막은 곳」으로 보여 준다. */
-export function tightestOf(now: ReadonlyMap<string, Clear>, rest: ReadonlyMap<string, Clear>, floor?: number, only?: (parts: readonly [Part, Part]) => boolean): { at: Pt; parts: readonly [Part, Part]; gap: number; room: number } | null {
+export function tightestOf(now: ReadonlyMap<string, Clear>, rest: ReadonlyMap<string, Clear>, floor?: Floor, only?: (parts: readonly [Part, Part]) => boolean): { at: Pt; parts: readonly [Part, Part]; gap: number; room: number } | null {
   let best: { at: Pt; parts: readonly [Part, Part]; gap: number; room: number } | null = null, slack = Infinity
   for (const [key, clear] of now) {
     const first = rest.get(key)

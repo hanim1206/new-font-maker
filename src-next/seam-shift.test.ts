@@ -89,4 +89,21 @@ describe('획 사이 거리', () => {
     expect(got.shifts[shiftKey(VJ, 'y')]).toBeCloseTo(0.2)
     expect(got.stopped).toBe('x')
   })
+
+  describe('닿아도 되는 줄기(꼭지 · 곁줄기)', () => {
+    const bar = (y: number, soft?: boolean): InkStroke => ({ part: 'JU', points: [{ x: 0.5, y }, { x: 0.5, y: y + 0.2 }], thickness: 0.04, butt: true, soft })
+    const cho: InkStroke = { part: 'CH', points: [{ x: 0.2, y: 0.3 }, { x: 0.8, y: 0.3 }], thickness: 0.04, butt: true }
+    const floor = (clear: { soft?: boolean }) => (clear.soft ? 0.005 : 0.04)
+    it('첫닿자 ↔ 홀자 쌍만 soft로 읽고, 그 쌍은 낮은 바닥까지 간다', () => {
+      const rest = clearanceOf([cho, bar(0.42, true)]), near = clearanceOf([cho, bar(0.33, true)])
+      expect([...near.values()][0].soft).toBe(true)
+      expect(deficitOf(near, rest, floor).deficit).toBe(0)
+      const hard = clearanceOf([cho, bar(0.33)])
+      expect(deficitOf(hard, clearanceOf([cho, bar(0.42)]), floor).deficit).toBeGreaterThan(0.02)
+    })
+    it('처음부터 닿아 있던 soft 쌍이 떨어지는 것은 모자람이 아니다', () => {
+      const rest = clearanceOf([cho, bar(0.321, true)]), apart = clearanceOf([cho, bar(0.4, true)])
+      expect(deficitOf(apart, rest, floor).deficit).toBe(0)
+    })
+  })
 })

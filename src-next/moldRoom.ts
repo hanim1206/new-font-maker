@@ -136,6 +136,17 @@ function closedOf(m: Mask, family: RoomFamily): number {
   }
   return all ? hit / all : 0
 }
+/** 줄기 하나로 치는 폭(두께의 배수, 임시): 아래 끝 띠의 잉크 폭이 이 안이면 「줄기 끝」이다. ㅅ · ㅈ처럼 다리 둘이 내려오면 넘는다. */
+export const STEM_TIP_WIDTH = 1.5
+/** 첫닿자 아래 끝(높이의 10% 띠)이 줄기 하나의 끝인가 — ㄱ · ㅋ의 내림. 띠에 잉크가 있는 열 수 ≤ 두께 × `STEM_TIP_WIDTH`. */
+function stemTipOf(m: Mask, strokes: readonly HaloStroke[]): boolean {
+  const thick = Math.max(0, ...strokes.filter((s) => s.part === 'CH').map((s) => s.thickness * (s.thick?.v ?? 1))) * PX
+  if (!thick) return false
+  const from = m.y1 - Math.floor(0.1 * (m.y1 - m.y0))
+  let cols = 0
+  for (let x = m.x0; x <= m.x1; x++) for (let y = from; y <= m.y1; y++) if (m.on[y * GRID + x]) { cols++; break }
+  return cols <= STEM_TIP_WIDTH * thick
+}
 function stemColumns(V: Uint8Array, m: Mask) {
   let maxCol = 0
   const col = new Int32Array(GRID)
@@ -161,6 +172,8 @@ export interface RoomFit {
   gapMin: number
   /** 틈 최소값이 민 양(px, 0이면 안 밂). */
   pushed: number
+  /** 첫닿자 홀자 쪽 끝이 줄기 하나의 끝(ㄱ 내림) — 틈 최소값을 안 걸고 닿는 것까지 둔다. */
+  tip: boolean
 }
 
 /**
@@ -210,7 +223,10 @@ export function roomFit(syllable: Pick<DecomposedSyllable, 'choseong' | 'jungseo
   const wall = A + ROOM_ARM * (B - A), c = visOf(ch, family === 'side' ? 'x' : 'y')
   // 보이는 가운데를 옮기는 양 = 상자를 옮기는 양(모양 그대로 옮김).
   let move = main ? start + fit.r * (wall - start) - c : 0
-  const gapMin = gapMinOf(opennessOfClosed(closedOf(ch, family)), t)
+  // 틈 최소값은 첫닿자 ↔ 기둥 · 보 사이에만 건다(하니무스 2026-12-04, 거북이 「틈 규칙 C040 새 가르기로 다시」). 꼭지 · 곁줄기는 애초에 안 잰다(A = 큰 줄기).
+  // ㄱ · ㅋ 내림처럼 닿자의 홀자 쪽 끝이 줄기 하나의 끝이면 보에 닿아도 된다(겹치지만 않게) — 본문 고딕이 그 칸을 일부러 붙인다.
+  const tip = family !== 'side' && !off('gapTip') && stemTipOf(ch, strokes)
+  const gapMin = tip ? 0 : gapMinOf(opennessOfClosed(closedOf(ch, family)), t)
   let pushed = 0
   if (gapOn && A - (hi + move) < gapMin) { const to = A - gapMin - hi; pushed = move - to; move = to }
   if (family === 'side') dx = move; else dy = move
@@ -251,7 +267,7 @@ export function roomFit(syllable: Pick<DecomposedSyllable, 'choseong' | 'jungseo
       }
     }
   }
-  return { family, dx: dx / PX, dy: dy / PX, finalDx, finalDy, start: start - PAD, wall: wall - PAD, pillar: A - PAD, center: c - PAD, ratio: fit.r, gap: A - (hi + move), gapMin, pushed }
+  return { family, dx: dx / PX, dy: dy / PX, finalDx, finalDy, start: start - PAD, wall: wall - PAD, pillar: A - PAD, center: c - PAD, ratio: fit.r, gap: A - (hi + move), gapMin, pushed, tip }
 }
 
 type Boxes = Partial<Record<Part, BoxConfig>>

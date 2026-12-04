@@ -1352,6 +1352,11 @@ const ISLAND_KNOT = 8
 const SHIFT_MIN_SIDE = 0.02
 /** 이음을 옮길 때 지키는 틈(자소 사이 · 자소 속 · 벌어짐 모두): C040의 틈 최소값(400, 약 11px ÷ 260). 처음부터 더 좁은 곳은 처음 틈을 지킨다. 칸 크기 배수로는 안 막는다(하니무스 2026-12-04 「0.6배는 너무 보수적」). */
 const SEAM_GAP_MIN = GAP_MIN[400] / PX
+/** 닿아도 되는 줄기(꼭지 · 곁줄기 · ㄱ 내림 끝 ↔ 첫닿자)의 바닥: 겹치지만 않게(봐주는 한 칸 + 반 칸). 틈 최소값은 첫닿자 ↔ 기둥 · 보에만 건다(하니무스 2026-12-04). */
+const SEAM_TOUCH = 1.5 / PX
+/** 임시: 홀자의 가장 긴 줄기에 견주어 이보다 짧으면 꼭지 · 곁줄기로 친다. */
+const SEAM_STUB = 0.5
+const seamFloor = (clear: Clear) => (clear.soft && !off('gapTip') ? SEAM_TOUCH : SEAM_GAP_MIN)
 /** 끄는 동안 한 번에 재 보는 걸음(이보다 길면 잘게 나눠 걷는다)과, 막힌 방향을 다시 두드려 보는 걸음. */
 const SEAM_STEP = 0.02, SEAM_TOE = 0.004
 const SEAM_SLACK = 1 / PX
@@ -1374,17 +1379,22 @@ function seamProbeOf(syllable: DecomposedSyllable, effective: GlobalStyle, molde
       const floorOf = (first: number) => Math.min(first, SHIFT_MIN_SIDE) - 1e-9
       if (was && (box.width < floorOf(was.width) || box.height < floorOf(was.height))) return null
     }
-    const boxes = ROOM_RULE() ? roomBoxes(shifted, roomFit(syllable, haloStrokesOf(syllable, shifted, effective, m), 0)) : shifted
+    const fit = ROOM_RULE() ? roomFit(syllable, haloStrokesOf(syllable, shifted, effective, m), 0) : null
+    const boxes = fit ? roomBoxes(shifted, fit) : shifted
     const strokes: InkStroke[] = resolveGlyphInkPrimitives({ bendEase: bendEaseNow(), syllable, placement: { kind: 'boxes', boxes }, weightMultiplier: m, globalLinecap: effective.linecap, globalLinejoin: effective.linejoin, horizontalInkBounds: { min: 0, max: 1 }, strokeStyle: effective.strokeStyle, openEndAlign: true })
       .primitives.map((primitive) => {
         const flat = flattenStrokeCenterlineWithAnchors(primitive.stroke as StrokeDataV2, primitive.box as BoxConfig)
         return { part: primitive.source.part, points: flat.points, anchors: flat.anchorIndices, thickness: primitive.stroke.thickness * m, closed: primitive.stroke.closed, butt: primitive.effectiveLinecap === 'butt' }
       })
+    // 닿아도 되는 줄기: 홀자에서 가장 긴 줄기의 절반(SEAM_STUB, 임시)보다 짧은 것(꼭지 · 곁줄기)과, 식 D가 「내림 끝」으로 본 첫닿자.
+    const reach = (stroke: InkStroke) => { const xs = stroke.points.map((pt) => pt.x), ys = stroke.points.map((pt) => pt.y); return Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) }
+    const longest = Math.max(0, ...strokes.filter((stroke) => stroke.part === 'JU').map(reach))
+    for (const stroke of strokes) stroke.soft = stroke.part === 'JU' ? reach(stroke) < SEAM_STUB * longest : stroke.part === 'CH' && !!fit?.tip
     return clearanceOf(strokes)
   }
   const rest = clearAt(NO_SHIFTS)
   // 못 가는 자리(칸이 뒤집히거나 바닥보다 얇음)는 끝없이 모자란 것으로 친다 — 어디서 출발했든 그쪽으로는 못 간다.
-  const deficit = (shifts: Shifts) => { const now = clearAt(shifts); return now && rest ? deficitOf(now, rest, SEAM_GAP_MIN).deficit : Infinity }
+  const deficit = (shifts: Shifts) => { const now = clearAt(shifts); return now && rest ? deficitOf(now, rest, seamFloor).deficit : Infinity }
   /**
    * 이 글자가 실제로 받는 값. 이음 값은 같은 짜임 글자가 같이 쓰지만, 글자마다 제 획이 닿기 직전까지만 따라간다(처음 자리에서 그 값 쪽으로 가다 멈춘 곳).
    * 그래서 한 글자에서 끝까지 끌어도 더 빽빽한 글자가 깨지지 않는다(하니무스 2026-12-04 오류 제보: 심에서 끌자 며 · 지가 깨짐).
@@ -1493,7 +1503,7 @@ function SeamIsland({ char, drawn, edits, look, shifts: saved, setShifts, onBegi
     // 막은 곳 고리: 자리가 바뀌었거나 처음 막혔을 때만 다시 찾는다.
     if (!stopped) { if (ring.current) { ring.current = null; setHl({ axes: d.axes, stop: null }) } return }
     if (same && ring.current) return
-    const clear = probe.rest ? probe.clearAt(now) : null, where = clear && probe.rest ? tightestOf(clear, probe.rest, SEAM_GAP_MIN) : null
+    const clear = probe.rest ? probe.clearAt(now) : null, where = clear && probe.rest ? tightestOf(clear, probe.rest, seamFloor) : null
     ring.current = where?.at ?? null
     setHl({ axes: d.axes, stop: ring.current })
   }
