@@ -36,6 +36,8 @@ export const ROOM_ARM = 0.2
 export const VIS_LAMBDA = 0.5
 /** 틈 최소값(px). 400은 트임과 상관없이 11, 900은 닿자 홀자 쪽 면이 닫힌 정도로 셋(고양이 open4.py, 뿌리 넷). */
 export const GAP_MIN = { 400: 11, 900: { closed: 6, half: 4, open: 3.4 } } as const
+/** 임시: 굵을 때 받침이 식 D로 올라가며 위 잉크와 남기는 틈(px). 새 값을 짓지 않고 900 닫힘 틈 최소값을 빌렸다(기둥 밑과 받침 가로줄기는 면끼리 마주 본다). */
+const FINAL_TOUCH = GAP_MIN[900].closed
 /** 닫힘 문턱(고양이 openness.py, 임시): 0.6 넘으면 닫힘, 0.25 넘으면 반트임. */
 const CLOSED_AT = 0.6, HALF_AT = 0.25
 
@@ -263,6 +265,21 @@ export function roomFit(syllable: Pick<DecomposedSyllable, 'choseong' | 'jungseo
           const wallF = -(Aup + ROOM_ARM * (low - Aup)), startF = fy.s - PAD
           const target = startF + fy.r * (wallF - startF)
           finalDy = -(target - -visOf(jo, 'y')) / PX
+          // 받침은 위 잉크에 닿도록 올라가지 않는다: 같은 세로줄에서 마주 보는 틈(받침 윗변 ↔ 그 위 가장 가까운 잉크)이 `FINAL_TOUCH`보다 좁아지면 거기서 멈춘다. 처음부터 더 좁으면 안 올린다. 굵을 때만(t > 0) — 처음 굵기 글자는 그대로다.
+          // 식 D는 섞임 · 아래 짜임에서 보(넓은 가로줄기)를 보고 받침을 올리므로, 받침 칸이 낮아지면 기둥 밑에 닿았다(다람쥐 검수 2026-12-04: 굵기 15 「줙」).
+          if (!off('finalTouch') && t > 0 && finalDy < 0) {
+            let room = Infinity
+            for (let x = jo.x0; x <= jo.x1; x++) {
+              let top = -1
+              for (let y = jo.y0; y <= jo.y1; y++) if (jo.on[y * GRID + x]) { top = y; break }
+              if (top < 0) continue
+              for (let y = top - 1; y >= 0 && top - y - 1 < room; y--) {
+                const cy = y - mdy, cx = x - mdx
+                if (V[y * GRID + x] || (cy >= 0 && cy < GRID && cx >= 0 && cx < GRID && ch.on[cy * GRID + cx])) { room = top - y - 1; break }
+              }
+            }
+            if (room + finalDy * PX < FINAL_TOUCH) finalDy = Math.min(0, -(room - FINAL_TOUCH) / PX)
+          }
         }
       }
     }

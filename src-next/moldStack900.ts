@@ -469,6 +469,17 @@ function cutBarBeforeSide(st: StackStroke[], thick: StackThick, G: number): Stac
     if (lowY <= end || end <= by + bar.s.thickness * thick.h / 2) continue
     out[k] = { ...s, points: s.points.map((p) => (p.y === lowY ? { ...p, y: end } : p)), anchors: s.anchors.map((p) => (Math.abs(p.y - lowY) < 1e-9 ? { ...p, y: end } : p)) }
   }
+  // 보를 ㅜ 짧은기둥 바깥선(`floor`)까지만 끊을 수 있어 곁줄기 왼끝과 고른 틈이 안 남으면, 보 높이에 선 곁줄기 왼끝을 그만큼 물린다.
+  // 안 물리면 보와 곁줄기가 한 줄로 이어져 곁줄기가 안 보인다(다람쥐 검수 2026-12-04: 굵기 15 「줙」을 왼쪽 위로 끌면 「쥑」처럼 읽힘).
+  const reachOf = (t: number) => t / 2 * Math.max(0, thick.v - thick.h)
+  for (const [k, s] of out.entries()) {
+    if (off('armCut') || s.part !== 'JU_V' || !flat(s)) continue
+    const left = Math.min(s.points[0].x, s.points[1].x), right = Math.max(s.points[0].x, s.points[1].x)
+    if (Math.abs(s.points[0].y - by) >= (bar.s.thickness + s.thickness) * thick.h / 2 + G - 1e-9) continue
+    const to = Math.min(right, Math.min(cut, bRight) + G + reachOf(bar.s.thickness) + reachOf(s.thickness))
+    if (to <= left + 1e-9) continue
+    out[k] = { ...s, points: s.points.map((p) => (p.x === left ? { ...p, x: to } : p)), anchors: s.anchors.map((p) => (Math.abs(p.x - left) < 1e-9 ? { ...p, x: to } : p)) }
+  }
   if (cut >= bRight - 1e-9) return out
   out[bar.i] = { ...bar.s, points: bar.s.points.map((p) => (p.x === bRight ? { ...p, x: cut } : p)), anchors: bar.s.anchors.map((p) => (Math.abs(p.x - bRight) < 1e-9 ? { ...p, x: cut } : p)) }
   return out
