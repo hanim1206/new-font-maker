@@ -452,6 +452,17 @@ function cutBarBeforeSide(st: StackStroke[], thick: StackThick, G: number): Stac
       out[k] = { ...s, points: s.points.map((p) => ({ ...p, y: p.y + need })), anchors: s.anchors.map((p) => ({ ...p, y: p.y + need, ...(p.handleIn ? { handleIn: { ...p.handleIn, y: p.handleIn.y + need } } : {}), ...(p.handleOut ? { handleOut: { ...p.handleOut, y: p.handleOut.y + need } } : {}) })) }
       continue
     }
+    // 곁줄기는 보 아래에 둔다 — 보와는 닿아도 되고(하니무스 2026-12-04 「꼭지 · 곁줄기는 닿아도 됨」), 받침 윗변과만 고른 틈을 둔다.
+    // 900 뿌리 평균 「줙」: 보 44.7, 곁줄기 54.7(보와 겹쳐 붙음), 받침 위 66.5. 예전에는 보 높이로 올려 옆에 세웠다(`armUnder` 끄면 예전).
+    if (!off('armUnder') && s.points[0].y > by) {
+      const y = Math.min(s.points[0].y, finalTop - G - s.thickness * thick.h / 2)
+      // 보보다 곁줄기 반 두께도 못 내려가면 한 줄로 뭉쳐 곁줄기가 안 읽힌다(임시 문턱) — 그때만 예전처럼 보 옆에 세운다.
+      if (y > by + s.thickness * thick.h / 2) {
+        const d = y - s.points[0].y
+        if (Math.abs(d) > 1e-9) out[k] = { ...s, points: s.points.map((p) => ({ ...p, y: p.y + d })), anchors: s.anchors.map((p) => ({ ...p, y: p.y + d, ...(p.handleIn ? { handleIn: { ...p.handleIn, y: p.handleIn.y + d } } : {}), ...(p.handleOut ? { handleOut: { ...p.handleOut, y: p.handleOut.y + d } } : {}) })) }
+        continue
+      }
+    }
     // 내릴 자리가 없고 곁줄기가 받침 윗변과 틈이 모자라면(「뭘」 · 「퀄」) 곁줄기를 보 높이로 올려 보 옆에 세운다(보는 그 앞에서 끊는다).
     // 보와 받침 사이에 곁줄기 하나 + 위아래 틈 둘이 안 들어가는 쌓인 글자다 — 폰트도 곁줄기를 보 바로 옆 · 아래에 붙인다.
     if (s.points[0].y > by && s.points[0].y + s.thickness * thick.h / 2 + G > finalTop) {
@@ -475,7 +486,7 @@ function cutBarBeforeSide(st: StackStroke[], thick: StackThick, G: number): Stac
   for (const [k, s] of out.entries()) {
     if (off('armCut') || s.part !== 'JU_V' || !flat(s)) continue
     const left = Math.min(s.points[0].x, s.points[1].x), right = Math.max(s.points[0].x, s.points[1].x)
-    if (Math.abs(s.points[0].y - by) >= (bar.s.thickness + s.thickness) * thick.h / 2 + G - 1e-9) continue
+    if (Math.abs(s.points[0].y - by) >= (off('armUnder') ? (bar.s.thickness + s.thickness) * thick.h / 2 + G - 1e-9 : 1e-6)) continue
     const to = Math.min(right, Math.min(cut, bRight) + G + reachOf(bar.s.thickness) + reachOf(s.thickness))
     if (to <= left + 1e-9) continue
     out[k] = { ...s, points: s.points.map((p) => (p.x === left ? { ...p, x: to } : p)), anchors: s.anchors.map((p) => (Math.abs(p.x - left) < 1e-9 ? { ...p, x: to } : p)) }
