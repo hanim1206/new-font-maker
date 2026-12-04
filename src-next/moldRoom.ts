@@ -36,6 +36,8 @@ export const ROOM_ARM = 0.2
 export const VIS_LAMBDA = 0.5
 /** 틈 최소값(px). 400은 트임과 상관없이 11, 900은 닿자 홀자 쪽 면이 닫힌 정도로 셋(고양이 open4.py, 뿌리 넷). */
 export const GAP_MIN = { 400: 11, 900: { closed: 6, half: 4, open: 3.4 } } as const
+/** 임시: 굵을 때 받침이 식 D로 올라가며 위 잉크와 남기는 틈(px). 새 값을 짓지 않고 900 닫힘 틈 최소값을 빌렸다(기둥 밑과 받침 가로줄기는 면끼리 마주 본다). */
+const FINAL_TOUCH = GAP_MIN[900].closed
 /** 닫힘 문턱(고양이 openness.py, 임시): 0.6 넘으면 닫힘, 0.25 넘으면 반트임. */
 const CLOSED_AT = 0.6, HALF_AT = 0.25
 
@@ -136,6 +138,17 @@ function closedOf(m: Mask, family: RoomFamily): number {
   }
   return all ? hit / all : 0
 }
+/** 줄기 하나로 치는 폭(두께의 배수, 임시): 아래 끝 띠의 잉크 폭이 이 안이면 「줄기 끝」이다. ㅅ · ㅈ처럼 다리 둘이 내려오면 넘는다. */
+export const STEM_TIP_WIDTH = 1.5
+/** 첫닿자 아래 끝(높이의 10% 띠)이 줄기 하나의 끝인가 — ㄱ · ㅋ의 내림. 띠에 잉크가 있는 열 수 ≤ 두께 × `STEM_TIP_WIDTH`. */
+function stemTipOf(m: Mask, strokes: readonly HaloStroke[]): boolean {
+  const thick = Math.max(0, ...strokes.filter((s) => s.part === 'CH').map((s) => s.thickness * (s.thick?.v ?? 1))) * PX
+  if (!thick) return false
+  const from = m.y1 - Math.floor(0.1 * (m.y1 - m.y0))
+  let cols = 0
+  for (let x = m.x0; x <= m.x1; x++) for (let y = from; y <= m.y1; y++) if (m.on[y * GRID + x]) { cols++; break }
+  return cols <= STEM_TIP_WIDTH * thick
+}
 function stemColumns(V: Uint8Array, m: Mask) {
   let maxCol = 0
   const col = new Int32Array(GRID)
@@ -161,6 +174,8 @@ export interface RoomFit {
   gapMin: number
   /** 틈 최소값이 민 양(px, 0이면 안 밂). */
   pushed: number
+  /** 첫닿자 홀자 쪽 끝이 줄기 하나의 끝(ㄱ 내림) — 틈 최소값을 안 걸고 닿는 것까지 둔다. */
+  tip: boolean
 }
 
 /**
@@ -210,7 +225,10 @@ export function roomFit(syllable: Pick<DecomposedSyllable, 'choseong' | 'jungseo
   const wall = A + ROOM_ARM * (B - A), c = visOf(ch, family === 'side' ? 'x' : 'y')
   // 보이는 가운데를 옮기는 양 = 상자를 옮기는 양(모양 그대로 옮김).
   let move = main ? start + fit.r * (wall - start) - c : 0
-  const gapMin = gapMinOf(opennessOfClosed(closedOf(ch, family)), t)
+  // 틈 최소값은 첫닿자 ↔ 기둥 · 보 사이에만 건다(하니무스 2026-12-04, 거북이 「틈 규칙 C040 새 가르기로 다시」). 꼭지 · 곁줄기는 애초에 안 잰다(A = 큰 줄기).
+  // ㄱ · ㅋ 내림처럼 닿자의 홀자 쪽 끝이 줄기 하나의 끝이면 보에 닿아도 된다(겹치지만 않게) — 본문 고딕이 그 칸을 일부러 붙인다.
+  const tip = family !== 'side' && !off('gapTip') && stemTipOf(ch, strokes)
+  const gapMin = tip ? 0 : gapMinOf(opennessOfClosed(closedOf(ch, family)), t)
   let pushed = 0
   if (gapOn && A - (hi + move) < gapMin) { const to = A - gapMin - hi; pushed = move - to; move = to }
   if (family === 'side') dx = move; else dy = move
@@ -247,11 +265,26 @@ export function roomFit(syllable: Pick<DecomposedSyllable, 'choseong' | 'jungseo
           const wallF = -(Aup + ROOM_ARM * (low - Aup)), startF = fy.s - PAD
           const target = startF + fy.r * (wallF - startF)
           finalDy = -(target - -visOf(jo, 'y')) / PX
+          // 받침은 위 잉크에 닿도록 올라가지 않는다: 같은 세로줄에서 마주 보는 틈(받침 윗변 ↔ 그 위 가장 가까운 잉크)이 `FINAL_TOUCH`보다 좁아지면 거기서 멈춘다. 처음부터 더 좁으면 안 올린다. 굵을 때만(t > 0) — 처음 굵기 글자는 그대로다.
+          // 식 D는 섞임 · 아래 짜임에서 보(넓은 가로줄기)를 보고 받침을 올리므로, 받침 칸이 낮아지면 기둥 밑에 닿았다(다람쥐 검수 2026-12-04: 굵기 15 「줙」).
+          if (!off('finalTouch') && t > 0 && finalDy < 0) {
+            let room = Infinity
+            for (let x = jo.x0; x <= jo.x1; x++) {
+              let top = -1
+              for (let y = jo.y0; y <= jo.y1; y++) if (jo.on[y * GRID + x]) { top = y; break }
+              if (top < 0) continue
+              for (let y = top - 1; y >= 0 && top - y - 1 < room; y--) {
+                const cy = y - mdy, cx = x - mdx
+                if (V[y * GRID + x] || (cy >= 0 && cy < GRID && cx >= 0 && cx < GRID && ch.on[cy * GRID + cx])) { room = top - y - 1; break }
+              }
+            }
+            if (room + finalDy * PX < FINAL_TOUCH) finalDy = Math.min(0, -(room - FINAL_TOUCH) / PX)
+          }
         }
       }
     }
   }
-  return { family, dx: dx / PX, dy: dy / PX, finalDx, finalDy, start: start - PAD, wall: wall - PAD, pillar: A - PAD, center: c - PAD, ratio: fit.r, gap: A - (hi + move), gapMin, pushed }
+  return { family, dx: dx / PX, dy: dy / PX, finalDx, finalDy, start: start - PAD, wall: wall - PAD, pillar: A - PAD, center: c - PAD, ratio: fit.r, gap: A - (hi + move), gapMin, pushed, tip }
 }
 
 type Boxes = Partial<Record<Part, BoxConfig>>
