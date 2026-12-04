@@ -42,6 +42,7 @@ import { thinBudget, thinSyllable, type BudgetStroke } from './moldBudget'
 import { engineGapOf } from './moldGap'
 import { kkokjiSyllable } from './moldKkokji'
 import { GAP_MIN, PX, ROOM_RULE, roomBoxes, roomFit, type RoomFit } from './moldRoom'
+import { PILLAR_RULE, pillarBaseOf, pillarBox, wallsOf } from './moldPillar'
 import { finalBoxes, finalEaseOf, HALO_ENGINE, haloBoxes, haloCorrect, haloFinalFit, haloFit, haloSideOf, haloTopFit, haloTopOf, topBoxes, type HaloFit, type HaloStroke } from './moldHalo'
 import { clampShift, clearanceOf, deficitOf, isShifted, shiftedBoxes, shiftKey, shiftOf as seamShiftOf, tightestOf, type Axis, type Clear, type InkStroke, type Shifts } from './seamShift'
 import { PART_INK, gapAreaD, glyphInkOf, inkMasksOf, knotAt, seamAxesAt, type GlyphInk, type InkMasks } from './gapDragInk'
@@ -146,7 +147,21 @@ function useGlyphBase(char: string, drawn: Drawn | undefined) {
   const avgFloor = off(AVG_FLOOR_SWITCH)
   const formula = level === 2 && off(FORMULA_SWITCH)
   const floorModel = useMemo(() => (!bundle || (level === 3 && !avgFloor) ? undefined : formula ? formulaBundleOf(bundle, avgFloor) : floorBundleOf(bundle, level, avgFloor).bundle), [level, avgFloor, formula, bundle])
-  const { placement, hand } = useContextPlacement(syllable, schema, effective, origin?.layout, floorModel)
+  const { placement: floorPlacement, hand } = useContextPlacement(syllable, schema, effective, origin?.layout, floorModel)
+  // 닿자 너비 식(`moldPillar.ts`): 기둥 둘 글자(ㅐ ㅒ)의 첫닿자 너비를 평균 칸 표 대신 「기둥 하나」 짝 글자에서 셈한다. 자리(틈)는 뒤에서 식 D가 잡는다.
+  // 사용자가 첫닿자를 손으로 옮긴 짜임(`hand`)은 그대로 둔다(C037). 옛 흐림 선 길에서는 안 돈다.
+  const pillarChar = PILLAR_RULE() && ROOM_RULE() && !hand.has('CH') ? pillarBaseOf(char) : null
+  const pillarSyllable = useMemo(() => (pillarChar ? decomposeSyllable(pillarChar, choseong, jungseong, jongseong) : syllable), [pillarChar, choseong, jungseong, jongseong, syllable])
+  const { placement: pillarPlacement } = useContextPlacement(pillarSyllable, schema, effective, origin?.layout, floorModel)
+  const placement = useMemo(() => {
+    if (!pillarChar || floorPlacement.kind !== 'boxes' || pillarPlacement.kind !== 'boxes' || pillarSyllable.layoutType !== syllable.layoutType) return floorPlacement
+    const start = floorPlacement.boxes.CH, m = weightToMultiplier(effective.weight)
+    const rested = roomBoxes(pillarPlacement.boxes, roomFit(pillarSyllable, haloStrokesOf(pillarSyllable, pillarPlacement.boxes, effective, m), 0))
+    const base = wallsOf(haloStrokesOf(pillarSyllable, rested, effective, m))
+    if (!start || !rested.CH || !base) return floorPlacement
+    const box = pillarBox(start, rested.CH, base, (ch) => wallsOf(haloStrokesOf(syllable, { ...floorPlacement.boxes, CH: ch }, effective, m)))
+    return box ? { ...floorPlacement, boxes: { ...floorPlacement.boxes, CH: box } } : floorPlacement
+  }, [pillarChar, floorPlacement, pillarPlacement, pillarSyllable, syllable, effective])
   return { syllable, effective, placement, padding, schema, hand }
 }
 
