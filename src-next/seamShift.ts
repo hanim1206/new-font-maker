@@ -200,8 +200,8 @@ export function tightestOf(now: ReadonlyMap<string, Clear>, rest: ReadonlyMap<st
  */
 /** 막히는 곳을 찾는 걸음(em). 엔진 틈 바닥보다 작게 — 한 걸음에 바닥을 건너뛰지 않는다. */
 const STEP = 0.02
-export function clampShift(start: Shifts, layout: LayoutType, want: Partial<Record<Axis, number>>, deficit: (shifts: Shifts) => number): { shifts: Shifts; stopped: Axis | null } {
-  const base = deficit(start) + 1e-6
+export function clampShift(start: Shifts, layout: LayoutType, want: Partial<Record<Axis, number>>, deficit: (shifts: Shifts) => number, opts?: { /** 넘으면 안 되는 모자람(안 주면 출발 자리의 모자람). 끄는 동안 걸음마다 다시 재면 조금씩 밀리므로 잡은 순간의 값을 준다. */ base?: number; /** 막힌 곳을 좁혀 찾는 횟수(기본 8). */ fine?: number }): { shifts: Shifts; stopped: Axis | null } {
+  const base = (opts?.base ?? deficit(start)) + 1e-6
   let now: Shifts = start, stopped: Axis | null = null
   for (const axis of ['x', 'y'] as const) {
     const d = want[axis]
@@ -213,7 +213,7 @@ export function clampShift(start: Shifts, layout: LayoutType, want: Partial<Reco
     let lo = 0, hi = 0
     for (let i = 1; i <= steps; i++) { if (deficit(at(i / steps)) <= base) lo = i / steps; else { hi = i / steps; break } }
     if (!hi) { now = at(1); continue }
-    for (let i = 0; i < 8; i++) { const mid = (lo + hi) / 2; if (deficit(at(mid)) <= base) lo = mid; else hi = mid }
+    for (let i = 0; i < (opts?.fine ?? 8); i++) { const mid = (lo + hi) / 2; if (deficit(at(mid)) <= base) lo = mid; else hi = mid }
     now = at(lo)
     stopped = axis
   }
