@@ -25,8 +25,8 @@ const ENGINE_SOURCE = ENGINE_FILES.filter((file) => isCode(file) && !isTest(file
 
 /** 엔진이 폴더 밖에서 가져와도 되는 것: 공용 타입뿐, 그것도 타입으로만. */
 const OUTSIDE_TYPES = 'src/types/index.ts'
-/** 폴더 밖에서 엔진을 가져다 써도 되는 파일. 화면에 잇는 일은 따로 승인받는다 — 지금은 없다. */
-const USERS_ALLOWED: string[] = []
+/** 폴더 밖에서 엔진을 가져다 써도 되는 파일. 화면 · 제품에 잇는 일은 따로 승인받는다 — 지금은 검증 도구 하나뿐이다. */
+const USERS_ALLOWED: string[] = ['scripts/form-engine/verify_seat_render.ts']
 /** 건너서라도 닿으면 안 되는 옛 것(파일 이름 조각). */
 const FORBIDDEN = [
   'mold', 'Mold', 'haloPlacement', 'notoModel', 'notoPreset', 'fenceBand', 'seamShift', 'gapDrag', 'strokeLab',
@@ -98,7 +98,7 @@ describe('새 연구 엔진 울타리', () => {
     expect(importsOf(join(ROOT, OUTSIDE_TYPES))).toEqual([])
   })
 
-  it('폴더 밖 어느 파일도 아직 엔진을 가져다 쓰지 않는다(화면 · 제품 · OTF 그대로)', () => {
+  it('폴더 밖에서 엔진을 가져다 쓰는 것은 검증 도구뿐이다(화면 · 제품 · OTF 그대로)', () => {
     const users = ['src', 'src-next', 'tests', 'scripts']
       .map((dir) => join(ROOT, dir))
       .filter((dir) => existsSync(dir))
@@ -142,10 +142,10 @@ describe('차림표', () => {
   it('약속을 어긴 줄이 없다', () => {
     expect(recipeProblems(RECIPE)).toEqual([])
   })
-  it('켠 것은 시작판 하나뿐이다. 식 D를 포함한 나머지는 미정이고 꺼져 있으며 계산도 등록돼 있지 않다', () => {
-    expect(RECIPE.steps.map((step) => step.id)).toEqual(['startBoard', 'size', 'visCenter', 'share', 'gapMin', 'heavy'])
-    expect(RECIPE.steps.filter((step) => step.status === 'ready').map((step) => step.id)).toEqual(['startBoard'])
-    expect(RECIPE.steps.filter((step) => step.id !== 'startBoard' && (step.status !== 'pending' || step.enabled || step.basis || step.data))).toEqual([])
-    expect(Object.keys(STEPS)).toEqual(['startBoard'])
+  it('켠 것은 시작판과 획 앉히기뿐이다. 식 D를 포함한 나머지는 미정이고 꺼져 있으며 계산도 등록돼 있지 않다', () => {
+    expect(RECIPE.steps.map((step) => step.id)).toEqual(['startBoard', 'size', 'visCenter', 'share', 'gapMin', 'heavy', 'seat'])
+    expect(RECIPE.steps.filter((step) => step.status === 'ready').map((step) => step.id)).toEqual(['startBoard', 'seat'])
+    expect(RECIPE.steps.filter((step) => !['startBoard', 'seat'].includes(step.id) && (step.status !== 'pending' || step.enabled || step.basis || step.data))).toEqual([])
+    expect(Object.keys(STEPS)).toEqual(['startBoard', 'seat'])
   })
 })

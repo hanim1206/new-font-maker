@@ -1,3 +1,5 @@
 export { compose, RECIPE, recipeProblems, STEPS } from './compose'
+export { inkExtent, seat, seatInk, SEAT_TECHNICAL } from './seat'
+export type { Seat, SeatFit, SeatLimits } from './seat'
 export { START_BOARD, startBoard } from './startBoard'
 export type { Boxes, EngineState, GlyphInput, GlyphResult, MaterialRef, Materials, Recipe, StepContext, StepFn, StepOutcome, StepSpec, StepStatus, StepTrace } from './types'

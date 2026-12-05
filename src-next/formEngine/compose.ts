@@ -1,13 +1,14 @@
 import type { BoxConfig, Part } from '../../src/types'
 import spec from './recipe.json'
+import { seat } from './seat'
 import { startBoard } from './startBoard'
 import type { Boxes, EngineState, GlyphInput, GlyphResult, Materials, Recipe, StepFn, StepSpec, StepStatus, StepTrace } from './types'
 
 /** 차림표(단계 차례 · 승인 근거 · 재료 판). 켤 수 있는 것은 여기 적힌 줄뿐이다. */
 export const RECIPE = spec as Recipe
 
-/** 단계 계산의 등록부. 승인된 식이 생길 때 한 줄씩 는다. 지금은 시작판 하나다 — 나머지 단계는 미정이다. */
-export const STEPS: Readonly<Record<string, StepFn>> = { startBoard }
+/** 단계 계산의 등록부. 승인된 식이 생길 때 한 줄씩 는다. 지금은 시작판과 획 앉히기다 — 나머지 단계는 미정이다. */
+export const STEPS: Readonly<Record<string, StepFn>> = { startBoard, seat }
 
 /** sha256을 16진수로 적은 글자 수. */
 const SHA256_HEX_LENGTH = 64
@@ -50,25 +51,25 @@ export function compose(input: GlyphInput, recipe: Recipe = RECIPE, steps: Reado
   const problems = recipeProblems(recipe, steps)
   if (problems.length) throw new Error(`차림표가 약속을 어겼다: ${problems.join(' / ')}`)
   const keep = input.keep ?? new Set<Part>()
-  let state: EngineState = { syllable: input.syllable, boxes: input.boxes ?? null }
+  let state: EngineState = { syllable: input.syllable, boxes: input.boxes ?? null, seats: null }
   const trace: StepTrace[] = []
   const total: Materials = { shape: [], nameTable: 0, constants: {} }
   for (const step of recipe.steps) {
     const before = state.boxes
     const mark = (status: StepStatus, after: Boxes | null, kept: Part[], materials: Materials, note: string) =>
-      trace.push({ id: step.id, name: step.name, status, basis: step.basis, data: step.data, before, after, moved: changedParts(before, after), kept, materials, note })
+      trace.push({ id: step.id, name: step.name, status, basis: step.basis, data: step.data, before, after, seats: state.seats, moved: changedParts(before, after), kept, materials, note })
     const status = statusOf(step, input, steps)
     if (status !== 'applied') { mark(status, before, [], NONE, step.note); continue }
-    const out = steps[step.id](state, { weight: input.weight, keep, spec: step })
+    const out = steps[step.id](state, { weight: input.weight, keep, cap: input.cap ?? 'butt', spec: step })
     if (!out.state.boxes) { mark('no-data', before, [], NONE, out.note ?? step.note); continue }
     const kept = changedParts(before, out.state.boxes).filter((part) => keep.has(part))
-    const boxes: Boxes = { ...out.state.boxes }
+    const boxes: Boxes = kept.length ? { ...out.state.boxes } : out.state.boxes
     for (const part of kept) { if (before?.[part]) boxes[part] = before[part]; else delete boxes[part] }
-    state = { syllable: out.state.syllable, boxes }
+    state = { syllable: out.state.syllable, boxes, seats: out.state.seats }
     total.shape.push(...out.materials.shape.filter((name) => !total.shape.includes(name)))
     total.nameTable += out.materials.nameTable
     Object.assign(total.constants, out.materials.constants)
     mark('applied', boxes, kept, out.materials, out.note ?? '')
   }
-  return { syllable: state.syllable, boxes: state.boxes, trace, materials: total }
+  return { syllable: state.syllable, boxes: state.boxes, seats: state.seats, trace, materials: total }
 }
