@@ -25,8 +25,8 @@ const ENGINE_SOURCE = ENGINE_FILES.filter((file) => isCode(file) && !isTest(file
 
 /** 엔진이 폴더 밖에서 가져와도 되는 것: 공용 타입뿐, 그것도 타입으로만. */
 const OUTSIDE_TYPES = 'src/types/index.ts'
-/** 폴더 밖에서 엔진을 가져다 써도 되는 파일. 화면에 잇는 일은 따로 승인받는다 — 지금은 없다. */
-const USERS_ALLOWED: string[] = []
+/** 폴더 밖에서 엔진을 가져다 써도 되는 파일. 화면 · 제품에 잇는 일은 따로 승인받는다 — 지금은 검증 도구 하나뿐이다. */
+const USERS_ALLOWED: string[] = ['scripts/form-engine/verify_seat_render.ts']
 /** 건너서라도 닿으면 안 되는 옛 것(파일 이름 조각). */
 const FORBIDDEN = [
   'mold', 'Mold', 'haloPlacement', 'notoModel', 'notoPreset', 'fenceBand', 'seamShift', 'gapDrag', 'strokeLab',
@@ -98,7 +98,7 @@ describe('새 연구 엔진 울타리', () => {
     expect(importsOf(join(ROOT, OUTSIDE_TYPES))).toEqual([])
   })
 
-  it('폴더 밖 어느 파일도 아직 엔진을 가져다 쓰지 않는다(화면 · 제품 · OTF 그대로)', () => {
+  it('폴더 밖에서 엔진을 가져다 쓰는 것은 검증 도구뿐이다(화면 · 제품 · OTF 그대로)', () => {
     const users = ['src', 'src-next', 'tests', 'scripts']
       .map((dir) => join(ROOT, dir))
       .filter((dir) => existsSync(dir))

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import baseJamos from '../../src/data/baseJamos.json'
 import type { BoxConfig, DecomposedSyllable, JamoData, LayoutType, StrokeDataV2 } from '../../src/types'
-import { RECIPE, compose, inkExtent, seatInk } from './index'
+import { RECIPE, SEAT_TECHNICAL, compose, inkExtent, seatInk } from './index'
 
 /** 획 앉히기(잉크 끝 맞춤). 가상 획의 숫자는 지어낸 것이다(연구 값 아님). */
 const stroke = (points: [number, number][], thickness = 0.1, more: Partial<StrokeDataV2> = {}): StrokeDataV2 =>
@@ -47,12 +47,35 @@ describe('잉크 끝 맞춤 계산', () => {
     expect(ink.height).toBeCloseTo(0.1, 5)
     expect(ink.y + ink.height / 2).toBeCloseTo(INK.y + INK.height / 2, 5)
     expect(seat.off).toBeCloseTo((INK.height - 0.1) / 2, 5)
+    expect(seat.residual.y).toBeCloseTo((INK.height - 0.1) / 2, 5)
+    expect(seat.residual.x).toBeLessThan(SEAT_TECHNICAL.CLOSE)
   })
   it('굵기가 상자보다 크면 가운데에 두고 「tight」라 알린다', () => {
     const seat = seatInk(BENT, { x: 0.4, y: 0.4, width: 0.05, height: 0.5 }, 1, 'butt')!
     expect(seat.fit).toEqual({ x: 'tight', y: 'fit' })
     const ink = edges(BENT, seat.box)
     expect(ink.x + ink.width / 2).toBeCloseTo(0.425, 4)
+  })
+  it('되풀이 위끝까지 못 맞추면 fit이 아니라 unconverged로 남기고 잔차를 적는다', () => {
+    // 굽은 획 + 기운 획은 칸 비가 바뀌면 굵기의 나가는 쪽도 바뀌어 한 번에 안 맞는다.
+    const CURVY = [stroke([[0, 1], [1, 0]], 0.2), { ...stroke([[0, 0], [1, 1]], 0.15), points: [{ x: 0, y: 0, handleOut: { x: 1, y: 0 } }, { x: 1, y: 1, handleIn: { x: 0, y: 1 } }] } as StrokeDataV2]
+    const seat = seatInk(CURVY, INK, 1, 'butt', CURVY, { rounds: 1, close: 1e-12 })!
+    expect(seat.rounds).toBe(1)
+    expect(seat.fit.x === 'unconverged' || seat.fit.y === 'unconverged').toBe(true)
+    for (const axis of ['x', 'y'] as const) if (seat.fit[axis] === 'unconverged') expect(seat.residual[axis]).toBeGreaterThan(1e-12)
+    const loose = seatInk(CURVY, INK, 1, 'butt', CURVY, { rounds: 0, close: SEAT_TECHNICAL.CLOSE })!
+    near(edges(CURVY, seatInk(CURVY, INK, 1, 'butt')!.box), INK)
+    expect(loose.fit).toEqual({ x: 'unconverged', y: 'unconverged' })
+    expect(loose.off).toBeGreaterThan(SEAT_TECHNICAL.CLOSE)
+  })
+  it('맞았다고 친 축은 잔차가 늘 CLOSE 안이다', () => {
+    const seat = seatInk(CUSTOM, INK, 1.7, 'round')!
+    for (const axis of ['x', 'y'] as const) { expect(seat.fit[axis]).toBe('fit'); expect(seat.residual[axis]).toBeLessThan(SEAT_TECHNICAL.CLOSE) }
+  })
+  it('계산용 기술 상수는 따로 드러나고, 재료표의 연구 상수는 0이다', () => {
+    expect(Object.keys(SEAT_TECHNICAL).sort()).toEqual(['CLOSE', 'DEPTH', 'MIN_SPAN', 'ROUNDS', 'SAMPLES', 'TURN'])
+    const out = compose({ syllable: syllable(orderOf('각')), weight: 1 })
+    expect(out.trace[out.trace.length - 1].materials.constants).toEqual({})
   })
   it('획이 없으면 null', () => {
     expect(seatInk([], INK, 1, 'butt')).toBeNull()
@@ -114,7 +137,7 @@ describe('차림표 단계', () => {
     expect(out.trace[out.trace.length - 1].note).toContain('JO: no strokes')
   })
   it('앱 기본 자모 11,172자: 맞춘 축은 모두 잉크 끝이 상자와 같고, 못 맞춘 축은 한 줄 덩이(굵기 방향)뿐이다', () => {
-    const count = { fit: 0, flat: 0, tight: 0 }
+    const count = { fit: 0, flat: 0, tight: 0, unconverged: 0 }
     const flatParts = new Set<string>()
     let worst = 0
     for (let order = 0; order < 11172; order += 1) {
@@ -136,6 +159,7 @@ describe('차림표 단계', () => {
     console.info('seat 11172', JSON.stringify(count), 'worst', worst, [...flatParts].join(' | '))
     expect(worst).toBeLessThan(1e-5)
     expect(count.tight).toBe(0)
+    expect(count.unconverged).toBe(0)
     // 한 줄 덩이 = 획 하나가 곧게 선 덩이: ㅡ · ㅣ, 섞임홀자 ㅚ · ㅟ · ㅢ의 세로 덩이, ㅢ의 가로 덩이
     expect([...flatParts].sort()).toEqual(['ㅚ 세로 덩이 x', 'ㅟ 세로 덩이 x', 'ㅡ y', 'ㅢ 가로 덩이 y', 'ㅢ 세로 덩이 x', 'ㅣ x'])
   })
