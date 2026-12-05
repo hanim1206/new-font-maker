@@ -141,6 +141,23 @@ describe('900 쌓임 규칙', () => {
     const below = out.strokes[5].points[0].y - half(5) - (out.strokes[1].points[0].y + half(1))
     expect(Math.max(sideLeft - barRight, below)).toBeGreaterThanOrEqual(out.gap - 1e-6)
   })
+  it('ㅝ + 받침: 보를 ㅜ 짧은기둥 바깥선까지만 끊을 수 있으면 보 높이에 선 곁줄기 왼끝을 물려 틈을 둔다(굵기 15 「줙」을 왼쪽 위로 끈 값, 다람쥐 검수 2026-12-04)', () => {
+    const u = (pts: [number, number][]) => pts.map(([x, y]) => [x / 260, y / 260] as [number, number]), t = 27.8 / 260
+    const st = [
+      line('CH', u([[32, 34.4], [119.9, 34.4]]), t), line('CH', u([[74.8, 34.4], [34.4, 77]]), t), line('CH', u([[77.1, 34.4], [116.4, 75.1]]), t),
+      line('JU_H', u([[11.5, 102.2], [144.7, 102.2]]), t), line('JU_H', u([[78.1, 102.2], [78.1, 146.6]]), t),
+      line('JO', u([[48.6, 168.4], [198.3, 168.4], [198.3, 250.9]]), t),
+      line('JU_V', u([[184.3, 16], [184.3, 149.2]]), t), line('JU_V', u([[106.9, 130.3], [184.3, 130.3]]), t),
+    ]
+    const out = solveStack900({ char: '줙', strokes: st, height: 0.9, reach: 0.5, inward: 1.1 })
+    const bar = out.strokes[3].points, side = out.strokes[7].points
+    // 곁줄기가 보 높이로 올라왔다(받침 위에 설 자리가 없다).
+    expect(side[0].y).toBeCloseTo(bar[0].y, 6)
+    const barRight = Math.max(...bar.map((p) => p.x)), sideLeft = Math.min(...side.map((p) => p.x))
+    expect(sideLeft - barRight).toBeGreaterThanOrEqual(out.gap - 1e-6)
+    // 기둥에는 그대로 붙어 있다.
+    expect(Math.max(...side.map((p) => p.x))).toBeCloseTo(out.strokes[6].points[0].x, 6)
+  })
   it('가로 굵게 쪽 대비(hScale > 1)여도 쌓임이 준 배율을 넘지 않아 ㄹ · ㅡ가 안 뭉친다(굵기 끝 + 대비 0 「를」 · 「을」)', () => {
     const st = reul(), height = inkHeightOf(st)
     const plain = solveStack900({ char: '를', strokes: st, height, reach: 0, inward: 1 })
