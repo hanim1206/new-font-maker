@@ -4,11 +4,18 @@
     {
       "id": "startBoard",
       "name": "시작판(평균 칸)",
-      "status": "pending",
-      "enabled": false,
-      "basis": null,
-      "data": null,
-      "note": "연구 기준 · 임시 출발점. 한 표판 평균 칸(avg100-6g-400)을 잇는 것은 따로 승인받는다. 그 전에는 값을 넣지 않는다."
+      "status": "ready",
+      "enabled": true,
+      "basis": "typetalog#59 댓글 7442553531(재료 정의: 세 뿌리) · 7442704588(다람쥐 자11 검수 통과)",
+      "data": {
+        "file": "study/engine-fit/avg-100/avg100-3g-400.npz",
+        "version": "avg100-3g-400",
+        "sha256": "1e87c7234e7db7a498a12ebc1890a7d341c201034a8332e6fc62b1917e587047",
+        "source": "고딕 A1 · Source Han 한 표 · 42닷 세 뿌리의 400 평균 칸(cell_full 935칸, 새 가르기, 2026-12-06 자11)",
+        "label": "start",
+        "unit": "em % → ÷ 100 → em 상자 0~1 (x 글자 원점, y em 윗선 = 기준선 위 0.88 em에서 아래로). 잉크 상자"
+      },
+      "note": "연구 기준 · 임시 출발점(정답 아님). 400 판 하나뿐이라 굵기가 달라도 같은 칸을 놓는다. 받침 없는 첫닿자 399칸은 글자 하나 × 세 폰트 값. 900은 검증 전이라 넣지 않았다."
     },
     {
       "id": "size",

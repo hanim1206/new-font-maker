@@ -142,9 +142,10 @@ describe('차림표', () => {
   it('약속을 어긴 줄이 없다', () => {
     expect(recipeProblems(RECIPE)).toEqual([])
   })
-  it('지금은 모든 단계가 미정이고 꺼져 있다(식 D · 시작판 포함). 계산도 등록된 것이 없다', () => {
+  it('켠 것은 시작판 하나뿐이다. 식 D를 포함한 나머지는 미정이고 꺼져 있으며 계산도 등록돼 있지 않다', () => {
     expect(RECIPE.steps.map((step) => step.id)).toEqual(['startBoard', 'size', 'visCenter', 'share', 'gapMin', 'heavy'])
-    expect(RECIPE.steps.filter((step) => step.status !== 'pending' || step.enabled || step.basis || step.data)).toEqual([])
-    expect(Object.keys(STEPS)).toEqual([])
+    expect(RECIPE.steps.filter((step) => step.status === 'ready').map((step) => step.id)).toEqual(['startBoard'])
+    expect(RECIPE.steps.filter((step) => step.id !== 'startBoard' && (step.status !== 'pending' || step.enabled || step.basis || step.data))).toEqual([])
+    expect(Object.keys(STEPS)).toEqual(['startBoard'])
   })
 })
