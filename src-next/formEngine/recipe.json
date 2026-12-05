@@ -29,11 +29,18 @@
     {
       "id": "visCenter",
       "name": "식 D 자리",
-      "status": "pending",
+      "status": "ready",
       "enabled": false,
-      "basis": null,
-      "data": null,
-      "note": "원리와 상수를 가른다. 한 표판 기준 시작 · 몫 값이 단위 · 원점 · 출처와 함께 올 때까지 미정. 12-03 옛 상수로 켜지 않는다."
+      "basis": "typetalog PR#63 댓글 7444699597(돌고래 묶음 2: 연구 · 비교 검증용으로 넣기. 엔진 켜기 · 정본 보류) · 부엉이 엔4 다 단계 주문",
+      "data": {
+        "file": "study/sik8/sik8-d-3g-v3.json",
+        "version": "sik8-d-3g-v3 엔4값 400",
+        "sha256": "f3fb2a02930c301fef47b0360511c81070be738019390cbdd9c02fc9a66c13c6",
+        "source": "고딕 A1 · Source Han 한 표 · 42닷 세 뿌리판(explain-3g, 자11)에서 거북이가 맞춘 식 D 시작 s · 몫 r, 400 열두 묶음. 엔진 자료 src-next/formEngine/data/visCenter-sik8v3-400.json(scripts/form-engine/build_vis_center.py)",
+        "label": "result",
+        "unit": "s: em % → ÷ 100 → em 상자 0~1 (x 글자 원점, y 기준선 위 0.88 em에서 아래로). r: 몫"
+      },
+      "note": "꺼 둠(켜기는 하니무스 승인 따로). 켜면 첫닿자(옆 · 아래 · 섞임, 받침 글자는 위아래도)와 받침(위아래)을 보이는 가운데가 s ~ 홀자 벽의 r 자리에 오게 옮긴다(크기 그대로). ④ 받침 · 아래 · 섞임의 r은 비교판 임시값(미검증), 연구에서 빠진 글자는 자취에 「검증 안 된 글자」. 받침 좌우는 값이 없어 안 한다. 400 값만(굵기와 무관하게 같은 값)."
     },
     {
       "id": "share",

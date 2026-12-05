@@ -38,12 +38,12 @@ const nudgeVowel: StepFn = (state) => {
 }
 const noData: StepFn = (state) => ({ state: { ...state, boxes: null }, materials: { shape: [], nameTable: 0, constants: {} }, note: 'nothing for this glyph' })
 
-describe('지금 차림표(시작판과 획 앉히기를 끄면 나머지는 모두 미정)', () => {
+describe('지금 차림표(시작판과 획 앉히기를 끄면 나머지는 꺼 둔 식 D 자리와 미정 단계뿐)', () => {
   it('들어온 칸을 그대로 돌려주고, 단계마다 「미정」 자취를 남긴다', () => {
     const before = JSON.stringify(input())
     const out = compose({ ...input(), off: OFF })
     expect(out.boxes).toEqual(BOXES)
-    expect(out.trace.map((row) => row.status)).toEqual(RECIPE.steps.map((step) => (OFF.has(step.id) ? 'off' : 'pending')))
+    expect(out.trace.map((row) => row.status)).toEqual(RECIPE.steps.map((step) => (OFF.has(step.id) || step.status === 'ready' ? 'off' : 'pending')))
     expect(out.trace.every((row) => row.moved.length === 0 && row.before === row.after && row.note.length > 0)).toBe(true)
     expect(out.materials).toEqual({ shape: [], nameTable: 0, constants: {} })
     expect(JSON.stringify(input())).toBe(before)

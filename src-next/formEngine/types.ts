@@ -82,6 +82,8 @@ export interface StepOutcome {
   state: EngineState
   materials: Materials
   note?: string
+  /** 단계가 잰 것(줄마다 한 묶음). 견줌 표 · 검사용. */
+  detail?: readonly object[]
 }
 /** 단계 하나의 계산. 받은 값을 고치지 않고 새 값을 돌려준다. */
 export type StepFn = (state: EngineState, context: StepContext) => StepOutcome
@@ -105,6 +107,8 @@ export interface StepTrace {
   kept: Part[]
   materials: Materials
   note: string
+  /** 단계가 잰 것(계산한 단계만). */
+  detail: readonly object[]
 }
 
 export interface GlyphResult {

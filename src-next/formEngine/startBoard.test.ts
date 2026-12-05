@@ -66,7 +66,7 @@ describe('시작판 단계', () => {
       expect(out.boxes.CH).toEqual({ x, y, width, height })
       expect(!!out.boxes.JO).toBe(final > 0)
       expect(!!out.boxes.JU !== !!(out.boxes.JU_V && out.boxes.JU_H)).toBe(true)
-      expect(out.trace.slice(1, -1).every((row) => row.status === 'pending' && row.after === out.boxes)).toBe(true)
+      expect(out.trace.slice(1, -1).every((row) => (row.status === 'pending' || row.status === 'off') && row.after === out.boxes)).toBe(true)
       count += 1
     }
     expect(count).toBe(11172)
