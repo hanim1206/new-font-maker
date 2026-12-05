@@ -122,7 +122,7 @@ describe('차림표 단계', () => {
       const out = compose({ syllable: one, weight: 1 })
       for (const [part, ink] of Object.entries(out.boxes!)) {
         const jamo = part === 'CH' ? one.choseong! : part === 'JO' ? one.jongseong! : one.jungseong!
-        const strokes = (part === 'JU_H' ? jamo.horizontalStrokes : part === 'JU_V' ? jamo.verticalStrokes : jamo.strokes ?? jamo.verticalStrokes)!
+        const strokes = (part === 'JU_H' ? jamo.horizontalStrokes : part === 'JU_V' ? jamo.verticalStrokes : jamo.strokes ?? [...(jamo.verticalStrokes ?? []), ...(jamo.horizontalStrokes ?? [])])!
         const seat = seatInk(strokes, ink, 1, 'butt')!
         expect(out.seats![part as 'CH']).toEqual(seat.box)
         const got = edges(strokes, seat.box)
@@ -138,5 +138,40 @@ describe('차림표 단계', () => {
     expect(count.tight).toBe(0)
     // 한 줄 덩이 = 획 하나가 곧게 선 덩이: ㅡ · ㅣ, 섞임홀자 ㅚ · ㅟ · ㅢ의 세로 덩이, ㅢ의 가로 덩이
     expect([...flatParts].sort()).toEqual(['ㅚ 세로 덩이 x', 'ㅟ 세로 덩이 x', 'ㅡ y', 'ㅢ 가로 덩이 y', 'ㅢ 세로 덩이 x', 'ㅣ x'])
+  })
+})
+
+describe('닿자 문맥 벌(contextStrokes)', () => {
+  /** 기본 획은 넓은 가로획, 아래 벌만 짧은 세로획 둘 — 어느 벌을 골랐는지 칸 모양으로 갈린다. */
+  const wide = stroke([[0, 0.5], [1, 0.5]]), bottom = [stroke([[0.2, 0], [0.2, 1]]), stroke([[0.8, 0], [0.8, 1]])]
+  const jamo = { char: 'X', type: 'choseong', strokes: [wide], contextStrokes: { bottom } } as unknown as JamoData
+  const run = (layoutType: LayoutType, first: JamoData = jamo) => compose({ syllable: { ...syllable(orderOf('고')), choseong: first, layoutType }, weight: 1 })
+  const INK_CH = (layoutType: LayoutType) => run(layoutType).boxes!.CH!
+
+  it('짜임에 맞는 벌로 앉힌다(아래 짜임 = 아래 벌, 옆 짜임 = 기본 획)', () => {
+    expect(run('choseong-jungseong-horizontal').seats!.CH).toEqual(seatInk(bottom, INK_CH('choseong-jungseong-horizontal'), 1, 'butt')!.box)
+    expect(run('choseong-jungseong-vertical').seats!.CH).toEqual(seatInk([wide], INK_CH('choseong-jungseong-vertical'), 1, 'butt')!.box)
+  })
+  it('받침도 같은 벌 규칙이다', () => {
+    const out = compose({ syllable: { ...syllable(orderOf('곡')), jongseong: { ...jamo, type: 'jongseong' } as JamoData }, weight: 1 })
+    expect(out.seats!.JO).toEqual(seatInk(bottom, out.boxes!.JO!, 1, 'butt')!.box)
+  })
+  it('홀자는 문맥 벌을 보지 않는다', () => {
+    const vowel = { ...(baseJamos.jungseong as unknown as Record<string, JamoData>)[JUNG[8]], contextStrokes: { bottom } } as JamoData
+    const out = compose({ syllable: { ...syllable(orderOf('고')), jungseong: vowel }, weight: 1 })
+    expect(out.seats!.JU).toEqual(seatInk(vowel.strokes!, out.boxes!.JU!, 1, 'butt')!.box)
+  })
+  it('갈라서 다 지운 빈 벌은 기본 획으로 대신하지 않는다(앱처럼 세로부 · 가로부로 넘어가고, 없으면 획 없음)', () => {
+    const emptied = { ...jamo, contextStrokes: { bottom: [] } } as unknown as JamoData
+    const out = run('choseong-jungseong-horizontal', emptied)
+    expect(out.seats!.CH).toBeUndefined()
+    expect(out.trace[out.trace.length - 1].note).toContain('CH: no strokes')
+  })
+  it('틀에도 벌이 있으면 그 벌의 틀로 맞춘다', () => {
+    const moved = [bottom[0], stroke([[0.8, 0], [0.8, 1.4]])]
+    const framed = { ...jamo, contextStrokes: { bottom: moved }, frame: { strokes: [wide], contextStrokes: { bottom } } } as unknown as JamoData
+    const out = run('choseong-jungseong-horizontal', framed)
+    expect(out.seats!.CH).toEqual(seatInk(moved, out.boxes!.CH!, 1, 'butt', bottom)!.box)
+    expect(out.seats!.CH).toEqual(run('choseong-jungseong-horizontal').seats!.CH)
   })
 })

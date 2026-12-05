@@ -1,4 +1,4 @@
-import type { BoxConfig, JamoData, Part, StrokeDataV2, StrokeLinecap } from '../../src/types'
+import type { BoxConfig, DecomposedSyllable, JamoData, Part, StrokeDataV2, StrokeLinecap } from '../../src/types'
 import type { Boxes, StepFn } from './types'
 
 /**
@@ -7,6 +7,7 @@ import type { Boxes, StepFn } from './types'
  * 잉크 상자가 어디서 왔는지는 모른다 — 400 평균 칸이든 뒤 단계가 바꾼 상자든 같은 계산이다.
  * 획은 고치지 않는다(칸만 바꾼다). 그래서 사용자가 그린 모양은 칸 안에서 그대로다.
  * 어림: 이음(꺾인 곳의 뾰족한 끝)은 세지 않는다. 끝 모양은 잘림 · 둥금 · 네모를 센다.
+ * 앱 그리기가 따로 하는 첫닿자 ㄱ 무리 내림 굽음 줄이기(`giyeokBendEase`)는 옛 보정 쪽이라 가져오지 않는다.
  */
 
 /** 굽은 획을 곧은 조각으로 나누는 수. */
@@ -111,23 +112,39 @@ export function seatInk(strokes: readonly StrokeDataV2[], ink: BoxConfig, weight
   return { box, fit, off }
 }
 
-/** 자소 칸 이름 → 그 칸에 놓이는 획(틀이 있으면 틀도). */
 type Channel = 'strokes' | 'horizontalStrokes' | 'verticalStrokes'
-const WHOLE: readonly Channel[] = ['strokes', 'horizontalStrokes', 'verticalStrokes']
-/** 통짜 칸(`whole`)이면 자모의 획 전부를 모은다 — 홑홀자인데 획이 가로 · 세로 벌에만 든 자모가 있다. */
-function strokesOf(jamo: JamoData | null, channel: Channel, whole = false) {
-  const pick = (from: Partial<Record<Channel, StrokeDataV2[]>> | undefined) => (whole ? WHOLE : [channel]).flatMap((one) => from?.[one] ?? [])
-  const strokes = pick(jamo ?? undefined)
+type Family = keyof NonNullable<JamoData['contextStrokes']>
+type StrokeSet = Partial<Pick<JamoData, Channel | 'contextStrokes'>>
+/** 짜임 → 홀자 계열(닿자 문맥 벌을 고르는 열쇠). 홀자 글자 대신 짜임에서 읽는다 — 앱의 `familyOfLayout`과 같은 뜻. */
+const FAMILY: readonly [string, Family][] = [['choseong-jungseong-mixed', 'mixed'], ['choseong-jungseong-horizontal', 'bottom'], ['choseong-jungseong-vertical', 'right']]
+const familyOf = (layout: string) => FAMILY.find(([head]) => layout.startsWith(head))?.[1] ?? null
+
+/**
+ * 칸 하나에 놓이는 획. 앱 그리기(`glyphInkResolver` `selectGeneralChannels` · `selectMixedChannel`)와 같은 차례로 고른다.
+ * - 섞임홀자 덩이(`channel`)는 그 벌만.
+ * - 통짜 칸은 문맥 벌(닿자만, `family`)이 있으면 그것, 없으면 기본 획, 그것도 비었으면 세로부 · 가로부.
+ * 빈 문맥 벌(갈라서 다 지운 것)은 빈 채로 친다 — 그다음 세로부 · 가로부로 넘어가는 것도 앱과 같다.
+ */
+function pick(from: StrokeSet | undefined, channel: Channel | null, family: Family | null): StrokeDataV2[] {
+  if (!from) return []
+  if (channel) return from[channel] ?? []
+  const general = (family ? from.contextStrokes?.[family] : undefined) ?? from.strokes ?? []
+  return general.length ? general : [...(from.verticalStrokes ?? []), ...(from.horizontalStrokes ?? [])]
+}
+/** 획과 맞춤에 쓸 틀. 틀은 같은 규칙으로 고른다(틀에도 문맥 벌이 있다). 틀에서 고른 것이 비면 지금 획이 곧 틀이다. */
+function strokesOf(jamo: JamoData | null, channel: Channel | null, family: Family | null) {
+  const strokes = pick(jamo ?? undefined, channel, family)
   if (!strokes.length) return null
-  const frame = pick(jamo?.frame)
+  const frame = pick(jamo?.frame, channel, family)
   return { strokes, frame: frame.length ? frame : strokes }
 }
-const SOURCE: Record<Part, (syllable: { choseong: JamoData | null; jungseong: JamoData | null; jongseong: JamoData | null }) => ReturnType<typeof strokesOf>> = {
-  CH: (syllable) => strokesOf(syllable.choseong, 'strokes'),
-  JU: (syllable) => strokesOf(syllable.jungseong, 'strokes', true),
-  JU_H: (syllable) => strokesOf(syllable.jungseong, 'horizontalStrokes'),
-  JU_V: (syllable) => strokesOf(syllable.jungseong, 'verticalStrokes'),
-  JO: (syllable) => strokesOf(syllable.jongseong, 'strokes'),
+type Syllable = Pick<DecomposedSyllable, 'choseong' | 'jungseong' | 'jongseong' | 'layoutType'>
+const SOURCE: Record<Part, (syllable: Syllable) => ReturnType<typeof strokesOf>> = {
+  CH: (syllable) => strokesOf(syllable.choseong, null, familyOf(syllable.layoutType)),
+  JU: (syllable) => strokesOf(syllable.jungseong, null, null),
+  JU_H: (syllable) => strokesOf(syllable.jungseong, 'horizontalStrokes', null),
+  JU_V: (syllable) => strokesOf(syllable.jungseong, 'verticalStrokes', null),
+  JO: (syllable) => strokesOf(syllable.jongseong, null, familyOf(syllable.layoutType)),
 }
 
 /** 차림표 단계: 지금 잉크 상자마다 획을 앉혀 `seats`에 적는다. 잉크 상자는 그대로 둔다. */
