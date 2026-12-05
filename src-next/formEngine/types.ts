@@ -1,4 +1,4 @@
-import type { BoxConfig, DecomposedSyllable, Part } from '../../src/types'
+import type { BoxConfig, DecomposedSyllable, Part, StrokeLinecap } from '../../src/types'
 
 /**
  * 새 연구 엔진(형태 식 엔진)의 약속(typetalog 이슈 #59, 하니무스 2026-12-06).
@@ -6,7 +6,7 @@ import type { BoxConfig, DecomposedSyllable, Part } from '../../src/types'
  * 옛 보정 · 상수 · 스위치 · 노토 칸을 가져오지 않는다(`boundary.test.ts`가 막는다).
  */
 
-/** 자소별 칸(글자 칸 0~1). 엔진 안의 단위는 이것 하나다. */
+/** 자소별 칸. 단위는 글자 칸(em 상자) 0~1 하나다. 뜻은 둘 — 잉크 상자(`boxes`)와 획을 담을 칸(`seats`). */
 export type Boxes = Partial<Record<Part, BoxConfig>>
 
 export interface GlyphInput {
@@ -20,6 +20,8 @@ export interface GlyphInput {
   keep?: ReadonlySet<Part>
   /** 끈 단계 이름. 전역 목록을 읽지 않고 이 값만 본다. */
   off?: ReadonlySet<string>
+  /** 획 끝 모양의 기본값(획마다 따로 정한 것이 먼저다). 없으면 잘림. */
+  cap?: StrokeLinecap
 }
 
 /** 단계가 쓴 데이터의 판. */
@@ -65,11 +67,15 @@ export interface Materials {
 
 export interface EngineState {
   syllable: DecomposedSyllable
+  /** 자소별 잉크 상자(검은 부분의 끝). 단계들이 다루는 것은 이것이다. */
   boxes: Boxes | null
+  /** 획을 담을 칸(가운데선이 놓이는 칸). 「획 앉히기」 단계가 잉크 상자에서 만든다. 그 전에는 null. */
+  seats: Boxes | null
 }
 export interface StepContext {
   weight: number
   keep: ReadonlySet<Part>
+  cap: StrokeLinecap
   spec: StepSpec
 }
 export interface StepOutcome {
@@ -91,6 +97,8 @@ export interface StepTrace {
   data: MaterialRef | null
   before: Boxes | null
   after: Boxes | null
+  /** 이 단계 뒤의 획 칸(앉히기 전이면 null). */
+  seats: Boxes | null
   /** 이 단계가 칸을 바꾼 자소. */
   moved: Part[]
   /** 단계가 옮기려 했지만 손으로 옮긴 칸이라 되돌린 자소. */
@@ -103,6 +111,8 @@ export interface GlyphResult {
   syllable: DecomposedSyllable
   /** 최종 칸. 시작판이 없고 들어온 칸도 없으면 null(자료 없음). */
   boxes: Boxes | null
+  /** 획을 담을 칸. 앉히기 단계가 안 돌았으면 null. */
+  seats: Boxes | null
   trace: StepTrace[]
   /** 계산한 단계들의 재료를 합친 것. */
   materials: Materials

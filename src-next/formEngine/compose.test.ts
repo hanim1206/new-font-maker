@@ -18,7 +18,7 @@ const POLE = jamo('V', 'jungseong', [[0.5, 0], [0.5, 1]])
 const BOXES: Boxes = { CH: { x: 0.1, y: 0.1, width: 0.5, height: 0.8 }, JU: { x: 0.6, y: 0.05, width: 0.3, height: 0.9 } }
 const input = (first = WIDE) => ({ syllable: syllable(first, POLE), boxes: BOXES, weight: 1 })
 /** 시작판을 끈 차림표: 남은 단계는 모두 미정이다. */
-const OFF = new Set(['startBoard'])
+const OFF = new Set(['startBoard', 'seat'])
 
 const DATA: MaterialRef = { file: 'synthetic/none.json', version: 'synthetic-1', sha256: 'a'.repeat(64), source: 'synthetic', label: 'hypothesis', unit: 'glyph box 0..1' }
 const step = (id: string, more: Partial<StepSpec> = {}): StepSpec => ({ id, name: id, status: 'ready', enabled: true, basis: 'synthetic', data: null, note: '', ...more })
@@ -38,12 +38,12 @@ const nudgeVowel: StepFn = (state) => {
 }
 const noData: StepFn = (state) => ({ state: { ...state, boxes: null }, materials: { shape: [], nameTable: 0, constants: {} }, note: 'nothing for this glyph' })
 
-describe('지금 차림표(시작판을 끄면 나머지는 모두 미정)', () => {
+describe('지금 차림표(시작판과 획 앉히기를 끄면 나머지는 모두 미정)', () => {
   it('들어온 칸을 그대로 돌려주고, 단계마다 「미정」 자취를 남긴다', () => {
     const before = JSON.stringify(input())
     const out = compose({ ...input(), off: OFF })
     expect(out.boxes).toEqual(BOXES)
-    expect(out.trace.map((row) => row.status)).toEqual(RECIPE.steps.map((step) => (step.id === 'startBoard' ? 'off' : 'pending')))
+    expect(out.trace.map((row) => row.status)).toEqual(RECIPE.steps.map((step) => (OFF.has(step.id) ? 'off' : 'pending')))
     expect(out.trace.every((row) => row.moved.length === 0 && row.before === row.after && row.note.length > 0)).toBe(true)
     expect(out.materials).toEqual({ shape: [], nameTable: 0, constants: {} })
     expect(JSON.stringify(input())).toBe(before)
