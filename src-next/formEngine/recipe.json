@@ -29,11 +29,18 @@
     {
       "id": "visCenter",
       "name": "식 D 자리",
-      "status": "pending",
+      "status": "ready",
       "enabled": false,
-      "basis": null,
-      "data": null,
-      "note": "원리와 상수를 가른다. 한 표판 기준 시작 · 몫 값이 단위 · 원점 · 출처와 함께 올 때까지 미정. 12-03 옛 상수로 켜지 않는다."
+      "basis": "typetalog PR#63 댓글 7444699597(돌고래 묶음 2: 연구 · 비교 검증용으로 넣기. 엔진 켜기 · 정본 보류) · 부엉이 엔4 다 단계 주문",
+      "data": {
+        "file": "study/sik8/sik8-d-3g-v4.json",
+        "version": "sik8-d-3g-v4 엔4값 400",
+        "sha256": "b5cea79bc38edb6da973bb5e301f7840862ad22fcc82614cc094fcc448c853e0",
+        "source": "고딕 A1 · Source Han 한 표 · 42닷 세 뿌리판(explain-3g, 자11)에서 거북이가 맞춘 식 D 시작 s · 몫 r, 400 열두 묶음. ④ 받침 · 아래 · 섞임은 위 자소 아래 벽을 새 가르기로 다시 잰 v4(explain-3g-e2, 빈칸 0). 엔진 자료 src-next/formEngine/data/visCenter-sik8v4-400.json(scripts/form-engine/build_vis_center.py)",
+        "label": "result",
+        "unit": "s: em % → ÷ 100 → em 상자 0~1 (x 글자 원점, y 기준선 위 0.88 em에서 아래로). r: 몫"
+      },
+      "note": "꺼 둠(켜기는 하니무스 승인 따로). 켜면 첫닿자(옆 · 아래 · 섞임, 받침 글자는 위아래도)와 받침(위아래)을 보이는 가운데가 s ~ 홀자 벽의 r 자리에 오게 옮긴다(크기 그대로). ④ 받침 · 아래 · 섞임의 r에는 새로 잰 글자(1,321 · 1,129자)가 들어 있고, 그 글자는 자취에 「새로 잰 글자」. 다람쥐 검수 제한 통과(board/lad/2026-12-06-0920): r이 섞는 몫 0.2에 매여 섞임 r은 0.381 ~ 0.442로 흔들릴 수 있다. 받침 좌우는 값이 없어 안 한다. 400 값만(굵기와 무관하게 같은 값)."
     },
     {
       "id": "share",

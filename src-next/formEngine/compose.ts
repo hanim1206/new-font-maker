@@ -2,13 +2,14 @@ import type { BoxConfig, Part } from '../../src/types'
 import spec from './recipe.json'
 import { seat } from './seat'
 import { startBoard } from './startBoard'
+import { visCenter } from './visCenter'
 import type { Boxes, EngineState, GlyphInput, GlyphResult, Materials, Recipe, StepFn, StepSpec, StepStatus, StepTrace } from './types'
 
 /** 차림표(단계 차례 · 승인 근거 · 재료 판). 켤 수 있는 것은 여기 적힌 줄뿐이다. */
 export const RECIPE = spec as Recipe
 
-/** 단계 계산의 등록부. 승인된 식이 생길 때 한 줄씩 는다. 지금은 시작판과 획 앉히기다 — 나머지 단계는 미정이다. */
-export const STEPS: Readonly<Record<string, StepFn>> = { startBoard, seat }
+/** 단계 계산의 등록부. 승인된 식이 생길 때 한 줄씩 는다. 지금은 시작판 · 식 D 자리(차림표에서 꺼 둠) · 획 앉히기다 — 나머지 단계는 미정이다. */
+export const STEPS: Readonly<Record<string, StepFn>> = { startBoard, visCenter, seat }
 
 /** sha256을 16진수로 적은 글자 수. */
 const SHA256_HEX_LENGTH = 64
@@ -56,8 +57,8 @@ export function compose(input: GlyphInput, recipe: Recipe = RECIPE, steps: Reado
   const total: Materials = { shape: [], nameTable: 0, constants: {} }
   for (const step of recipe.steps) {
     const before = state.boxes
-    const mark = (status: StepStatus, after: Boxes | null, kept: Part[], materials: Materials, note: string) =>
-      trace.push({ id: step.id, name: step.name, status, basis: step.basis, data: step.data, before, after, seats: state.seats, moved: changedParts(before, after), kept, materials, note })
+    const mark = (status: StepStatus, after: Boxes | null, kept: Part[], materials: Materials, note: string, detail: readonly object[] = []) =>
+      trace.push({ id: step.id, name: step.name, status, basis: step.basis, data: step.data, before, after, seats: state.seats, moved: changedParts(before, after), kept, materials, note, detail })
     const status = statusOf(step, input, steps)
     if (status !== 'applied') { mark(status, before, [], NONE, step.note); continue }
     const out = steps[step.id](state, { weight: input.weight, keep, cap: input.cap ?? 'butt', spec: step })
@@ -69,7 +70,7 @@ export function compose(input: GlyphInput, recipe: Recipe = RECIPE, steps: Reado
     total.shape.push(...out.materials.shape.filter((name) => !total.shape.includes(name)))
     total.nameTable += out.materials.nameTable
     Object.assign(total.constants, out.materials.constants)
-    mark('applied', boxes, kept, out.materials, out.note ?? '')
+    mark('applied', boxes, kept, out.materials, out.note ?? '', out.detail)
   }
   return { syllable: state.syllable, boxes: state.boxes, seats: state.seats, trace, materials: total }
 }
