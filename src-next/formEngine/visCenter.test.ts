@@ -94,17 +94,18 @@ describe('식 D 자리 단계', () => {
     expect(groups('괜')).toEqual(['mixedX', 'mixedY', 'finalMixed'])
   })
 
-  it('④ 받침 · 아래 · 섞임의 r은 「비교판 임시값」으로, 연구에서 빠진 글자는 「검증 안 된 글자」로 자취에 남는다', () => {
-    const missing = VIS_CENTER.unverified.finalBelow[0]
+  it('④ 받침 · 아래 · 섞임은 새로 잰 글자가 든 r(제한 통과)이고, 새로 잰 글자는 자취에 「새로 잰 글자」로 남는다', () => {
+    const missing = VIS_CENTER.newlyMeasured.finalBelow[0]
     const out = compose({ syllable: syllable(missing), weight: 1 }, ON)
     const row = rowsOf(out).find((one) => one.group === 'finalBelow')!
-    expect(row).toMatchObject({ status: 'provisional', unverifiedGlyph: true })
-    expect(stepOf(out).note).toContain('unverified glyph')
+    expect(row).toMatchObject({ status: 'limitedPass', newlyMeasuredGlyph: true })
+    expect(stepOf(out).note).toContain('newly measured glyph')
     const used = rowsOf(compose({ syllable: syllable(orderOf('곡')), weight: 1 }, ON)).find((one) => one.group === 'finalBelow')!
-    expect(VIS_CENTER.unverified.finalBelow.includes(orderOf('곡'))).toBe(false)
-    expect(used).toMatchObject({ status: 'provisional', unverifiedGlyph: false })
-    expect(VIS_CENTER.unverified.finalBelow).toHaveLength(1321)
-    expect(VIS_CENTER.unverified.finalMixed).toHaveLength(1129)
+    expect(VIS_CENTER.newlyMeasured.finalBelow.includes(orderOf('곡'))).toBe(false)
+    expect(used).toMatchObject({ status: 'limitedPass', newlyMeasuredGlyph: false })
+    expect(VIS_CENTER.newlyMeasured.finalBelow).toHaveLength(1321)
+    expect(VIS_CENTER.newlyMeasured.finalMixed).toHaveLength(1129)
+    expect(VIS_CENTER.groups.filter((group) => group.part === 'JO').map((group) => [group.id, group.r])).toEqual([['finalSide', 0.4744], ['finalBelow', 0.4154], ['finalMixed', 0.3959]])
   })
 
   it('손으로 옮긴 칸은 옮기지 않는다', () => {

@@ -1,5 +1,5 @@
 import type { BoxConfig, Part } from '../../src/types'
-import data from './data/visCenter-sik8v3-400.json'
+import data from './data/visCenter-sik8v4-400.json'
 import { columnToEm, maskBox, maskCentroid, rasterize, rowToEm, union } from './inkRaster'
 import type { Mask, Raster } from './inkRaster'
 import { inkExtent, seatInk, strokesFor } from './seat'
@@ -9,7 +9,7 @@ import type { Boxes, Materials, StepFn } from './types'
 /**
  * 식 D 자리 — 「보이는 가운데」를 시작 s ~ 홀자 벽(끝) 사이 몫 r 자리에 둔다(연구 식8, 엔4 다 단계).
  *   v = mix × 잉크 무게중심 + (1 − mix) × 잉크 상자 가운데,  v = s + r × (끝 − s).
- * 자소를 옮기기만 한다(크기는 안 바꾼다). 값은 자료 파일(`data/visCenter-sik8v3-400.json`)에 있고, 여기에는 재는 법만 있다.
+ * 자소를 옮기기만 한다(크기는 안 바꾼다). 값은 자료 파일(`data/visCenter-sik8v4-400.json`)에 있고, 여기에는 재는 법만 있다.
  * 재는 법은 연구 도구(ends.py · ends2.py · ink_walls.py · vissize3_6g.py)를 엔진 획 잉크에 그대로 옮긴 것이다 — 획을 앉혀 칸으로 칠한 뒤 같은 문턱값으로 잰다.
  * 옮기면 끝(홀자 벽)이 따라 바뀌므로(첫닿자 ↔ 받침) 칸 하나 반 아래로 멈출 때까지 되풀이한다.
  * 차림표에서 꺼 둔다(돌고래 묶음 2: 연구 · 비교 검증용). 받침 좌우는 값이 없어 안 한다.
@@ -27,7 +27,7 @@ type EndKind = 'sideArm' | 'mixedStem' | 'beam' | 'finalTop' | 'upperBottom' | '
 type Axis = 'x' | 'y'
 interface Group {
   id: string; research: string; final: number; layout: Layout; part: Part; axis: Axis; end: EndKind
-  s: number; r: number; n: number; rmsPercent: number; status: 'result' | 'provisional'; note: string
+  s: number; r: number; n: number; rmsPercent: number; status: 'result' | 'limitedPass'; note: string
 }
 interface VisCenterData {
   source: { file: string; table: string; version: string; sha256: string; roots: string }
@@ -35,11 +35,11 @@ interface VisCenterData {
   armShare: number
   ruler: { cellsPerEm: number; stemColumnFill: number; beamRowFill: number; mixedStemColumn: number; upperInkPercentile: number; upperInkMinColumns: number; mixedArmVowelOrders: number[] }
   groups: Group[]
-  unverified: Record<string, number[]>
+  newlyMeasured: Record<string, number[]>
 }
 export const VIS_CENTER = data as unknown as VisCenterData
 const RULER = VIS_CENTER.ruler
-const UNVERIFIED = Object.fromEntries(Object.entries(VIS_CENTER.unverified).map(([id, orders]) => [id, new Set(orders)]))
+const NEWLY_MEASURED = Object.fromEntries(Object.entries(VIS_CENTER.newlyMeasured).map(([id, orders]) => [id, new Set(orders)]))
 
 /** 한 묶음을 잰 줄(자취 `detail`에 남는다). em 상자 단위. */
 export interface VisCenterRow {
@@ -57,10 +57,10 @@ export interface VisCenterRow {
   target: number
   /** 이 단계가 그 자소를 그 축으로 옮긴 거리(합). */
   shift: number
-  /** result = 실험 결과 값 · provisional = 비교판 임시값(④ 받침 · 아래 · 섞임의 r). */
+  /** result = 실험 결과 값 · limitedPass = 새로 잰 글자가 든 r(④ 받침 · 아래 · 섞임, 다람쥐 검수 제한 통과: 섞는 몫 0.2에 매임). */
   status: Group['status']
-  /** 이 글자가 연구에서 r 계산에 안 들어간 글자(검증 안 된 글자)인가. */
-  unverifiedGlyph: boolean
+  /** 이 글자가 새로 잰 글자(옛 판 빈칸 → 새 가르기로 처음 잼)인가. */
+  newlyMeasuredGlyph: boolean
   /** 손으로 옮긴 칸이라 안 옮겼나. */
   kept: boolean
 }
@@ -217,14 +217,14 @@ export const visCenter: StepFn = (state, context) => {
   }
   const detail: VisCenterRow[] = measured.map(({ group, v, end, target }) => ({
     group: group.id, research: group.research, part: group.part, axis: group.axis, s: group.s, r: group.r, end, v, target,
-    shift: shift.get(group.id) ?? 0, status: group.status, unverifiedGlyph: !!UNVERIFIED[group.id]?.has(numbers.order), kept: context.keep.has(group.part),
+    shift: shift.get(group.id) ?? 0, status: group.status, newlyMeasuredGlyph: !!NEWLY_MEASURED[group.id]?.has(numbers.order), kept: context.keep.has(group.part),
   }))
   const notes = [`rounds ${rounds}`]
   const missed = groups.filter((group) => !measured.some((row) => row.group === group))
   if (missed.length) notes.push(`not measured: ${missed.map((group) => group.id).join(', ')}`)
   for (const row of detail) {
-    if (row.status === 'provisional') notes.push(`${row.group}: r is a comparison-board provisional value (unverified)`)
-    if (row.unverifiedGlyph) notes.push(`${row.group}: this glyph had no upper-wall value in research (unverified glyph)`)
+    if (row.status === 'limitedPass') notes.push(`${row.group}: r passed review with a limit (tied to the 0.2 arm share)`)
+    if (row.newlyMeasuredGlyph) notes.push(`${row.group}: newly measured glyph`)
   }
   if (rounds >= ROUNDS) notes.push('stopped at round limit')
   const constants: Record<string, number> = { mix: VIS_CENTER.mix, armShare: VIS_CENTER.armShare }
