@@ -5,12 +5,16 @@
 
 - 기준판을 바꾸려면 판 폴더만 바꿔 다시 돌린다(예: out-run9 → out-run10-rs). 엔진 코드는 그대로다.
 - 자료는 「잠정」(검수 전)이다. 판정 재료로 쓰지 않는다(부엉이 배정 typetalog PR#63 7460385621).
-- 획(점 · 두께)은 싣지 않는다. 자소 「면」만 싣는다.
+- 획(점 · 두께)은 싣지 않는다. 칸은 둘 중 하나로 낸다(BOX).
+  face = 거북이 집계의 자소 「면」(가르기 면, 꼬리를 자른 칸이 있다)
+  ink  = 프리셋 획을 그렸을 때의 잉크 상자(preset_ink.py: 잘린 끝 · 뾰족 꺾임). 획이 없는 자소만 면으로 채우고 셈에 남긴다.
 
 쓰는 법:
-  python3 scripts/form-engine/build_preset_board.py <판 폴더> <판 이름> <나갈 파일>
+  python3 scripts/form-engine/build_preset_board.py <판 폴더> <판 이름> <나갈 파일> [face|ink]
 """
 import gzip, hashlib, json, os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from preset_ink import part_ink_box
 
 WEIGHTS = [100, 200, 300, 400, 500, 600, 700, 800, 900]
 PARTS = ['CH', 'JU', 'JU_V', 'JU_H', 'JO']
@@ -22,8 +26,10 @@ def sha256(path):
         return hashlib.sha256(f.read()).hexdigest()
 
 
-def main(src, run, out):
+def main(src, run, out, box='face'):
+    assert box in ('face', 'ink'), box
     files, glyphs, statuses = {}, {}, {}
+    fallback = 0
     for w in WEIGHTS:
         path = os.path.join(src, f'preset-{w}.json.gz')
         if not os.path.exists(path):
@@ -38,8 +44,14 @@ def main(src, run, out):
                 face = (parts.get(p) or {}).get('면')
                 if not face or not all(k in face for k in ('left', 'right', 'top', 'bottom')):
                     continue
-                row[p] = [round(face['left'], ROUND), round(face['top'], ROUND),
-                          round(face['right'] - face['left'], ROUND), round(face['bottom'] - face['top'], ROUND)]
+                l, t, r, b = face['left'], face['top'], face['right'], face['bottom']
+                if box == 'ink':
+                    ink = part_ink_box(parts[p])
+                    if ink:
+                        l, t, r, b = ink
+                    else:
+                        fallback += 1
+                row[p] = [round(l, ROUND), round(t, ROUND), round(r - l, ROUND), round(b - t, ROUND)]
             if row:
                 glyphs.setdefault(ch, {})[str(w)] = row
     board = {
@@ -52,15 +64,17 @@ def main(src, run, out):
             'by': 'preset_agg.py(거북이) 프리셋 집계: 표(SH 노토·프리텐다드·수트 / 고딕 A1) 평균, 42닷 뺌',
             'files': files,
         },
-        'unit': 'em box 0..1: x right, y down from em top (baseline at 0.88), x centered on that weight\'s glyph advance (export_w.py frame); box = [x, y, width, height] of the part face (면)',
+        'boxSource': box,
+        'faceFallback': fallback,
+        'unit': 'em box 0..1: x right, y down from em top (baseline at 0.88), x centered on that weight\'s glyph advance (export_w.py frame); box = [x, y, width, height] of the ' + ('part face (면)' if box == 'face' else 'ink of the preset strokes (butt ends, miter joins limit 1.64 half-widths)'),
         'weights': [int(w) for w in files],
         'status': statuses,
         'glyphs': glyphs,
     }
     with open(out, 'w', encoding='utf-8') as f:
         json.dump(board, f, ensure_ascii=False, separators=(',', ':'))
-    print(json.dumps({'out': out, 'sha256': sha256(out), 'bytes': os.path.getsize(out), 'glyphs': len(glyphs), 'weights': board['weights']}, ensure_ascii=False))
+    print(json.dumps({'out': out, 'sha256': sha256(out), 'bytes': os.path.getsize(out), 'glyphs': len(glyphs), 'weights': board['weights'], 'box': box, 'faceFallback': fallback}, ensure_ascii=False))
 
 
 if __name__ == '__main__':
-    main(*sys.argv[1:4])
+    main(*sys.argv[1:5])

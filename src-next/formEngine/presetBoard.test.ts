@@ -10,7 +10,7 @@ const FAKE: PresetBoard = {
   schema: 'form-engine-preset-board-v1',
   label: 'provisional',
   labelKo: '잠정',
-  source: { run: 'run9', dir: 'synthetic', by: 'synthetic', files: {} },
+  source: { run: 'run9-ink', dir: 'synthetic', by: 'synthetic', files: {} },
   unit: 'em box 0..1',
   weights: [400, 900],
   status: { 가: { 400: '확인', 900: '거름 후보' } },
@@ -42,7 +42,7 @@ describe('잠정 프리셋', () => {
     const row = traceOf(result)
     expect(row.status).toBe('applied')
     expect(row.note).toMatch(/PROVISIONAL/)
-    expect(row.detail).toEqual([{ provisional: true, run: 'run9', weightClass: 900, status: '거름 후보' }])
+    expect(row.detail).toEqual([{ provisional: true, run: 'run9-ink', weightClass: 900, status: '거름 후보' }])
   })
   it('자료 · 굵기 · 글자가 없으면 시작판 칸을 그대로 둔다', () => {
     const start = run('가', 400).boxes
@@ -58,8 +58,8 @@ describe('잠정 프리셋', () => {
     expect(() => loadPresetBoard({ ...FAKE, source: { ...FAKE.source, run: 'run10-rs' } }, row.data)).toThrow(/판이 다르다/)
     expect(() => loadPresetBoard({ ...FAKE, label: 'canon' as 'provisional' })).toThrow(/잠정/)
   })
-  const REAL = '/mnt/project-files/study/form-engine-preset/presetBoard-run9.json'
-  it.skipIf(!existsSync(REAL))('진짜 run9 판: 1,000자 × 굵기 아홉이 들어간다', () => {
+  const REAL = '/mnt/project-files/study/form-engine-preset/presetBoard-run9-ink.json'
+  it.skipIf(!existsSync(REAL))('진짜 run9-ink 판: 1,000자 × 굵기 아홉이 들어간다', () => {
     const board = JSON.parse(readFileSync(REAL, 'utf8')) as PresetBoard
     loadPresetBoard(board, RECIPE.steps.find((step) => step.id === 'presetBoard')!.data)
     expect(Object.keys(board.glyphs)).toHaveLength(1000)
