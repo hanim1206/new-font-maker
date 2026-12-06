@@ -18,6 +18,22 @@
       "note": "연구 기준 · 임시 출발점(정답 아님). 400 판 하나뿐이라 굵기가 달라도 같은 칸을 놓는다. 받침 없는 첫닿자 399칸은 글자 하나 × 세 폰트 값. 900은 검증 전이라 넣지 않았다."
     },
     {
+      "id": "presetBoard",
+      "name": "잠정 프리셋(굵기 100~900 면)",
+      "status": "ready",
+      "enabled": false,
+      "basis": "typetalog PR#63 7460385621(부엉이 배정 12-07: 잠정 프리셋을 새 엔진에 넣는 준비만, 판정 재료 아님)",
+      "data": {
+        "file": "study/form-engine-preset/presetBoard-run9.json",
+        "version": "run9",
+        "sha256": "f2cd72ec911e5d91978cb59390c597b1c81c48e0f6f51baa4cba51d6e5a0c97b",
+        "source": "거북이 프리셋 집계 study/engine-fit/weight-ladder/preset/out-run9(preset_agg.py: 표 SH 노토·프리텐다드·수트 / 고딕 A1 평균, 42닷 뺌, 1,000자 × 굵기 아홉). 엔진 자료 = scripts/form-engine/build_preset_board.py가 자소 면만 옮김",
+        "label": "provisional",
+        "unit": "자소 면(em 상자 0~1, x 오른 · y 아래, 기준선 0.88, 가로는 그 굵기 글자 폭 가운데: export_w.py 틀) → [x, y, 너비, 높이]"
+      },
+      "note": "잠정(검수 전) · 판정 재료 아님. 꺼 둠. 켜면 시작판 칸을 이 판의 자소 면으로 바꾼다(그 굵기 · 그 글자가 있을 때만, 없으면 시작판 그대로). 자료는 엔진에 싣지 않아 loadPresetBoard로 넣어야 돈다. 기준판을 run10으로 바꿀 땐 data만 바꾼다. 「면」은 가르기 면이라 꼬리 잘린 칸이 있을 수 있다(획 점이 면 밖)."
+    },
+    {
       "id": "size",
       "name": "자소 크기",
       "status": "pending",
