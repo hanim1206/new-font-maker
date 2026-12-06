@@ -13,7 +13,7 @@
         "sha256": "1e87c7234e7db7a498a12ebc1890a7d341c201034a8332e6fc62b1917e587047",
         "source": "고딕 A1 · Source Han 한 표 · 42닷 세 뿌리의 400 평균 칸(cell_full 935칸, 새 가르기, 2026-12-06 자11)",
         "label": "start",
-        "unit": "em % → ÷ 100 → em 상자 0~1 (x 글자 원점, y em 윗선 = 기준선 위 0.88 em에서 아래로). 잉크 상자"
+        "unit": "em % → ÷ 100 → em 상자 0~1 (x 원점 = 노토 원점, 뿌리 글자를 노토 「가」 폭 0.92 em 가운데에 맞춤(split8.py aff), y em 윗선 = 기준선 위 0.88 em에서 아래로). 잉크 상자"
       },
       "note": "연구 기준 · 임시 출발점(정답 아님). 400 판 하나뿐이라 굵기가 달라도 같은 칸을 놓는다. 받침 없는 첫닿자 399칸은 글자 하나 × 세 폰트 값. 900은 검증 전이라 넣지 않았다."
     },
@@ -26,10 +26,10 @@
       "data": {
         "file": "study/form-engine-preset/presetBoard-run9-ink.json",
         "version": "run9-ink",
-        "sha256": "40d831ff2b11ee5f225a5f838d16fe4023ecff75484fbddff3bcbc49d31df53d",
+        "sha256": "18741fa76ccf4a898828250a09d1686443e488bd2b65d9a524830f3abf887150",
         "source": "거북이 프리셋 집계 study/engine-fit/weight-ladder/preset/out-run9(preset_agg.py: 표 SH 노토·프리텐다드·수트 / 고딕 A1 평균, 42닷 뺌, 1,000자 × 굵기 아홉). 엔진 자료 = scripts/form-engine/build_preset_board.py ink(프리셋 획을 그린 잉크 상자, preset_ink.py)",
         "label": "provisional",
-        "unit": "프리셋 획 잉크 상자(em 상자 0~1, x 오른 · y 아래, 기준선 0.88, 가로는 그 굵기 글자 폭 가운데: export_w.py 틀; 잘린 끝 · 뾰족 꺾임 한계 1.64) → [x, y, 너비, 높이]"
+        "unit": "프리셋 획 잉크 상자(em 상자 0~1, x 오른 · y 아래, 기준선 0.88; x 원점 = 노토 원점, 뿌리 글자를 노토 「가」 폭 0.92 em 가운데(0.46)에 맞춤 — 시작판과 같은 틀(export_w.py · split8.py); 잘린 끝 · 뾰족 꺾임 한계 1.64) → [x, y, 너비, 높이]"
       },
       "note": "잠정(검수 전) · 판정 재료 아님. 꺼 둠. 켜면 시작판 칸을 이 판의 칸으로 바꾼다(그 굵기 · 그 글자가 있을 때만, 없으면 시작판 그대로). 칸 = 프리셋 획을 그린 잉크 상자(엔진 boxes의 뜻과 같음). 거북이 「면」 판(run9)은 꼬리를 자른 칸이 있어 견줌용으로만 둔다. 자료는 엔진에 싣지 않아 loadPresetBoard로 넣어야 돈다. 기준판을 run10으로 바꿀 땐 자료를 다시 만들고 data만 바꾼다."
     },

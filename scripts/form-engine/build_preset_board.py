@@ -66,7 +66,7 @@ def main(src, run, out, box='face'):
         },
         'boxSource': box,
         'faceFallback': fallback,
-        'unit': 'em box 0..1: x right, y down from em top (baseline at 0.88), x centered on that weight\'s glyph advance (export_w.py frame); box = [x, y, width, height] of the ' + ('part face (면)' if box == 'face' else 'ink of the preset strokes (butt ends, miter joins limit 1.64 half-widths)'),
+        'unit': 'em box 0..1: x right, y down from em top (baseline at 0.88), x origin = Noto Sans KR origin, each root glyph centered on Noto 가 advance 0.92 em (center 0.46; export_w.py / split8.py frame, same as start board); box = [x, y, width, height] of the ' + ('part face (면)' if box == 'face' else 'ink of the preset strokes (butt ends, miter joins limit 1.64 half-widths)'),
         'weights': [int(w) for w in files],
         'status': statuses,
         'glyphs': glyphs,
