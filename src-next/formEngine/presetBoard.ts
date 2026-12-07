@@ -64,7 +64,7 @@ export const presetBoard: StepFn = (state, context) => {
   return {
     state: { ...state, boxes },
     materials: { shape: [], nameTable: Object.keys(boxes).length, constants: {} },
-    note: `PROVISIONAL (${loaded.source.run}, not review-passed; not verdict material)`,
+    note: `PROVISIONAL (${loaded.source.run}, not review-passed; not verdict material) — ${context.spec.note}`,
     detail: [{ provisional: true, run: loaded.source.run, weightClass, status }],
   }
 }
