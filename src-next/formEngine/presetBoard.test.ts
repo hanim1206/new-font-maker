@@ -61,9 +61,22 @@ describe('잠정 프리셋', () => {
   const REAL = '/mnt/project-files/study/form-engine-preset/presetBoard-run9-ink.json'
   it.skipIf(!existsSync(REAL))('진짜 run9-ink 판: 1,000자 × 굵기 아홉이 들어간다', () => {
     const board = JSON.parse(readFileSync(REAL, 'utf8')) as PresetBoard
-    loadPresetBoard(board, RECIPE.steps.find((step) => step.id === 'presetBoard')!.data)
+    const data = { ...RECIPE.steps.find((step) => step.id === 'presetBoard')!.data!, version: board.source.run }
+    loadPresetBoard(board, data)
     expect(Object.keys(board.glyphs)).toHaveLength(1000)
     expect(board.weights).toEqual([100, 200, 300, 400, 500, 600, 700, 800, 900])
-    expect(traceOf(run('각', 900)).status).toBe('applied')
+    expect(traceOf(run('각', 900, { ...ON, steps: ON.steps.map((step) => (step.id === 'presetBoard' ? { ...step, data } : step)) })).status).toBe('applied')
+  })
+  const RUN10 = '/mnt/project-files/study/form-engine-preset/presetBoard-run10-tick-ledger2-ink.json'
+  it.skipIf(!existsSync(RUN10))('바꿔 끼우기: run10 판은 차림표 data만 바꾸면 돌고, 안 바꾸면 거부된다', () => {
+    const board = JSON.parse(readFileSync(RUN10, 'utf8')) as PresetBoard
+    const row = RECIPE.steps.find((step) => step.id === 'presetBoard')!
+    if (row.data!.version !== board.source.run) expect(() => loadPresetBoard(board, row.data)).toThrow(/판이 다르다/)
+    const data = { ...row.data!, version: board.source.run }
+    const swapped: Recipe = { ...ON, steps: ON.steps.map((step) => (step.id === 'presetBoard' ? { ...step, data } : step)) }
+    loadPresetBoard(board, data)
+    const result = run('각', 900, swapped)
+    expect(traceOf(result).status).toBe('applied')
+    expect(traceOf(result).detail).toEqual([{ provisional: true, run: board.source.run, weightClass: 900, status: board.status['각']['900'] }])
   })
 })
