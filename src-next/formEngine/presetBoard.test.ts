@@ -5,12 +5,13 @@ import { RECIPE, compose, loadPresetBoard, unloadPresetBoard } from './index'
 import type { PresetBoard } from './index'
 import type { Recipe } from './types'
 
-/** 지어낸 자료(연구 값 아님)로 약속만 본다. 진짜 판은 프로젝트 파일에 있을 때만 읽는다. */
+/** 지어낸 자료(연구 값 아님)로 약속만 본다. 진짜 판은 프로젝트 파일에 있을 때만 읽는다. 판 이름은 차림표를 따른다(기준판을 바꿔도 이 시험은 그대로). */
+const VERSION = RECIPE.steps.find((step) => step.id === 'presetBoard')!.data!.version
 const FAKE: PresetBoard = {
   schema: 'form-engine-preset-board-v1',
   label: 'provisional',
   labelKo: '잠정',
-  source: { run: 'run9-ink', dir: 'synthetic', by: 'synthetic', files: {} },
+  source: { run: VERSION, dir: 'synthetic', by: 'synthetic', files: {} },
   unit: 'em box 0..1',
   weights: [400, 900],
   status: { 가: { 400: '확인', 900: '거름 후보' } },
@@ -42,7 +43,7 @@ describe('잠정 프리셋', () => {
     const row = traceOf(result)
     expect(row.status).toBe('applied')
     expect(row.note).toMatch(/PROVISIONAL/)
-    expect(row.detail).toEqual([{ provisional: true, run: 'run9-ink', weightClass: 900, status: '거름 후보' }])
+    expect(row.detail).toEqual([{ provisional: true, run: VERSION, weightClass: 900, status: '거름 후보' }])
   })
   it('자료 · 굵기 · 글자가 없으면 시작판 칸을 그대로 둔다', () => {
     const start = run('가', 400).boxes
@@ -55,7 +56,7 @@ describe('잠정 프리셋', () => {
   })
   it('판이 차림표와 다르면 넣지 않는다(run10으로 바꿀 때 둘 다 바꿔야 함)', () => {
     const row = RECIPE.steps.find((step) => step.id === 'presetBoard')!
-    expect(() => loadPresetBoard({ ...FAKE, source: { ...FAKE.source, run: 'run10-rs' } }, row.data)).toThrow(/판이 다르다/)
+    expect(() => loadPresetBoard({ ...FAKE, source: { ...FAKE.source, run: `${VERSION}-other` } }, row.data)).toThrow(/판이 다르다/)
     expect(() => loadPresetBoard({ ...FAKE, label: 'canon' as 'provisional' })).toThrow(/잠정/)
   })
   const REAL = '/mnt/project-files/study/form-engine-preset/presetBoard-run9-ink.json'
