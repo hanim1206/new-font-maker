@@ -68,8 +68,10 @@ describe('잠정 프리셋', () => {
     expect(board.weights).toEqual([100, 200, 300, 400, 500, 600, 700, 800, 900])
     expect(traceOf(run('각', 900, { ...ON, steps: ON.steps.map((step) => (step.id === 'presetBoard' ? { ...step, data } : step)) })).status).toBe('applied')
   })
-  const RUN10 = '/mnt/project-files/study/form-engine-preset/presetBoard-run10-tick-ledger2-ink.json'
-  it.skipIf(!existsSync(RUN10))('바꿔 끼우기: run10 판은 차림표 data만 바꾸면 돌고, 안 바꾸면 거부된다', () => {
+  // run10(장부2) · lr36(장부2, 12-08 기준판): 지금 차림표가 가리키는 판과 되돌릴 판 둘 다
+  for (const file of ['presetBoard-run10-tick-ledger2-ink.json', 'presetBoard-run10-lr36-ledger2-ink.json']) {
+  const RUN10 = `/mnt/project-files/study/form-engine-preset/${file}`
+  it.skipIf(!existsSync(RUN10))(`바꿔 끼우기: ${file}은 차림표 data만 바꾸면 돌고, 안 바꾸면 거부된다`, () => {
     const board = JSON.parse(readFileSync(RUN10, 'utf8')) as PresetBoard
     const row = RECIPE.steps.find((step) => step.id === 'presetBoard')!
     if (row.data!.version !== board.source.run) expect(() => loadPresetBoard(board, row.data)).toThrow(/판이 다르다/)
@@ -80,4 +82,5 @@ describe('잠정 프리셋', () => {
     expect(traceOf(result).status).toBe('applied')
     expect(traceOf(result).detail).toEqual([{ provisional: true, run: board.source.run, weightClass: 900, status: board.status['각']['900'] }])
   })
+  }
 })
