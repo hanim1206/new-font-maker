@@ -22,12 +22,12 @@
       "name": "잠정 프리셋(굵기 100~900 면)",
       "status": "ready",
       "enabled": false,
-      "basis": "typetalog PR#63 7460385621(부엉이 배정 12-07: 잠정 프리셋을 새 엔진에 넣는 준비만, 판정 재료 아님)",
+      "basis": "typetalog PR#63 7460385621(부엉이 배정 12-07: 잠정 프리셋을 새 엔진에 넣는 준비만, 판정 재료 아님) · 기준판 run10 바꿈 typetalog PR#63 7468467817(돌고래 묶음 22 승인, 가역 후보)",
       "data": {
-        "file": "study/form-engine-preset/presetBoard-run9-ink.json",
-        "version": "run9-ink",
-        "sha256": "18741fa76ccf4a898828250a09d1686443e488bd2b65d9a524830f3abf887150",
-        "source": "거북이 프리셋 집계 study/engine-fit/weight-ladder/preset/out-run9(preset_agg.py: 표 SH 노토·프리텐다드·수트 / 고딕 A1 평균, 42닷 뺌, 1,000자 × 굵기 아홉). 엔진 자료 = scripts/form-engine/build_preset_board.py ink(프리셋 획을 그린 잉크 상자, preset_ink.py)",
+        "file": "study/form-engine-preset/presetBoard-run10-tick-ledger2-ink.json",
+        "version": "run10-tick-ledger2-ink",
+        "sha256": "41d7917e16007377b6325d839694d7f0f497880927a2c52802575ddf10c1f668",
+        "source": "거북이 프리셋 집계 study/engine-fit/weight-ladder/preset/out-run10-tick-장부2(값 run10/out-tick-rs-fill, 글자 상태 = 장부2; preset_agg.py: 표 SH 노토·프리텐다드·수트 / 고딕 A1 평균, 42닷 뺌, 1,000자 × 굵기 아홉). 엔진 자료 = scripts/form-engine/build_preset_board.py ink. 기준판 바꿈: 돌고래 PR#63 7468467817(묶음 22, 가역 후보) · 되돌리기 = run9-ink 판",
         "label": "provisional",
         "unit": "프리셋 획 잉크 상자(em 상자 0~1, x 오른 · y 아래, 기준선 0.88; x 원점 = 노토 원점, 뿌리 글자를 노토 「가」 폭 0.92 em 가운데(0.46)에 맞춤 — 시작판과 같은 틀(export_w.py · split8.py); 잘린 끝 · 뾰족 꺾임 한계 1.64) → [x, y, 너비, 높이]"
       },
