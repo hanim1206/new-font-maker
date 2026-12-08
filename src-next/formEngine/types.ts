@@ -16,6 +16,8 @@ export interface GlyphInput {
   boxes?: Boxes | null
   /** 굵기(400에 곱하는 몫). */
   weight: number
+  /** 굵기 이름(100~900). 굵기별 자료(잠정 프리셋)만 읽는다. 없으면 그 단계는 자료 없음. */
+  weightClass?: number
   /** 사용자가 손으로 옮긴 칸. 어느 단계도 이 칸을 옮기지 못한다(C037). */
   keep?: ReadonlySet<Part>
   /** 끈 단계 이름. 전역 목록을 읽지 않고 이 값만 본다. */
@@ -34,8 +36,8 @@ export interface MaterialRef {
   sha256: string
   /** 무엇에서 쟀나(뿌리 · 가르기 판 · 날짜). */
   source: string
-  /** 정본 / 실험 결과 / 가설 / 연구 기준 · 임시 출발점. */
-  label: 'canon' | 'result' | 'hypothesis' | 'start'
+  /** 정본 / 실험 결과 / 가설 / 연구 기준 · 임시 출발점 / 잠정(검수 전, 판정 재료 아님). */
+  label: 'canon' | 'result' | 'hypothesis' | 'start' | 'provisional'
   /** 엔진 단위(글자 칸 0~1)로 옮길 때 쓴 원래 단위와 원점. */
   unit: string
 }
@@ -74,6 +76,7 @@ export interface EngineState {
 }
 export interface StepContext {
   weight: number
+  weightClass?: number
   keep: ReadonlySet<Part>
   cap: StrokeLinecap
   spec: StepSpec

@@ -142,11 +142,11 @@ describe('차림표', () => {
   it('약속을 어긴 줄이 없다', () => {
     expect(recipeProblems(RECIPE)).toEqual([])
   })
-  it('켠 것은 시작판과 획 앉히기뿐이다. 식 D 자리는 계산이 있지만 꺼 두었고, 나머지는 미정이고 꺼져 있으며 계산도 등록돼 있지 않다', () => {
-    expect(RECIPE.steps.map((step) => step.id)).toEqual(['startBoard', 'size', 'visCenter', 'share', 'gapMin', 'heavy', 'seat'])
+  it('켠 것은 시작판과 획 앉히기뿐이다. 잠정 프리셋 · 식 D 자리는 계산이 있지만 꺼 두었고, 나머지는 미정이고 꺼져 있으며 계산도 등록돼 있지 않다', () => {
+    expect(RECIPE.steps.map((step) => step.id)).toEqual(['startBoard', 'presetBoard', 'size', 'visCenter', 'share', 'gapMin', 'heavy', 'seat'])
     expect(RECIPE.steps.filter((step) => step.enabled).map((step) => step.id)).toEqual(['startBoard', 'seat'])
-    expect(RECIPE.steps.filter((step) => step.status === 'ready').map((step) => step.id)).toEqual(['startBoard', 'visCenter', 'seat'])
-    expect(RECIPE.steps.filter((step) => !['startBoard', 'visCenter', 'seat'].includes(step.id) && (step.status !== 'pending' || step.enabled || step.basis || step.data))).toEqual([])
-    expect(Object.keys(STEPS)).toEqual(['startBoard', 'visCenter', 'seat'])
+    expect(RECIPE.steps.filter((step) => step.status === 'ready').map((step) => step.id)).toEqual(['startBoard', 'presetBoard', 'visCenter', 'seat'])
+    expect(RECIPE.steps.filter((step) => !['startBoard', 'presetBoard', 'visCenter', 'seat'].includes(step.id) && (step.status !== 'pending' || step.enabled || step.basis || step.data))).toEqual([])
+    expect(Object.keys(STEPS)).toEqual(['startBoard', 'presetBoard', 'visCenter', 'seat'])
   })
 })

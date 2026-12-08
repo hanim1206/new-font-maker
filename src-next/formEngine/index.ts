@@ -1,6 +1,8 @@
 export { compose, RECIPE, recipeProblems, STEPS } from './compose'
 export { inkExtent, seat, seatInk, SEAT_TECHNICAL } from './seat'
 export type { Seat, SeatFit, SeatLimits } from './seat'
+export { loadPresetBoard, presetBoard, presetBoardProblems, unloadPresetBoard } from './presetBoard'
+export type { PresetBoard } from './presetBoard'
 export { glyphNumbers, START_BOARD, startBoard } from './startBoard'
 export { VIS_CENTER, visCenter } from './visCenter'
 export type { VisCenterRow } from './visCenter'
