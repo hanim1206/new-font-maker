@@ -9,14 +9,15 @@ import type { Materials, StepFn } from './types'
  * 틈 최소값 — 첫닿자 ↔ 홀자 큰 줄기(기둥 · 보) 사이 가장 좁은 잉크 틈을 잰다(정본 C040 5 · C049, W07 첫 조각).
  * 지금은 재기만 한다: 칸을 옮기지 않고, 틈이 정본 최소값보다 좁은 글자를 자취(detail · note)에 적는다.
  * 재는 법은 연구 도구(stem_gap.py · eval_c040.py closed)를 엔진 획 잉크에 옮긴 것이다 — 획을 앉혀 1 em = 260칸으로 칠한 뒤 같은 문턱값으로 잰다.
- * 꼭지 · 곁줄기 · ㄱ 꼴 내림 끝은 큰 줄기가 아니라서 재지 않는다(C049: 닿아도 됨). 맞닿은 글자(틈 0)도 최소값을 걸지 않는다.
+ * 꼭지 · 곁줄기는 큰 줄기가 아니라서 재지 않는다(C049). 접촉(흰 칸 0: 겹침 · 변 · 모서리)도 최소값 검사에서 빼지 않고 갈래만 적는다(돌고래 R46).
+ * 가장 가까운 자리가 첫닿자 아래 끝 쪽인지(endZoneFrom)도 적는다. 끝 갈래 예외(C049 이름 목록)는 엔진 밖 검수 도구가 이 자취로 가른다.
  * 최소값은 정본에 있는 굵기(400 · 900)만 있다. 그 밖 굵기는 재기만 하고 문턱이 없다.
  */
 
 interface GapMinData {
   cellsPerEm: number
   minimumPx: Record<string, Record<Kind, number>>
-  ruler: { stemColumnFill: number; beamRowFill: number; closedDepth: number; closedShare: number; halfShare: number; bigStrokeShare: number }
+  ruler: { stemColumnFill: number; beamRowFill: number; closedDepth: number; closedShare: number; halfShare: number; bigStrokeShare: number; endZoneFrom: number }
 }
 export const GAP_MIN = data as unknown as GapMinData
 const RULER = GAP_MIN.ruler
@@ -24,6 +25,9 @@ const RULER = GAP_MIN.ruler
 /** 첫닿자가 큰 줄기 쪽으로 얼마나 막혔나(연구 closed()와 같은 셈). */
 export type Kind = 'closed' | 'half' | 'open'
 type Layout = 'vertical' | 'horizontal' | 'mixed'
+/** 흰 칸 없는 접촉 갈래(칸 가운데끼리 거리의 제곱 0 · 1 · 2). */
+export type Contact = 'overlap' | 'edge' | 'corner'
+const CORNER_SQUARED = 2
 
 export interface GapMinRow {
   /** 가장 좁은 틈(연구 캔버스 칸 = 1/260 em). 맞닿으면 0. */
@@ -33,10 +37,16 @@ export interface GapMinRow {
   kind: Kind
   /** 이 굵기 · 갈래의 정본 최소값(칸). 정본에 없으면 null. */
   minimumPx: number | null
-  /** 최소값보다 좁다(맞닿은 글자는 빼고). */
+  /** 최소값보다 좁다(접촉 포함, 돌고래 R46). */
   below: boolean
-  /** 첫닿자와 큰 줄기가 맞닿음(C049: 최소값을 걸지 않음). */
+  /** 첫닿자와 큰 줄기가 겹침(틈 0). */
   touching: boolean
+  /** 흰 칸 없는 접촉 갈래: 겹침(0) · 변(1) · 모서리(√2). 떨어져 있으면 null. */
+  contact: Contact | null
+  /** 가장 가까운 첫닿자 칸이 첫닿자 잉크 상자 위에서 잰 높이 몫(0 = 맨 위, 1 = 맨 아래). 재지 못하면 null. */
+  nearDepth: number | null
+  /** nearDepth ≥ endZoneFrom: 가장 가까운 자리가 첫닿자 아래 끝 쪽(거북이 자 「아래 30%」). */
+  nearLowEnd: boolean
   /** 큰 줄기를 못 찾음(재지 못함). */
   noStem: boolean
 }
@@ -168,6 +178,11 @@ function squaredLine(input: Float64Array, length: number): Float64Array {
 
 /** 첫닿자 잉크 칸에서 큰 줄기 잉크 칸까지 가장 가까운 거리(칸 가운데끼리). */
 export function nearest(raster: Raster, from: Mask, to: Mask): number {
+  return nearestPoint(raster, from, to).distance
+}
+
+/** 가장 가까운 거리와 그 첫닿자 칸(줄 · 열 번호, 같은 거리면 위 · 왼쪽 먼저). 거리 제곱도 돌려준다(접촉 갈래용). */
+export function nearestPoint(raster: Raster, from: Mask, to: Mask): { distance: number; squared: number; row: number; column: number } {
   const { width, height } = raster
   const big = (width + height) * (width + height)
   const grid = new Float64Array(width * height)
@@ -179,44 +194,67 @@ export function nearest(raster: Raster, from: Mask, to: Mask): number {
     for (let y = 0; y < height; y += 1) grid[y * width + x] = done[y]
   }
   const line = new Float64Array(width)
-  let best = Infinity
+  let best = Infinity, bestRow = -1, bestColumn = -1
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) line[x] = grid[y * width + x]
     const done = squaredLine(line, width)
-    for (let x = 0; x < width; x += 1) if (from[y * width + x] && done[x] < best) best = done[x]
+    for (let x = 0; x < width; x += 1) if (from[y * width + x] && done[x] < best) { best = done[x]; bestRow = y; bestColumn = x }
   }
-  return Math.sqrt(best)
+  return { distance: Math.sqrt(best), squared: best, row: bestRow, column: bestColumn }
 }
 
-export const gapMin: StepFn = (state, context) => {
-  const none = (note: string) => ({ state: { ...state, boxes: null }, materials: NONE, note })
-  if (!state.boxes) return none('no boxes')
+function contactOf(squared: number): Contact | null {
+  if (squared === 0) return 'overlap'
+  if (squared === 1) return 'edge'
+  if (squared === CORNER_SQUARED) return 'corner'
+  return null
+}
+
+/** 틈 재기 한 번(그림 · 검수 도구도 같은 셈을 보게 칠한 칸과 큰 줄기를 같이 돌려준다). 못 재면 이유 글. */
+export function measureGap(state: Parameters<StepFn>[0], context: Parameters<StepFn>[1]): { row: GapMinRow; raster: Raster; first: Mask; stem: Mask | null; vowel: Mask } | string {
+  if (!state.boxes) return 'no boxes'
   const layout = layoutOf(state.syllable.layoutType)
-  if (!layout) return none('not a composed syllable')
+  if (!layout) return 'not a composed syllable'
   const seated: { part: Part; strokes: Parameters<typeof seatInk>[0]; box: BoxConfig }[] = []
   for (const part of ['CH', ...VOWEL_PARTS] as Part[]) {
     const ink = state.boxes[part], source = strokesFor(part, state.syllable)
     if (!ink || !source) continue
     const fit = seatInk(source.strokes, ink, context.weight, context.cap, source.frame)
-    if (!fit) return none(`${part}: no strokes`)
+    if (!fit) return `${part}: no strokes`
     seated.push({ part, strokes: source.strokes, box: fit.box })
   }
-  if (!seated.some(({ part }) => part === 'CH') || !seated.some(({ part }) => part !== 'CH')) return none('missing part')
+  if (!seated.some(({ part }) => part === 'CH') || !seated.some(({ part }) => part !== 'CH')) return 'missing part'
   // 첫닿자는 한 꼴, 홀자는 획마다 따로 칠한다(같은 앉힌 상자라 칸은 한꺼번에 칠한 것과 같음).
   type Item = { part: Part; strokes: (typeof seated)[number]['strokes']; box: BoxConfig }
   const items: Item[] = seated.flatMap(({ part, strokes, box }): Item[] => (part === 'CH' ? [{ part, strokes, box }] : strokes.map((stroke) => ({ part, strokes: [stroke], box }))))
   const painted = rasterize(items.map(({ strokes, box }) => ({ strokes, box })), context.weight, context.cap, GAP_MIN.cellsPerEm)
-  if (!painted) return none('no ink')
+  if (!painted) return 'no ink'
   const first = union(...painted.masks.filter((_, at) => items[at].part === 'CH'))
-  const stem = stemsOf(painted.raster, bigStrokes(painted.raster, painted.masks.filter((_, at) => items[at].part !== 'CH')), first, layout)
+  const vowelMasks = painted.masks.filter((_, at) => items[at].part !== 'CH')
+  const stem = stemsOf(painted.raster, bigStrokes(painted.raster, vowelMasks), first, layout)
   const kind = kindOf(painted.raster, first, layout)
   const minimumPx = context.weightClass !== undefined ? GAP_MIN.minimumPx[String(context.weightClass)]?.[kind] ?? null : null
-  const gapPx = stem ? nearest(painted.raster, first, stem) : 0
-  const touching = !!stem && gapPx === 0
-  const row: GapMinRow = { gapPx, gapEm: gapPx / GAP_MIN.cellsPerEm, kind, minimumPx, below: !!stem && !touching && minimumPx !== null && gapPx < minimumPx, touching, noStem: !stem }
+  const point = stem ? nearestPoint(painted.raster, first, stem) : null
+  const gapPx = point ? point.distance : 0
+  const firstBox = maskBox(painted.raster, first)
+  const nearDepth = point && firstBox ? (point.row - firstBox.top) / (firstBox.bottom - firstBox.top) : null
+  const contact = point ? contactOf(point.squared) : null
+  const row: GapMinRow = {
+    gapPx, gapEm: gapPx / GAP_MIN.cellsPerEm, kind, minimumPx,
+    below: !!stem && minimumPx !== null && gapPx < minimumPx,
+    touching: contact === 'overlap', contact, nearDepth, nearLowEnd: nearDepth !== null && nearDepth >= RULER.endZoneFrom, noStem: !stem,
+  }
+  return { row, raster: painted.raster, first, stem, vowel: union(...vowelMasks) }
+}
+
+export const gapMin: StepFn = (state, context) => {
+  const measured = measureGap(state, context)
+  if (typeof measured === 'string') return { state: { ...state, boxes: null }, materials: NONE, note: measured }
+  const { row } = measured
+  const { gapPx, kind, minimumPx, contact } = row
   const notes = ['measure only (boxes unchanged)']
   if (row.noStem) notes.push('no stem found')
-  if (row.touching) notes.push('touching: no minimum (C049)')
+  if (contact) notes.push(`contact: ${contact}${row.nearLowEnd ? ' (low end)' : ''}`)
   if (minimumPx === null) notes.push('no canon minimum for this weight')
   if (row.below) notes.push(`below minimum: ${gapPx.toFixed(2)} < ${minimumPx} px`)
   return {

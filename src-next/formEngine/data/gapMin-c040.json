@@ -7,10 +7,27 @@
   "unit": "px = 연구 캔버스 칸(1 em = 260칸, gap-map 캔버스 S 260). 엔진 래스터도 1 em = 260칸이라 칸 수 그대로 견줌",
   "cellsPerEm": 260,
   "minimumPx": {
-    "400": { "closed": 11, "half": 11, "open": 11 },
-    "900": { "closed": 6, "half": 4, "open": 3.4 }
+    "400": {
+      "closed": 11,
+      "half": 11,
+      "open": 11
+    },
+    "900": {
+      "closed": 6,
+      "half": 4,
+      "open": 3.4
+    }
   },
   "minimumNote": "400은 정본이 「11px」 하나(갈래 없음). 900은 닫힌 닿자 6 · 반트임 4 · 트임 3.4. 그 밖 굵기는 정본이 「잇는다(가설)」라 값 없음 → 재기만 하고 문턱 없음",
-  "ruler": { "stemColumnFill": 0.5, "beamRowFill": 0.6, "closedDepth": 0.1, "closedShare": 0.6, "halfShare": 0.25, "bigStrokeShare": 0.6 },
-  "rulerNote": "bigStrokeShare = 큰 줄기 후보 획: 같은 방향(세로 · 가로) 획 중 가장 긴 획 길이의 이 몫 이상만(꼭지 · 곁줄기 빼기, C049 · 다람쥐 board/lad/2026-12-08-2052 6절). 0.6은 비버가 고른 값 [가설] — 연구 도구에는 없는 문턱"
+  "ruler": {
+    "stemColumnFill": 0.5,
+    "beamRowFill": 0.6,
+    "closedDepth": 0.1,
+    "closedShare": 0.6,
+    "halfShare": 0.25,
+    "bigStrokeShare": 0.6,
+    "endZoneFrom": 0.7
+  },
+  "rulerNote": "bigStrokeShare = 큰 줄기 후보 획: 같은 방향(세로 · 가로) 획 중 가장 긴 획 길이의 이 몫 이상만(꼭지 · 곁줄기 빼기, C049 · 다람쥐 board/lad/2026-12-08-2052 6절). 0.6은 비버가 고른 값 [가설] — 연구 도구에는 없는 문턱",
+  "contactNote": "접촉 = 첫닿자와 큰 줄기 사이 흰 칸 0: 거리 0 겹침 · 1 변 접촉 · √2 모서리 접촉. 돌고래 R46(PR #63 7517881423): 접촉도 최소값 검사에서 빼지 않음. endZoneFrom = 가장 가까운 자리가 첫닿자 잉크 상자 위에서 이 몫 아래(= 아래 30%)면 「끝 쪽」(거북이 자 board/lad/2026-12-08-2035, 넘겨짚은 값 [가설]). 끝 갈래 예외 여부(C049 이름 목록)는 엔진 밖 검수 도구가 정함(엔진은 자모 이름을 모름)."
 }

@@ -52,7 +52,7 @@ describe('400 자리 조작 · 켠 보정이 사용자 칸을 덮지 않는다',
       expect(gap.moved).toEqual([])
       const row = gap.detail[0] as GapMinRow
       expect(typeof row.gapPx).toBe('number')
-      expect(row.below).toBe(!row.touching && !row.noStem && row.minimumPx !== null && row.gapPx < row.minimumPx)
+      expect(row.below).toBe(!row.noStem && row.minimumPx !== null && row.gapPx < row.minimumPx)
     })
   }
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import baseJamos from '../../src/data/baseJamos.json'
 import type { DecomposedSyllable, JamoData, LayoutType } from '../../src/types'
-import { GAP_MIN, RECIPE, compose, nearest } from './index'
+import { GAP_MIN, RECIPE, compose, measureGap, nearest, nearestPoint } from './index'
 import type { GapMinRow, Recipe } from './index'
 import type { Raster } from './inkRaster'
 
@@ -78,18 +78,39 @@ describe('틈 최소값(꺼 둠, 재기만)', () => {
     expect(moved.boxes).toEqual(boxes)
   })
 
-  it('맞닿은 글자(틈 0)는 최소값을 걸지 않는다(C049)', () => {
+  it('겹친 글자(틈 0)도 최소값 검사에서 빼지 않고 접촉 갈래를 적는다(돌고래 R46)', () => {
     const syl = syllable('가')
     const start = compose({ syllable: syl, weight: 1, weightClass: 400 }, ON)
     const reach = start.boxes!.JU!.x - start.boxes!.CH!.x - start.boxes!.CH!.width
     const boxes = { ...start.boxes!, CH: { ...start.boxes!.CH!, x: start.boxes!.CH!.x + reach + CELL * GAP_MIN.minimumPx['400'].closed } }
     const row = rowOf(compose({ syllable: syl, boxes, weight: 1, weightClass: 400, off: new Set(['startBoard']) }, ON))
-    expect([row.touching, row.below, row.gapPx]).toEqual([true, false, 0])
+    expect([row.touching, row.contact, row.below, row.gapPx]).toEqual([true, 'overlap', true, 0])
   })
 
   it('손으로 옮긴 칸이 있어도 재기만 하므로 칸을 바꾸지 않는다', () => {
     const out = compose({ syllable: syllable('구'), weight: 1, weightClass: 400, keep: new Set(['CH']) }, ON)
     const step = out.trace.find((row) => row.id === 'gapMin')!
     expect([step.moved, step.kept]).toEqual([[], []])
+  })
+})
+
+describe('접촉 갈래 · 끝 쪽 자리(돌고래 R46)', () => {
+  const raster: Raster = { cells: GAP_MIN.cellsPerEm, left: 0, top: 0, width: 6, height: 6 }
+  const mask = (...at: [number, number][]) => { const m = new Uint8Array(36); for (const [r, c] of at) m[r * 6 + c] = 1; return m }
+  it('겹침 0 · 변 1 · 모서리 √2 를 거리 제곱으로 가르고, 가장 가까운 첫닿자 칸을 돌려준다', () => {
+    expect(nearestPoint(raster, mask([2, 2]), mask([2, 2])).squared).toBe(0)
+    expect(nearestPoint(raster, mask([2, 2]), mask([2, 3])).squared).toBe(1)
+    expect(nearestPoint(raster, mask([2, 2]), mask([3, 3])).squared).toBe(2)
+    const far = nearestPoint(raster, mask([0, 0], [4, 1]), mask([5, 5]))
+    expect([far.row, far.column, far.squared]).toEqual([4, 1, 17])
+  })
+  it('measureGap은 단계 자취와 같은 줄을 돌려준다(그림 · 검수 도구가 같은 셈을 봄)', () => {
+    const syl = syllable('구')
+    const out = compose({ syllable: syl, weight: 1, weightClass: 400 }, ON)
+    const measured = measureGap({ syllable: syl, boxes: out.boxes, seats: out.seats } as never, { weight: 1, weightClass: 400, keep: new Set(), cap: 'butt' } as never)
+    if (typeof measured === 'string') throw new Error(measured)
+    expect(measured.row).toEqual(rowOf(out))
+    expect(['overlap', 'edge', 'corner', null]).toContain(measured.row.contact)
+    expect(measured.row.nearDepth).not.toBeNull()
   })
 })
