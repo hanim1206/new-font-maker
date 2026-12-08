@@ -1,0 +1,186 @@
+import type { BoxConfig, Part } from '../../src/types'
+import data from './data/gapMin-c040.json'
+import { maskBox, rasterize, union } from './inkRaster'
+import type { Mask, Raster } from './inkRaster'
+import { seatInk, strokesFor } from './seat'
+import type { Materials, StepFn } from './types'
+
+/**
+ * 틈 최소값 — 첫닿자 ↔ 홀자 큰 줄기(기둥 · 보) 사이 가장 좁은 잉크 틈을 잰다(정본 C040 5 · C049, W07 첫 조각).
+ * 지금은 재기만 한다: 칸을 옮기지 않고, 틈이 정본 최소값보다 좁은 글자를 자취(detail · note)에 적는다.
+ * 재는 법은 연구 도구(stem_gap.py · eval_c040.py closed)를 엔진 획 잉크에 옮긴 것이다 — 획을 앉혀 1 em = 260칸으로 칠한 뒤 같은 문턱값으로 잰다.
+ * 꼭지 · 곁줄기 · ㄱ 꼴 내림 끝은 큰 줄기가 아니라서 재지 않는다(C049: 닿아도 됨). 맞닿은 글자(틈 0)도 최소값을 걸지 않는다.
+ * 최소값은 정본에 있는 굵기(400 · 900)만 있다. 그 밖 굵기는 재기만 하고 문턱이 없다.
+ */
+
+interface GapMinData {
+  cellsPerEm: number
+  minimumPx: Record<string, Record<Kind, number>>
+  ruler: { stemColumnFill: number; beamRowFill: number; closedDepth: number; closedShare: number; halfShare: number }
+}
+export const GAP_MIN = data as unknown as GapMinData
+const RULER = GAP_MIN.ruler
+
+/** 첫닿자가 큰 줄기 쪽으로 얼마나 막혔나(연구 closed()와 같은 셈). */
+export type Kind = 'closed' | 'half' | 'open'
+type Layout = 'vertical' | 'horizontal' | 'mixed'
+
+export interface GapMinRow {
+  /** 가장 좁은 틈(연구 캔버스 칸 = 1/260 em). 맞닿으면 0. */
+  gapPx: number
+  /** em 단위 틈. */
+  gapEm: number
+  kind: Kind
+  /** 이 굵기 · 갈래의 정본 최소값(칸). 정본에 없으면 null. */
+  minimumPx: number | null
+  /** 최소값보다 좁다(맞닿은 글자는 빼고). */
+  below: boolean
+  /** 첫닿자와 큰 줄기가 맞닿음(C049: 최소값을 걸지 않음). */
+  touching: boolean
+  /** 큰 줄기를 못 찾음(재지 못함). */
+  noStem: boolean
+}
+
+const LAYOUT_HEAD = 'choseong-jungseong-'
+const FINAL_TAIL = '-jongseong'
+function layoutOf(layoutType: string): Layout | null {
+  if (!layoutType.startsWith(LAYOUT_HEAD)) return null
+  const rest = layoutType.slice(LAYOUT_HEAD.length)
+  const layout = rest.endsWith(FINAL_TAIL) ? rest.slice(0, rest.length - FINAL_TAIL.length) : rest
+  return layout === 'vertical' || layout === 'horizontal' || layout === 'mixed' ? layout : null
+}
+
+const VOWEL_PARTS: readonly Part[] = ['JU', 'JU_V', 'JU_H']
+const NONE: Materials = { shape: [], nameTable: 0, constants: {} }
+
+/** 큰 줄기: 옆 · 섞임은 세로로 첫닿자 키의 반 넘게 이어진 홀자 열, 아래 · 섞임은 가로로 첫닿자 폭의 몫 넘게 이어진 줄. */
+function stemsOf(raster: Raster, vowel: Mask, first: Mask, layout: Layout): Mask | null {
+  const box = maskBox(raster, first)
+  if (!box) return null
+  const height = box.bottom - box.top, width = box.right - box.left
+  const stem = new Uint8Array(vowel.length)
+  if (layout !== 'horizontal') {
+    for (let column = 0; column < raster.width; column += 1) {
+      let fill = 0
+      for (let row = 0; row < raster.height; row += 1) fill += vowel[row * raster.width + column]
+      if (fill >= RULER.stemColumnFill * height) for (let row = 0; row < raster.height; row += 1) stem[row * raster.width + column] = vowel[row * raster.width + column]
+    }
+  }
+  if (layout !== 'vertical') {
+    for (let row = 0; row < raster.height; row += 1) {
+      let fill = 0
+      for (let column = 0; column < raster.width; column += 1) fill += vowel[row * raster.width + column]
+      if (fill >= RULER.beamRowFill * width) for (let column = 0; column < raster.width; column += 1) stem[row * raster.width + column] = vowel[row * raster.width + column]
+    }
+  }
+  return stem.some((value) => value === 1) ? stem : null
+}
+
+/** 첫닿자 끝(옆이면 오른쪽, 아니면 아래)이 큰 줄기 쪽으로 막힌 몫. */
+function kindOf(raster: Raster, first: Mask, layout: Layout): Kind {
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity
+  for (let row = 0; row < raster.height; row += 1) for (let column = 0; column < raster.width; column += 1) {
+    if (!first[row * raster.width + column]) continue
+    x0 = Math.min(x0, column); x1 = Math.max(x1, column); y0 = Math.min(y0, row); y1 = Math.max(y1, row)
+  }
+  const depths: number[] = []
+  if (layout === 'vertical') {
+    for (let row = y0; row <= y1; row += 1) {
+      let edge = -1
+      for (let column = x0; column <= x1; column += 1) if (first[row * raster.width + column]) edge = column
+      depths.push(edge < 0 ? 1 : (x1 - edge) / (x1 - x0 + 1))
+    }
+  } else {
+    for (let column = x0; column <= x1; column += 1) {
+      let edge = -1
+      for (let row = y0; row <= y1; row += 1) if (first[row * raster.width + column]) edge = row
+      depths.push(edge < 0 ? 1 : (y1 - edge) / (y1 - y0 + 1))
+    }
+  }
+  const share = depths.filter((depth) => depth < RULER.closedDepth).length / depths.length
+  return share >= RULER.closedShare ? 'closed' : share >= RULER.halfShare ? 'half' : 'open'
+}
+
+/** 한 줄의 제곱 거리 변환(Felzenszwalb · Huttenlocher). */
+function squaredLine(input: Float64Array, length: number): Float64Array {
+  const out = new Float64Array(length), hull = new Int32Array(length), cuts = new Float64Array(length + 1)
+  let k = 0
+  hull[0] = 0; cuts[0] = -Infinity; cuts[1] = Infinity
+  for (let q = 1; q < length; q += 1) {
+    let s = 0
+    for (;;) {
+      const p = hull[k]
+      s = ((input[q] + q * q) - (input[p] + p * p)) / (q + q - p - p)
+      if (s <= cuts[k] && k > 0) { k -= 1; continue }
+      break
+    }
+    if (s <= cuts[k]) { hull[k] = q; cuts[k + 1] = Infinity; continue }
+    k += 1; hull[k] = q; cuts[k] = s; cuts[k + 1] = Infinity
+  }
+  k = 0
+  for (let q = 0; q < length; q += 1) {
+    while (cuts[k + 1] < q) k += 1
+    const p = hull[k]
+    out[q] = (q - p) * (q - p) + input[p]
+  }
+  return out
+}
+
+/** 첫닿자 잉크 칸에서 큰 줄기 잉크 칸까지 가장 가까운 거리(칸 가운데끼리). */
+export function nearest(raster: Raster, from: Mask, to: Mask): number {
+  const { width, height } = raster
+  const big = (width + height) * (width + height)
+  const grid = new Float64Array(width * height)
+  for (let at = 0; at < grid.length; at += 1) grid[at] = to[at] ? 0 : big
+  const column = new Float64Array(height)
+  for (let x = 0; x < width; x += 1) {
+    for (let y = 0; y < height; y += 1) column[y] = grid[y * width + x]
+    const done = squaredLine(column, height)
+    for (let y = 0; y < height; y += 1) grid[y * width + x] = done[y]
+  }
+  const line = new Float64Array(width)
+  let best = Infinity
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) line[x] = grid[y * width + x]
+    const done = squaredLine(line, width)
+    for (let x = 0; x < width; x += 1) if (from[y * width + x] && done[x] < best) best = done[x]
+  }
+  return Math.sqrt(best)
+}
+
+export const gapMin: StepFn = (state, context) => {
+  const none = (note: string) => ({ state: { ...state, boxes: null }, materials: NONE, note })
+  if (!state.boxes) return none('no boxes')
+  const layout = layoutOf(state.syllable.layoutType)
+  if (!layout) return none('not a composed syllable')
+  const seated: { part: Part; strokes: Parameters<typeof seatInk>[0]; box: BoxConfig }[] = []
+  for (const part of ['CH', ...VOWEL_PARTS] as Part[]) {
+    const ink = state.boxes[part], source = strokesFor(part, state.syllable)
+    if (!ink || !source) continue
+    const fit = seatInk(source.strokes, ink, context.weight, context.cap, source.frame)
+    if (!fit) return none(`${part}: no strokes`)
+    seated.push({ part, strokes: source.strokes, box: fit.box })
+  }
+  if (!seated.some(({ part }) => part === 'CH') || !seated.some(({ part }) => part !== 'CH')) return none('missing part')
+  const painted = rasterize(seated.map(({ strokes, box }) => ({ strokes, box })), context.weight, context.cap, GAP_MIN.cellsPerEm)
+  if (!painted) return none('no ink')
+  const first = painted.masks[seated.findIndex(({ part }) => part === 'CH')]
+  const vowel = union(...painted.masks.filter((_, at) => seated[at].part !== 'CH'))
+  const stem = stemsOf(painted.raster, vowel, first, layout)
+  const kind = kindOf(painted.raster, first, layout)
+  const minimumPx = context.weightClass !== undefined ? GAP_MIN.minimumPx[String(context.weightClass)]?.[kind] ?? null : null
+  const gapPx = stem ? nearest(painted.raster, first, stem) : 0
+  const touching = !!stem && gapPx === 0
+  const row: GapMinRow = { gapPx, gapEm: gapPx / GAP_MIN.cellsPerEm, kind, minimumPx, below: !!stem && !touching && minimumPx !== null && gapPx < minimumPx, touching, noStem: !stem }
+  const notes = ['measure only (boxes unchanged)']
+  if (row.noStem) notes.push('no stem found')
+  if (row.touching) notes.push('touching: no minimum (C049)')
+  if (minimumPx === null) notes.push('no canon minimum for this weight')
+  if (row.below) notes.push(`below minimum: ${gapPx.toFixed(2)} < ${minimumPx} px`)
+  return {
+    state,
+    materials: { shape: ['inkDistance', 'stemRun', 'firstOpening'], nameTable: 0, constants: minimumPx === null ? {} : { [`minimumPx.${kind}`]: minimumPx } },
+    note: notes.join('; '),
+    detail: [row],
+  }
+}

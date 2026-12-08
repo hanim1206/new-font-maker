@@ -1,5 +1,6 @@
 import type { BoxConfig, Part } from '../../src/types'
 import spec from './recipe.json'
+import { gapMin } from './gapMin'
 import { seat } from './seat'
 import { presetBoard } from './presetBoard'
 import { startBoard } from './startBoard'
@@ -9,8 +10,8 @@ import type { Boxes, EngineState, GlyphInput, GlyphResult, Materials, Recipe, St
 /** 차림표(단계 차례 · 승인 근거 · 재료 판). 켤 수 있는 것은 여기 적힌 줄뿐이다. */
 export const RECIPE = spec as Recipe
 
-/** 단계 계산의 등록부. 승인된 식이 생길 때 한 줄씩 는다. 지금은 시작판 · 잠정 프리셋(꺼 둠) · 식 D 자리(꺼 둠) · 획 앉히기다 — 나머지 단계는 미정이다. */
-export const STEPS: Readonly<Record<string, StepFn>> = { startBoard, presetBoard, visCenter, seat }
+/** 단계 계산의 등록부. 승인된 식이 생길 때 한 줄씩 는다. 지금은 시작판 · 잠정 프리셋(꺼 둠) · 식 D 자리(꺼 둠) · 틈 최소값(꺼 둠, 재기만) · 획 앉히기다 — 나머지 단계는 미정이다. */
+export const STEPS: Readonly<Record<string, StepFn>> = { startBoard, presetBoard, visCenter, gapMin, seat }
 
 /** sha256을 16진수로 적은 글자 수. */
 const SHA256_HEX_LENGTH = 64

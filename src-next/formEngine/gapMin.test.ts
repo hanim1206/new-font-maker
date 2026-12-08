@@ -1,0 +1,95 @@
+import { describe, expect, it } from 'vitest'
+import baseJamos from '../../src/data/baseJamos.json'
+import type { DecomposedSyllable, JamoData, LayoutType } from '../../src/types'
+import { GAP_MIN, RECIPE, compose, nearest } from './index'
+import type { GapMinRow, Recipe } from './index'
+import type { Raster } from './inkRaster'
+
+/** 틈 최소값(꺼 둔 단계, 재기만). 최소값은 자료 파일(정본 C040) 값을 읽어 쓴다. */
+const ON: Recipe = { ...RECIPE, steps: RECIPE.steps.map((step) => (step.id === 'gapMin' ? { ...step, enabled: true } : step)) }
+const CELL = 1 / GAP_MIN.cellsPerEm
+
+const CHO = Object.keys(baseJamos.choseong), JUNG = Object.keys(baseJamos.jungseong), JONG = Object.keys(baseJamos.jongseong)
+const BELOW = [8, 12, 13, 17, 18]
+function syllable(char: string): DecomposedSyllable {
+  const order = char.codePointAt(0)! - 0xac00
+  const first = Math.floor(order / 588), vowel = Math.floor(order / 28) % 21, final = order % 28
+  const jung = (baseJamos.jungseong as unknown as Record<string, JamoData>)[JUNG[vowel]]
+  const kind = jung.horizontalStrokes && jung.verticalStrokes ? 'mixed' : BELOW.includes(vowel) ? 'horizontal' : 'vertical'
+  return {
+    char,
+    choseong: (baseJamos.choseong as unknown as Record<string, JamoData>)[CHO[first]],
+    jungseong: jung,
+    jongseong: final ? (baseJamos.jongseong as unknown as Record<string, JamoData>)[JONG[final - 1]] : null,
+    layoutType: `choseong-jungseong-${kind}${final ? '-jongseong' : ''}` as LayoutType,
+  }
+}
+const rowOf = (out: ReturnType<typeof compose>) => out.trace.find((row) => row.id === 'gapMin')!.detail[0] as GapMinRow
+
+describe('가장 가까운 잉크 거리', () => {
+  it('칸 가운데끼리 잰 거리(3 · 4 · 5)', () => {
+    const raster: Raster = { cells: GAP_MIN.cellsPerEm, left: 0, top: 0, width: 10, height: 10 }
+    const from = new Uint8Array(100), to = new Uint8Array(100)
+    from[1 * 10 + 1] = 1; to[5 * 10 + 4] = 1
+    expect(nearest(raster, from, to)).toBeCloseTo(5, 9)
+    to[1 * 10 + 2] = 1
+    expect(nearest(raster, from, to)).toBeCloseTo(1, 9)
+    to[1 * 10 + 1] = 1
+    expect(nearest(raster, from, to)).toBe(0)
+  })
+})
+
+describe('틈 최소값(꺼 둠, 재기만)', () => {
+  it('차림표에서 꺼져 있고, 꺼 두면 칸이 켜기 전과 같다', () => {
+    const step = RECIPE.steps.find((row) => row.id === 'gapMin')!
+    expect([step.status, step.enabled, step.data?.label]).toEqual(['ready', false, 'canon'])
+    for (const char of ['가', '괘', '구', '빼']) {
+      const off = compose({ syllable: syllable(char), weight: 1, weightClass: 400 })
+      const on = compose({ syllable: syllable(char), weight: 1, weightClass: 400 }, ON)
+      expect(off.trace.find((row) => row.id === 'gapMin')!.status).toBe('off')
+      expect(on.trace.find((row) => row.id === 'gapMin')!.status).toBe('applied')
+      expect(on.boxes).toEqual(off.boxes)
+      expect(on.seats).toEqual(off.seats)
+      expect(on.trace.find((row) => row.id === 'gapMin')!.moved).toEqual([])
+    }
+  })
+
+  it('정본 최소값은 400 · 900뿐이고, 그 밖 굵기는 재기만 한다', () => {
+    expect(GAP_MIN.minimumPx['400']).toEqual({ closed: 11, half: 11, open: 11 })
+    expect(GAP_MIN.minimumPx['900']).toEqual({ closed: 6, half: 4, open: 3.4 })
+    const row = rowOf(compose({ syllable: syllable('가'), weight: 1, weightClass: 500 }, ON))
+    expect([row.minimumPx, row.below]).toEqual([null, false])
+  })
+
+  it('첫닿자를 기둥 쪽으로 옮기면 틈이 그만큼 줄고, 최소값 밑이면 자취에 적는다(칸은 그대로)', () => {
+    const syl = syllable('가')
+    const start = compose({ syllable: syl, weight: 1, weightClass: 400 }, ON)
+    const base = rowOf(start)
+    const minimum = GAP_MIN.minimumPx['400'][base.kind]
+    expect(base.gapPx).toBeGreaterThan(minimum)
+    expect(base.below).toBe(false)
+    const push = (base.gapPx - minimum / 2) * CELL
+    const boxes = { ...start.boxes!, CH: { ...start.boxes!.CH!, x: start.boxes!.CH!.x + push } }
+    const moved = compose({ syllable: syl, boxes, weight: 1, weightClass: 400, off: new Set(['startBoard']) }, ON)
+    const row = rowOf(moved)
+    expect(Math.abs(row.gapPx - (base.gapPx - push / CELL))).toBeLessThanOrEqual(2)
+    expect(row.below).toBe(true)
+    expect(moved.trace.find((step) => step.id === 'gapMin')!.note).toContain('below minimum')
+    expect(moved.boxes).toEqual(boxes)
+  })
+
+  it('맞닿은 글자(틈 0)는 최소값을 걸지 않는다(C049)', () => {
+    const syl = syllable('가')
+    const start = compose({ syllable: syl, weight: 1, weightClass: 400 }, ON)
+    const reach = start.boxes!.JU!.x - start.boxes!.CH!.x - start.boxes!.CH!.width
+    const boxes = { ...start.boxes!, CH: { ...start.boxes!.CH!, x: start.boxes!.CH!.x + reach + CELL * GAP_MIN.minimumPx['400'].closed } }
+    const row = rowOf(compose({ syllable: syl, boxes, weight: 1, weightClass: 400, off: new Set(['startBoard']) }, ON))
+    expect([row.touching, row.below, row.gapPx]).toEqual([true, false, 0])
+  })
+
+  it('손으로 옮긴 칸이 있어도 재기만 하므로 칸을 바꾸지 않는다', () => {
+    const out = compose({ syllable: syllable('구'), weight: 1, weightClass: 400, keep: new Set(['CH']) }, ON)
+    const step = out.trace.find((row) => row.id === 'gapMin')!
+    expect([step.moved, step.kept]).toEqual([[], []])
+  })
+})

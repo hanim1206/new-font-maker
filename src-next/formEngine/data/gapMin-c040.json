@@ -1,0 +1,15 @@
+{
+  "source": {
+    "canon": "office/ssot/공통/README.md C040 5 틈 최소값 · C049 거는 자리(첫닿자 ↔ 기둥 · 보에만)",
+    "ruler": "study/engine-fit/avg8-new/c040/stem_gap.py(큰 줄기 = 옆 · 섞임: 홀자에서 세로로 첫닿자 키의 반 넘게 이어진 열 / 아래 · 섞임: 가로로 첫닿자 폭의 0.6 넘게 이어진 줄, 틈 = 첫닿자 잉크에서 큰 줄기 잉크까지 가장 가까운 거리) · eval_c040.py closed()(닫힘 · 반트임 · 트임)",
+    "note": "숫자는 정본 그대로(옛 도구 값). 한 표판 · 세 뿌리로 다시 재면 반트임 · 트임이 1~2.5px 좁게 나옴(거북이 board/map/2026-12-06-0420) — 바꾸지 않음. 문턱은 받침 없는 399자에서 잰 값."
+  },
+  "unit": "px = 연구 캔버스 칸(1 em = 260칸, gap-map 캔버스 S 260). 엔진 래스터도 1 em = 260칸이라 칸 수 그대로 견줌",
+  "cellsPerEm": 260,
+  "minimumPx": {
+    "400": { "closed": 11, "half": 11, "open": 11 },
+    "900": { "closed": 6, "half": 4, "open": 3.4 }
+  },
+  "minimumNote": "400은 정본이 「11px」 하나(갈래 없음). 900은 닫힌 닿자 6 · 반트임 4 · 트임 3.4. 그 밖 굵기는 정본이 「잇는다(가설)」라 값 없음 → 재기만 하고 문턱 없음",
+  "ruler": { "stemColumnFill": 0.5, "beamRowFill": 0.6, "closedDepth": 0.1, "closedShare": 0.6, "halfShare": 0.25 }
+}
