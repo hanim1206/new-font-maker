@@ -63,7 +63,7 @@ export function compose(input: GlyphInput, recipe: Recipe = RECIPE, steps: Reado
       trace.push({ id: step.id, name: step.name, status, basis: step.basis, data: step.data, before, after, seats: state.seats, moved: changedParts(before, after), kept, materials, note, detail })
     const status = statusOf(step, input, steps)
     if (status !== 'applied') { mark(status, before, [], NONE, step.note); continue }
-    const out = steps[step.id](state, { weight: input.weight, weightClass: input.weightClass, keep, cap: input.cap ?? 'butt', spec: step })
+    const out = steps[step.id](state, { weight: input.weight, weightClass: input.weightClass, keep, cap: input.cap ?? 'butt', spec: step, ...(input.gapTag ? { gapTag: input.gapTag } : {}) })
     if (!out.state.boxes) { mark('no-data', before, [], NONE, out.note ?? step.note); continue }
     const kept = changedParts(before, out.state.boxes).filter((part) => keep.has(part))
     const boxes: Boxes = kept.length ? { ...out.state.boxes } : out.state.boxes

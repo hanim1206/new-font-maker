@@ -24,7 +24,15 @@ export interface GlyphInput {
   off?: ReadonlySet<string>
   /** 획 끝 모양의 기본값(획마다 따로 정한 것이 먼저다). 없으면 잘림. */
   cap?: StrokeLinecap
+  /**
+   * 틈 밀기 갈래(부르는 쪽이 C049 이름 목록으로 가름, 비버 카드 0400 ⓒ 입력 칸). 엔진은 자모 이름 표를 갖지 않는다.
+   * exempt = 끝 갈래 예외(안 밂) · review = 따로 검수(안 밂, 꼬리표만 자취에). 없으면 밀 수 있는 칸.
+   */
+  gapTag?: GapTag
 }
+
+/** 틈 밀기 갈래 꼬리표. 판정이 아니다. */
+export type GapTag = 'exempt' | 'review'
 
 /** 단계가 쓴 데이터의 판. */
 export interface MaterialRef {
@@ -80,6 +88,8 @@ export interface StepContext {
   keep: ReadonlySet<Part>
   cap: StrokeLinecap
   spec: StepSpec
+  /** GlyphInput.gapTag 그대로(틈 밀기 단계만 읽음). */
+  gapTag?: GapTag
 }
 export interface StepOutcome {
   state: EngineState

@@ -2,7 +2,8 @@ import type { BoxConfig } from '../../src/types'
 import type { Boxes } from './types'
 import { GAP_MIN, measureGap } from './gapMin'
 import type { GapMinRow } from './gapMin'
-import type { EngineState, StepContext } from './types'
+import type { EngineState, StepContext, StepFn, StepOutcome } from './types'
+import rulesR83 from './data/gapPush-rules-r83.json'
 
 /**
  * 틈 밀기 격리 표본(W07, 돌고래 R46 · 하니무스 진행 지시 2026-12-08). 차림표 단계가 아니다 — 어느 compose도 이 함수를 부르지 않는다(기본 꺼짐).
@@ -161,4 +162,32 @@ export function pushSample(state: EngineState, context: StepContext, exempt = fa
   if (stillBelow) notes.push('still below minimum (weight untouched)')
   const byMax = rules.minimum === 'max' ? { maxMinimumPx: maxSeen, stillBelowByMax: stillBelow } : {}
   return { state: out, before, after, moved: total, shrunk, note: tail(notes.join('; ')), ...extra, ...byMax }
+}
+
+/**
+ * 틈 밀기 단계 계산(비버 카드 0400 #83 추천안 판: ⓑ 재료 파일 한 장 · ⓒ 입력 칸 · ⓓ 따로 검수 안 밂 · ⓔ ㉠만).
+ * 차림표 STEPS에 등록하지 않는다 — 차림표의 gapPush는 미정 · 꺼짐 껍데기이고, 이 계산은 시험이 steps 인자로만 넘긴다.
+ * 재료 판(spec.data.version)이 이 파일의 판과 다르면 자료 없음.
+ */
+export const GAP_PUSH_RULES_DATA = rulesR83 as { schema: string; version: string; source: string; rules: PushRules; review: 'skip'; reference: 'none' }
+const STEP_SHAPE = ['inkDistance', 'stemRun', 'firstOpening']
+export const gapPushStep: StepFn = (state, context): StepOutcome => {
+  const none = (note: string): StepOutcome => ({ state: { ...state, boxes: null }, materials: { shape: [], nameTable: 0, constants: {} }, note })
+  if (context.spec.data?.version !== GAP_PUSH_RULES_DATA.version) return none(`gap push rules: version ${context.spec.data?.version ?? 'none'} != ${GAP_PUSH_RULES_DATA.version}`)
+  const tag = context.gapTag ?? null
+  const rules = GAP_PUSH_RULES_DATA.rules
+  if (tag === 'review') {
+    // ⓓ 따로 검수 칸은 안 민다. 잰 줄과 꼬리표만 자취에.
+    const measured = measureGap(state, context)
+    const row = typeof measured === 'string' ? null : measured.row
+    return { state, materials: { shape: STEP_SHAPE, nameTable: 0, constants: {} }, note: 'review (caller tag): not pushed', detail: [{ tag, before: row, after: row, moved: { x: 0, y: 0 }, shrunk: { width: 0, height: 0 } }] }
+  }
+  const out = pushSample(state, context, tag === 'exempt', undefined, rules)
+  if (!out.state.boxes) return none(out.note)
+  return {
+    state: out.state,
+    materials: { shape: STEP_SHAPE, nameTable: 0, constants: (out.maxMinimumPx === undefined ? {} : { 'minimumPx.max': out.maxMinimumPx }) as Record<string, number> },
+    note: out.note,
+    detail: [{ tag, before: out.before, after: out.after, moved: out.moved, shrunk: out.shrunk }],
+  }
 }
