@@ -31,19 +31,23 @@ describe('끈 상태 출력이 바이트까지 같다', () => {
   // 기준 해시: 밀기 표본을 넣기 전 커밋(local/gap-min 1404c57)에서 이 시험과 같은 글자 · 굵기로 잼. boxes · seats만 잰 값은 오늘 틈 재기를 바꾸기 전(27a0369)과도 같음.
   const FULL = process.env.GAP_PUSH_PRINT ? '' : '0f17151ff1b66eda1a7c65792f28cdfb8c8d1dcf29d8c9451d759204fd2b8fba'
   const BOXES = process.env.GAP_PUSH_PRINT ? '' : '37b4ea45719a3edd5c31321bf5dc9c4b9bcbc068ae583e98d0410d05a6916e0f'
+  /** 껍데기 미정 한 줄까지 넣은 출력(비버 카드 0400 a1 커밋에서 잼). */
+  const WITH_SHELL = process.env.GAP_PUSH_PRINT ? '' : 'e8c6eda5a4c288f8c3a861edeb2edc5513467323af9ce5593208595334f92a7c'
   it('기본 차림표 compose 출력(자취 포함)과 칸만의 해시가 밀기 표본 전과 같다', () => {
-    const full = createHash('sha256'), boxes = createHash('sha256')
+    const full = createHash('sha256'), boxes = createHash('sha256'), withShell = createHash('sha256')
     for (const char of SAMPLE) for (const weight of WEIGHTS) {
       const out = compose({ syllable: syllable(char), weight, weightClass: 400 })
-      full.update(JSON.stringify(out)); boxes.update(JSON.stringify([out.boxes, out.seats]))
+      // 차림표에 틈 밀기 껍데기(미정, 비버 카드 0400 a1)가 들어와 자취에 미정 한 줄이 는다 → 그 줄을 뺀 출력이 기준 해시와 같아야 한다.
+      full.update(JSON.stringify({ ...out, trace: out.trace.filter((step) => step.id !== 'gapPush') })); boxes.update(JSON.stringify([out.boxes, out.seats]))
+      withShell.update(JSON.stringify(out))
     }
-    const got = { full: full.digest('hex'), boxes: boxes.digest('hex') }
+    const got = { full: full.digest('hex'), boxes: boxes.digest('hex'), withShell: withShell.digest('hex') }
     if (process.env.GAP_PUSH_PRINT) console.log('hash', JSON.stringify(got))
-    else expect(got).toEqual({ full: FULL, boxes: BOXES })
+    else expect(got).toEqual({ full: FULL, boxes: BOXES, withShell: WITH_SHELL })
   })
-  it('밀기는 차림표 단계가 아니다(단계 목록 그대로, 켠 단계 그대로)', () => {
+  it('밀기 계산은 차림표에 등록되지 않았다(껍데기는 미정 · 꺼짐 · 근거 · 재료 없음, 켠 단계 그대로)', () => {
     expect(Object.keys(STEPS)).not.toContain('gapPush')
-    expect(RECIPE.steps.some((step) => step.id.toLowerCase().includes('push'))).toBe(false)
+    expect(RECIPE.steps.filter((step) => step.id.toLowerCase().includes('push'))).toEqual([expect.objectContaining({ id: 'gapPush', status: 'pending', enabled: false, basis: null, data: null })])
     expect(RECIPE.steps.find((step) => step.id === 'gapMin')!.enabled).toBe(false)
   })
 })

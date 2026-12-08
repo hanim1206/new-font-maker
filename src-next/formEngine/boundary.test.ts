@@ -143,7 +143,7 @@ describe('차림표', () => {
     expect(recipeProblems(RECIPE)).toEqual([])
   })
   it('켠 것은 시작판과 획 앉히기뿐이다. 잠정 프리셋 · 식 D 자리 · 틈 최소값은 계산이 있지만 꺼 두었고, 나머지는 미정이고 꺼져 있으며 계산도 등록돼 있지 않다', () => {
-    expect(RECIPE.steps.map((step) => step.id)).toEqual(['startBoard', 'presetBoard', 'size', 'visCenter', 'share', 'gapMin', 'heavy', 'seat'])
+    expect(RECIPE.steps.map((step) => step.id)).toEqual(['startBoard', 'presetBoard', 'size', 'visCenter', 'share', 'gapMin', 'gapPush', 'heavy', 'seat'])
     expect(RECIPE.steps.filter((step) => step.enabled).map((step) => step.id)).toEqual(['startBoard', 'seat'])
     expect(RECIPE.steps.filter((step) => step.status === 'ready').map((step) => step.id)).toEqual(['startBoard', 'presetBoard', 'visCenter', 'gapMin', 'seat'])
     expect(RECIPE.steps.filter((step) => !['startBoard', 'presetBoard', 'visCenter', 'gapMin', 'seat'].includes(step.id) && (step.status !== 'pending' || step.enabled || step.basis || step.data))).toEqual([])
