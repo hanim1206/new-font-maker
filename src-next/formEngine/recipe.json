@@ -22,16 +22,16 @@
       "name": "잠정 프리셋(굵기 100~900 면)",
       "status": "ready",
       "enabled": false,
-      "basis": "typetalog PR#63 7460385621(부엉이 배정 12-07: 잠정 프리셋을 새 엔진에 넣는 준비만, 판정 재료 아님) · 기준판 run10 바꿈 typetalog PR#63 7468467817(돌고래 묶음 22 승인, 가역 후보) · 기준판 lr36 바꿈 typetalog PR#63 7489586028(돌고래 R32 조건부 승인, 다람쥐 독립 검수 통과 board/lad/2026-12-08-0216)",
+      "basis": "typetalog PR#63 7460385621(부엉이 배정 12-07: 잠정 프리셋을 새 엔진에 넣는 준비만, 판정 재료 아님) · 기준판 run10 바꿈 typetalog PR#63 7468467817(돌고래 묶음 22 승인, 가역 후보) · 기준판 lr36 바꿈 typetalog PR#63 7489586028(돌고래 R32 조건부 승인, 다람쥐 독립 검수 통과 board/lad/2026-12-08-0216) · 기준판 lrsolo 바꿈 typetalog PR#63 7502259808(돌고래 R36 승인, 다람쥐 전수 검수 통과)",
       "data": {
-        "file": "study/form-engine-preset/presetBoard-run10-lr36-ledger2-ink.json",
-        "version": "run10-lr36-ledger2-ink",
-        "sha256": "628397275b55b0e75bd221c4c4e058bc6b87fa7042aafa4747f076ec473b513d",
-        "source": "거북이 프리셋 집계 study/engine-fit/weight-ladder/preset/out-run10-lr36-장부2(값 run10/out-tick-rs-fill-lr36 = run10에 리을 끝 늦게 풀기, 36칸은 run10 값으로 되돌림; 글자 상태 = 장부2 다시 냄; preset_agg.py: 표 SH 노토·프리텐다드·수트 / 고딕 A1 평균, 42닷 뺌, 1,000자 × 굵기 아홉). 엔진 자료 = scripts/form-engine/build_preset_board.py ink. 기준판 바꿈: 돌고래 PR#63 7468467817(묶음 22) → 7489586028(R32) · 되돌리기 = run10-tick-ledger2-ink 판(41d7917e…), 그 전 run9-ink 판",
+        "file": "study/form-engine-preset/presetBoard-run10-lrsolo-ledger2-ink.json",
+        "version": "run10-lrsolo-ledger2-ink",
+        "sha256": "518d01c6734bc9cdba82f5a8a3a95f1ce3ca3e487734f4bc32fb1981e7aac250",
+        "source": "거북이 프리셋 집계 study/engine-fit/weight-ladder/preset/out-run10-lrsolo-장부2(값 run10/out-tick-rs-fill-lrsolo = run10에 리을 1,188칸 끝 늦게 풀기 + 끝 숨은 칸만 따로 풀기(ENDSOLO), 격리 없음, 엔진 32003ca; 거북이 board/lad/2026-12-08-0925; 글자 상태 = 장부2 다시 냄; preset_agg.py: 표 SH 노토·프리텐다드·수트 / 고딕 A1 평균, 42닷 뺌, 1,000자 × 굵기 아홉). 엔진 자료 = scripts/form-engine/build_preset_board.py ink. 기준판 바꿈: 돌고래 PR#63 7468467817(묶음 22) → 7489586028(R32, lr36) → 7502259808(R36, lrsolo) · 되돌리기 = run10-lr36-ledger2-ink 판(628397275b55…), 그 전 run10-tick-ledger2-ink 판(41d7917e…), run9-ink 판",
         "label": "provisional",
         "unit": "프리셋 획 잉크 상자(em 상자 0~1, x 오른 · y 아래, 기준선 0.88; x 원점 = 노토 원점, 뿌리 글자를 노토 「가」 폭 0.92 em 가운데(0.46)에 맞춤 — 시작판과 같은 틀(export_w.py · split8.py); 잘린 끝 · 뾰족 꺾임 한계 1.64) → [x, y, 너비, 높이]"
       },
-      "note": "잠정(검수 전) · 판정 재료 아님. 꺼 둠. 켜면 시작판 칸을 이 판의 칸으로 바꾼다(그 굵기 · 그 글자가 있을 때만, 없으면 시작판 그대로). 칸 = 프리셋 획을 그린 잉크 상자(엔진 boxes의 뜻과 같음). 거북이 「면」 판(run9)은 꼬리를 자른 칸이 있어 견줌용으로만 둔다. 자료는 엔진에 싣지 않아 loadPresetBoard로 넣어야 돈다. 기준판을 run10으로 바꿀 땐 자료를 다시 만들고 data만 바꾼다. ⚠ 기준판 run10(장부2) 주의 무리(거북이 preset/README.md 9626ef6, 다람쥐 견줌 board/lad/2026-12-07-0715, 상태는 안 바꿈): SH 500~900은 run9보다 튐이 나쁨 · 900 「확인」이 run9보다 적음 · 이응 · 히읗 못 푼 칸이 같은 칸 셈으로 더 많음. ⚠ 기준판 lr36 격리(거북이 run10/out-tick-rs-fill-lr36/격리-기록.json, 일반 보정 공식 아님): 노토 · 프리텐다드 × 롷 · 룡 × 굵기 아홉 = 36칸은 리을 끝 늦게 풀기를 안 하고 run10 값으로 되돌림 → 이 칸들은 리을 아래 오른 끝이 짧은 run10 흠을 그대로 지님. 후보에서 짧은 끝 셋(노토 500 롷 68u · 노토 900 룡 88u · 프리텐다드 500 롷 60u) + 멈춤 하나(프리텐다드 900 룡 120u)였던 칸도 이 36칸 안. 되돌리기 = presetBoard-run10-tick-ledger2-ink.json(version run10-tick-ledger2-ink, sha256 41d7917e…), 그 전 presetBoard-run9-ink.json(version run9-ink, sha256 18741fa7…)."
+      "note": "잠정(검수 전) · 판정 재료 아님. 꺼 둠. 켜면 시작판 칸을 이 판의 칸으로 바꾼다(그 굵기 · 그 글자가 있을 때만, 없으면 시작판 그대로). 칸 = 프리셋 획을 그린 잉크 상자(엔진 boxes의 뜻과 같음). 거북이 「면」 판(run9)은 꼬리를 자른 칸이 있어 견줌용으로만 둔다. 자료는 엔진에 싣지 않아 loadPresetBoard로 넣어야 돈다. 기준판을 run10으로 바꿀 땐 자료를 다시 만들고 data만 바꾼다. ⚠ 기준판 run10(장부2) 주의 무리(거북이 preset/README.md 9626ef6, 다람쥐 견줌 board/lad/2026-12-07-0715, 상태는 안 바꿈): SH 500~900은 run9보다 튐이 나쁨 · 900 「확인」이 run9보다 적음 · 이응 · 히읗 못 푼 칸이 같은 칸 셈으로 더 많음. ⚠ 기준판 lrsolo(R36): lr36의 격리 36칸(노토 · 프리텐다드 × 롷 · 룡, run10 값으로 되돌렸던 칸)도 리을 끝을 풀어 격리가 없다. 끝이 다른 획에 숨은 5칸(노토 400 · 500 롷, 프리텐다드 500 롷, 노토 · 프리텐다드 900 룡)만 따로 풀었고, 그중 4칸은 늘어난 리을 잉크 속에 받침 히읗 꼭지 점 · 홀자 요 둘째 획 점이 들어가 「숨음」 표시가 붙었다(좌표 · 두께는 run10과 같음). 롷 꼭지 · 룡 요 둘째 획 자리와 글자 상태 꼬리표(따로 검수 등)는 lr36과 같고 이 판에서 안 바꿨다. lr36과 엔진 칸 차 = 첫닿자 18칸(최대 4.86 em%), 상태 바뀜 0. 되돌리기 = presetBoard-run10-lr36-ledger2-ink.json(version run10-lr36-ledger2-ink, sha256 628397275b55…), 그 전 presetBoard-run10-tick-ledger2-ink.json(version run10-tick-ledger2-ink, sha256 41d7917e…), 그 전 presetBoard-run9-ink.json(version run9-ink, sha256 18741fa7…)."
     },
     {
       "id": "size",
