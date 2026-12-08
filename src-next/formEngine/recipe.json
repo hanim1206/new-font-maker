@@ -75,8 +75,8 @@
       "basis": "정본 C040 5 틈 최소값 · C049 거는 자리(하니무스 2026-12-04, 첫닿자 ↔ 기둥 · 보에만) · W07 간격 틈 첫 조각(부엉이 배정 2026-12-08, 재기만)",
       "data": {
         "file": "study/form-engine-gap/gapMin-c040.json",
-        "version": "c040-canon",
-        "sha256": "d3bb34769453aab162470726df25ab7eb6200609b95eb125e492f82642fba425",
+        "version": "c040-canon-bigstroke",
+        "sha256": "f43ebe3d05f050a2a19eff7b2f9a6097bc8a48372304bf04e842f2cca1020ee4",
         "source": "정본 숫자(400 11px · 900 닫힘 6 · 반트임 4 · 트임 3.4px, 옛 도구 값). 재는 자 = stem_gap.py · eval_c040.py closed(). 엔진 자료 src-next/formEngine/data/gapMin-c040.json",
         "label": "canon",
         "unit": "px = 연구 캔버스 칸(1 em = 260칸) → 엔진 래스터 260칸/em 그대로"

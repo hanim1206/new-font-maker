@@ -16,7 +16,7 @@ import type { Materials, StepFn } from './types'
 interface GapMinData {
   cellsPerEm: number
   minimumPx: Record<string, Record<Kind, number>>
-  ruler: { stemColumnFill: number; beamRowFill: number; closedDepth: number; closedShare: number; halfShare: number }
+  ruler: { stemColumnFill: number; beamRowFill: number; closedDepth: number; closedShare: number; halfShare: number; bigStrokeShare: number }
 }
 export const GAP_MIN = data as unknown as GapMinData
 const RULER = GAP_MIN.ruler
@@ -54,26 +54,66 @@ const VOWEL_PARTS: readonly Part[] = ['JU', 'JU_V', 'JU_H']
 const NONE: Materials = { shape: [], nameTable: 0, constants: {} }
 
 /** 큰 줄기: 옆 · 섞임은 세로로 첫닿자 키의 반 넘게 이어진 홀자 열, 아래 · 섞임은 가로로 첫닿자 폭의 몫 넘게 이어진 줄. */
-function stemsOf(raster: Raster, vowel: Mask, first: Mask, layout: Layout): Mask | null {
+function stemsOf(raster: Raster, big: { down: Mask; across: Mask }, first: Mask, layout: Layout): Mask | null {
   const box = maskBox(raster, first)
   if (!box) return null
   const height = box.bottom - box.top, width = box.right - box.left
-  const stem = new Uint8Array(vowel.length)
+  const stem = new Uint8Array(big.down.length)
   if (layout !== 'horizontal') {
+    const vowel = big.down
     for (let column = 0; column < raster.width; column += 1) {
       let fill = 0
       for (let row = 0; row < raster.height; row += 1) fill += vowel[row * raster.width + column]
-      if (fill >= RULER.stemColumnFill * height) for (let row = 0; row < raster.height; row += 1) stem[row * raster.width + column] = vowel[row * raster.width + column]
+      if (fill >= RULER.stemColumnFill * height) for (let row = 0; row < raster.height; row += 1) if (vowel[row * raster.width + column]) stem[row * raster.width + column] = 1
     }
   }
   if (layout !== 'vertical') {
+    const vowel = big.across
     for (let row = 0; row < raster.height; row += 1) {
       let fill = 0
       for (let column = 0; column < raster.width; column += 1) fill += vowel[row * raster.width + column]
-      if (fill >= RULER.beamRowFill * width) for (let column = 0; column < raster.width; column += 1) stem[row * raster.width + column] = vowel[row * raster.width + column]
+      if (fill >= RULER.beamRowFill * width) for (let column = 0; column < raster.width; column += 1) if (vowel[row * raster.width + column]) stem[row * raster.width + column] = 1
     }
   }
   return stem.some((value) => value === 1) ? stem : null
+}
+
+/** 획 한 칸 꼴의 가장 긴 세로 줄(열 채움) · 가로 줄(줄 채움). */
+function runsOf(raster: Raster, mask: Mask): { down: number; across: number } {
+  let down = 0, across = 0
+  for (let column = 0; column < raster.width; column += 1) {
+    let fill = 0
+    for (let row = 0; row < raster.height; row += 1) fill += mask[row * raster.width + column]
+    down = Math.max(down, fill)
+  }
+  for (let row = 0; row < raster.height; row += 1) {
+    let fill = 0
+    for (let column = 0; column < raster.width; column += 1) fill += mask[row * raster.width + column]
+    across = Math.max(across, fill)
+  }
+  return { down, across }
+}
+
+/**
+ * 큰 줄기 후보 획만 남긴 홀자 칸: 획마다 방향(세로 · 가로)을 가르고, 같은 방향에서 가장 긴 획의 bigStrokeShare 몫 이상인 획만 남긴다.
+ * 짧은 같은 방향 획(꼭지 · 곁줄기)은 빠진다 — C049 「닿아도 됨」. 다른 방향 획이 열 · 줄 채움에 끼지 않게 방향별로 따로 준다.
+ */
+function bigStrokes(raster: Raster, strokeMasks: readonly Mask[]): { down: Mask; across: Mask } {
+  const runs = strokeMasks.map((mask) => runsOf(raster, mask))
+  const longest = { down: 0, across: 0 }
+  for (const run of runs) {
+    if (run.down >= run.across) longest.down = Math.max(longest.down, run.down)
+    else longest.across = Math.max(longest.across, run.across)
+  }
+  const down: Mask = new Uint8Array(raster.width * raster.height), across: Mask = new Uint8Array(raster.width * raster.height)
+  runs.forEach((run, at) => {
+    const vertical = run.down >= run.across
+    const length = vertical ? run.down : run.across
+    if (length < RULER.bigStrokeShare * (vertical ? longest.down : longest.across)) return
+    const target = vertical ? down : across
+    strokeMasks[at].forEach((value, cell) => { if (value) target[cell] = 1 })
+  })
+  return { down, across }
 }
 
 /** 첫닿자 끝(옆이면 오른쪽, 아니면 아래)이 큰 줄기 쪽으로 막힌 몫. */
@@ -162,11 +202,13 @@ export const gapMin: StepFn = (state, context) => {
     seated.push({ part, strokes: source.strokes, box: fit.box })
   }
   if (!seated.some(({ part }) => part === 'CH') || !seated.some(({ part }) => part !== 'CH')) return none('missing part')
-  const painted = rasterize(seated.map(({ strokes, box }) => ({ strokes, box })), context.weight, context.cap, GAP_MIN.cellsPerEm)
+  // 첫닿자는 한 꼴, 홀자는 획마다 따로 칠한다(같은 앉힌 상자라 칸은 한꺼번에 칠한 것과 같음).
+  type Item = { part: Part; strokes: (typeof seated)[number]['strokes']; box: BoxConfig }
+  const items: Item[] = seated.flatMap(({ part, strokes, box }): Item[] => (part === 'CH' ? [{ part, strokes, box }] : strokes.map((stroke) => ({ part, strokes: [stroke], box }))))
+  const painted = rasterize(items.map(({ strokes, box }) => ({ strokes, box })), context.weight, context.cap, GAP_MIN.cellsPerEm)
   if (!painted) return none('no ink')
-  const first = painted.masks[seated.findIndex(({ part }) => part === 'CH')]
-  const vowel = union(...painted.masks.filter((_, at) => seated[at].part !== 'CH'))
-  const stem = stemsOf(painted.raster, vowel, first, layout)
+  const first = union(...painted.masks.filter((_, at) => items[at].part === 'CH'))
+  const stem = stemsOf(painted.raster, bigStrokes(painted.raster, painted.masks.filter((_, at) => items[at].part !== 'CH')), first, layout)
   const kind = kindOf(painted.raster, first, layout)
   const minimumPx = context.weightClass !== undefined ? GAP_MIN.minimumPx[String(context.weightClass)]?.[kind] ?? null : null
   const gapPx = stem ? nearest(painted.raster, first, stem) : 0

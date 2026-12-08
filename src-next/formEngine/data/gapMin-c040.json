@@ -11,5 +11,6 @@
     "900": { "closed": 6, "half": 4, "open": 3.4 }
   },
   "minimumNote": "400은 정본이 「11px」 하나(갈래 없음). 900은 닫힌 닿자 6 · 반트임 4 · 트임 3.4. 그 밖 굵기는 정본이 「잇는다(가설)」라 값 없음 → 재기만 하고 문턱 없음",
-  "ruler": { "stemColumnFill": 0.5, "beamRowFill": 0.6, "closedDepth": 0.1, "closedShare": 0.6, "halfShare": 0.25 }
+  "ruler": { "stemColumnFill": 0.5, "beamRowFill": 0.6, "closedDepth": 0.1, "closedShare": 0.6, "halfShare": 0.25, "bigStrokeShare": 0.6 },
+  "rulerNote": "bigStrokeShare = 큰 줄기 후보 획: 같은 방향(세로 · 가로) 획 중 가장 긴 획 길이의 이 몫 이상만(꼭지 · 곁줄기 빼기, C049 · 다람쥐 board/lad/2026-12-08-2052 6절). 0.6은 비버가 고른 값 [가설] — 연구 도구에는 없는 문턱"
 }
