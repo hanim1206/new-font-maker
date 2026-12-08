@@ -19,6 +19,17 @@
     }
   },
   "minimumNote": "400은 정본이 「11px」 하나(갈래 없음). 900은 닫힌 닿자 6 · 반트임 4 · 트임 3.4. 그 밖 굵기는 정본이 「잇는다(가설)」라 값 없음 → 재기만 하고 문턱 없음",
+  "minimumSet": null,
+  "minimumSets": {
+    "c040-a": {
+      "900": {
+        "closed": 6,
+        "half": 4,
+        "open": 2
+      }
+    }
+  },
+  "minimumSetNote": "켜기 직전 준비(비버 12-09, 부엉이 배정 · 판단 전): minimumSet이 null이면 위 minimumPx(옛 정본 값) 그대로. 「c040-a」 = 거북이 C040 반영안 판 A(board/lad/2026-12-09-0645, export_w · 네 뿌리 과반 · 맞닿음 뺌 p5 → 900 6 / 4 / 2). 판단이 나면 minimumSet만 바꾸고 차림표 version · sha256을 새로 단다.",
   "ruler": {
     "stemColumnFill": 0.5,
     "beamRowFill": 0.6,

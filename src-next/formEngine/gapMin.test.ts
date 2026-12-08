@@ -4,6 +4,8 @@ import type { DecomposedSyllable, JamoData, LayoutType } from '../../src/types'
 import { GAP_MIN, RECIPE, compose, measureGap, nearest, nearestPoint } from './index'
 import type { GapMinRow, Recipe } from './index'
 import type { Raster } from './inkRaster'
+import { minimumTable, useMinimumSet } from './gapMin'
+import gapData from './data/gapMin-c040.json'
 
 /** 틈 최소값(꺼 둔 단계, 재기만). 최소값은 자료 파일(정본 C040) 값을 읽어 쓴다. */
 const ON: Recipe = { ...RECIPE, steps: RECIPE.steps.map((step) => (step.id === 'gapMin' ? { ...step, enabled: true } : step)) }
@@ -59,6 +61,27 @@ describe('틈 최소값(꺼 둠, 재기만)', () => {
     expect(GAP_MIN.minimumPx['900']).toEqual({ closed: 6, half: 4, open: 3.4 })
     const row = rowOf(compose({ syllable: syllable('가'), weight: 1, weightClass: 500 }, ON))
     expect([row.minimumPx, row.below]).toEqual([null, false])
+  })
+
+  it('최소값 판: 자료 기본은 null(옛 값 그대로), c040-a는 900 트임만 2로 덮고, 바꿔 끼우면 재는 값이 그 판을 따른다', () => {
+    expect(gapData.minimumSet).toBeNull()
+    expect(minimumTable(null)).toEqual(gapData.minimumPx)
+    expect(minimumTable('c040-a')['900']).toEqual({ closed: 6, half: 4, open: 2 })
+    expect(minimumTable('c040-a')['400']).toEqual(gapData.minimumPx['400'])
+    expect(() => minimumTable('없는 판')).toThrow()
+    const input = { syllable: syllable('가'), weight: 2, weightClass: 900 }
+    const old = rowOf(compose(input, ON))
+    try {
+      useMinimumSet('c040-a')
+      const a = rowOf(compose(input, ON))
+      expect([a.gapPx, a.kind]).toEqual([old.gapPx, old.kind])
+      expect(a.minimumPx).toBe(minimumTable('c040-a')['900'][a.kind])
+      expect(a.below).toBe(a.gapPx < a.minimumPx!)
+    } finally {
+      useMinimumSet(null)
+    }
+    expect(GAP_MIN.minimumPx['900']).toEqual({ closed: 6, half: 4, open: 3.4 })
+    expect(rowOf(compose(input, ON))).toEqual(old)
   })
 
   it('첫닿자를 기둥 쪽으로 옮기면 틈이 그만큼 줄고, 최소값 밑이면 자취에 적는다(칸은 그대로)', () => {

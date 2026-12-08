@@ -35,8 +35,11 @@ describe('끈 상태 출력이 바이트까지 같다', () => {
   const WITH_SHELL = process.env.GAP_PUSH_PRINT ? '' : 'e8c6eda5a4c288f8c3a861edeb2edc5513467323af9ce5593208595334f92a7c'
   it('기본 차림표 compose 출력(자취 포함)과 칸만의 해시가 밀기 표본 전과 같다', () => {
     const full = createHash('sha256'), boxes = createHash('sha256'), withShell = createHash('sha256')
+    // C040 판 A 준비(비버 12-09)로 gapMin 차림표 data(file · version · sha256)만 바뀜 → 자취의 그 세 값을 옛 값으로 돌려 잰다(칸 · 자리 · 다른 자취는 그대로 견줌).
+    const OLD_GAP_DATA = { file: 'study/form-engine-gap/gapMin-c040.json', version: 'c040-canon-contact', sha256: '5101216d0ed14abac788afa37f750e095075ef97f14ad704acac885d5e9783b7' }
     for (const char of SAMPLE) for (const weight of WEIGHTS) {
-      const out = compose({ syllable: syllable(char), weight, weightClass: 400 })
+      const raw = compose({ syllable: syllable(char), weight, weightClass: 400 })
+      const out = { ...raw, trace: raw.trace.map((step) => (step.id === 'gapMin' && step.data ? { ...step, data: { ...step.data, ...OLD_GAP_DATA } } : step)) }
       // 차림표에 틈 밀기 껍데기(미정, 비버 카드 0400 a1)가 들어와 자취에 미정 한 줄이 는다 → 그 줄을 뺀 출력이 기준 해시와 같아야 한다.
       full.update(JSON.stringify({ ...out, trace: out.trace.filter((step) => step.id !== 'gapPush') })); boxes.update(JSON.stringify([out.boxes, out.seats]))
       withShell.update(JSON.stringify(out))

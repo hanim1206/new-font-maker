@@ -14,12 +14,30 @@ import type { Materials, StepFn } from './types'
  * 최소값은 정본에 있는 굵기(400 · 900)만 있다. 그 밖 굵기는 재기만 하고 문턱이 없다.
  */
 
+type MinimumTable = Record<string, Record<Kind, number>>
 interface GapMinData {
   cellsPerEm: number
-  minimumPx: Record<string, Record<Kind, number>>
+  minimumPx: MinimumTable
+  /** 켤 최소값 판 이름(null = minimumPx 그대로). 판 = minimumSets 안 굵기별 덮어쓰기. */
+  minimumSet: string | null
+  minimumSets: Record<string, Partial<MinimumTable>>
   ruler: { stemColumnFill: number; beamRowFill: number; closedDepth: number; closedShare: number; halfShare: number; bigStrokeShare: number; endZoneFrom: number }
 }
-export const GAP_MIN = data as unknown as GapMinData
+const RAW = data as unknown as GapMinData
+/** 판 이름으로 최소값 표를 낸다: 자료 minimumPx 위에 그 판 굵기만 덮어쓴다. null이면 minimumPx 그대로. 없는 판이면 던진다. */
+export function minimumTable(set: string | null): MinimumTable {
+  const base: MinimumTable = Object.fromEntries(Object.entries(RAW.minimumPx).map(([w, row]) => [w, { ...row }]))
+  if (set === null) return base
+  const over = RAW.minimumSets?.[set]
+  if (!over) throw new Error(`gapMin: unknown minimum set ${set}`)
+  for (const [w, row] of Object.entries(over)) base[w] = { ...base[w], ...row } as Record<Kind, number>
+  return base
+}
+export const GAP_MIN: GapMinData = { ...RAW, minimumPx: minimumTable(RAW.minimumSet ?? null) }
+/** 시험 · 견적 스크립트용: 최소값 판을 바꿔 끼운다(엔진 자료 파일은 안 바꿈). null = 자료에 적힌 판으로 되돌림. */
+export function useMinimumSet(set: string | null): void {
+  GAP_MIN.minimumPx = minimumTable(set ?? RAW.minimumSet ?? null)
+}
 const RULER = GAP_MIN.ruler
 
 /** 첫닿자가 큰 줄기 쪽으로 얼마나 막혔나(연구 closed()와 같은 셈). */
