@@ -1,4 +1,5 @@
 import type { BoxConfig } from '../../src/types'
+import type { Boxes } from './types'
 import { GAP_MIN, measureGap } from './gapMin'
 import type { GapMinRow } from './gapMin'
 import type { EngineState, StepContext } from './types'
@@ -14,6 +15,21 @@ import type { EngineState, StepContext } from './types'
 const PUSH_ROUNDS = 4
 /** 옮길 양에 더하는 여유(칸). 다시 칠할 때 반 칸 흔들림을 덮는다. */
 const PUSH_SLACK_CELLS = 0.5
+/** 겹침 두 축 비교(끄개 overlapAxis 'scan'): 반 칸씩 훑는 걸음과 끝(칸). */
+const SCAN_STEP_CELLS = 0.5
+const SCAN_LIMIT_CELLS = 40
+
+/**
+ * 걸음 규칙 끄개(#83 W07 걸음 규칙 판단 대기, 비버 카드 0312). 기본 = PUSH_RULES_OFF(지금 그대로). 켠 길은 시험에서만 부른다.
+ * minimum: 'last' = 걸음마다 다시 잰 최소값 · 'max' = 지금까지 잰 최소값 중 가장 큰 것(갈래가 걸음 사이에 뒤집혀도 덜 밀지 않음).
+ * overlapAxis: 'centroid' = 겹치면 두 잉크 무게 가운데 쪽 한 축 · 'scan' = 겹치면 두 축을 반 칸씩 훑어 최소값에 먼저 닿는 축으로 그만큼만.
+ */
+export interface PushRules { minimum: 'last' | 'max'; overlapAxis: 'centroid' | 'scan' }
+export const PUSH_RULES_OFF: PushRules = { minimum: 'last', overlapAxis: 'centroid' }
+export const PUSH_RULES_R83: PushRules = { minimum: 'max', overlapAxis: 'scan' }
+
+/** 조작 전 기준 칸(T8 ㉡, 비버 카드 0240): 같은 글자 · 같은 굵기 · 같은 차림표로 keep 없이 돌린 칸. 부르는 쪽이 채운다. */
+export interface GapReference { char: string; weightClass: number; boxes: Boxes }
 
 export interface GapPushResult {
   state: EngineState
@@ -27,6 +43,11 @@ export interface GapPushResult {
   shrunk: { width: number; height: number }
   /** 왜 안 옮겼나 · 넘쳤나. */
   note: string
+  /** reference를 줬을 때만: 기준에서는 최소값 이상이었는데 지금 밑(㉡ 새로 들어옴). */
+  newlyBelow?: boolean
+  /** minimum 'max'일 때만: 판정에 쓴 가장 큰 최소값(칸)과 그 값으로 본 아직 밑. */
+  maxMinimumPx?: number
+  stillBelowByMax?: boolean
 }
 
 /** 잉크 칸의 무게 가운데(판 칸 번호). */
@@ -50,19 +71,36 @@ function beamHit(width: number, first: Uint8Array, stem: Uint8Array): boolean {
   return Number.isFinite(top) && right - left > bottom - top
 }
 
-export function pushSample(state: EngineState, context: StepContext, exempt = false): GapPushResult {
+export function pushSample(state: EngineState, context: StepContext, exempt = false, reference?: GapReference, rules: PushRules = PUSH_RULES_OFF): GapPushResult {
   const first = measureGap(state, context)
   if (typeof first === 'string') return { state, before: null, after: null, moved: { x: 0, y: 0 }, shrunk: { width: 0, height: 0 }, note: first }
   const before = first.row
-  const same = (note: string): GapPushResult => ({ state, before, after: before, moved: { x: 0, y: 0 }, shrunk: { width: 0, height: 0 }, note })
+  // 기준 칸: 주지 않으면 이 줄들은 아무것도 안 한다(결과 키도 안 생김).
+  let newly: boolean | undefined
+  let referenceNote = ''
+  if (reference) {
+    if (reference.char !== state.syllable.char || reference.weightClass !== context.weightClass) { newly = false; referenceNote = 'reference mismatch (ignored)' }
+    else {
+      const base = measureGap({ ...state, boxes: reference.boxes }, context)
+      newly = typeof base !== 'string' && !base.row.noStem && base.row.minimumPx !== null && !base.row.below && before.below
+      if (newly) referenceNote = 'newly below (reference)'
+    }
+  }
+  const tail = (note: string) => (referenceNote ? `${note}; ${referenceNote}` : note)
+  const extra = reference ? { newlyBelow: newly } : {}
+  const same = (note: string): GapPushResult => ({ state, before, after: before, moved: { x: 0, y: 0 }, shrunk: { width: 0, height: 0 }, note: tail(note), ...extra })
   if (!before.below || before.minimumPx === null) return same('not below minimum')
-  if (exempt) return same('exempt (caller: C049 named end branch)')
+  if (exempt && !newly) return same('exempt (caller: C049 named end branch)')
   if (context.keep.has('CH')) return same('kept by user: below minimum left as is (C037)')
   const cell = 1 / GAP_MIN.cellsPerEm
+  let maxSeen = before.minimumPx
+  const minimumOf = (row: GapMinRow) => (rules.minimum === 'max' ? Math.max(maxSeen, row.minimumPx ?? 0) : row.minimumPx!)
+  const belowOf = (row: GapMinRow) => (rules.minimum === 'max' ? row.gapPx < minimumOf(row) : row.below)
+  const seen = (row: GapMinRow) => { if (row.minimumPx !== null) maxSeen = Math.max(maxSeen, row.minimumPx) }
   let box: BoxConfig = { ...state.boxes!.CH! }
   let current = first, rounds = 0
   const total = { x: 0, y: 0 }
-  while (current.row.below && rounds < PUSH_ROUNDS) {
+  while (belowOf(current.row) && rounds < PUSH_ROUNDS) {
     rounds += 1
     const { point, stemPoint } = current
     if (!point || !stemPoint) break
@@ -79,13 +117,33 @@ export function pushSample(state: EngineState, context: StepContext, exempt = fa
       const dx = to.column - from.column, dy = to.row - from.row
       along = Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y'
       sign = (along === 'x' ? dx : dy) >= 0 ? 1 : -1
+      if (overlap && rules.overlapAxis === 'scan') {
+        // 두 축을 반 칸씩 훑어 최소값에 먼저 닿는 축 · 양(같으면 x 먼저).
+        let best: { along: 'x' | 'y'; sign: number; cells: number } | null = null
+        for (const [axis, axisSign] of [['x', dx >= 0 ? 1 : -1], ['y', dy >= 0 ? 1 : -1]] as const) {
+          for (let cells = SCAN_STEP_CELLS; cells <= SCAN_LIMIT_CELLS; cells += SCAN_STEP_CELLS) {
+            const trial = measureGap({ ...state, boxes: { ...state.boxes, CH: { ...box, [axis]: box[axis] + axisSign * cells * cell } } }, context)
+            if (typeof trial !== 'string' && trial.row.gapPx >= minimumOf(trial.row)) { if (!best || cells < best.cells) best = { along: axis, sign: axisSign, cells }; break }
+          }
+        }
+        if (best) {
+          along = best.along; sign = best.sign
+          const need = best.cells * cell * sign
+          box = { ...box, [along]: box[along] + need }
+          total[along] += need
+          const next = measureGap({ ...state, boxes: { ...state.boxes, CH: box } }, context)
+          if (typeof next === 'string') break
+          current = next; seen(current.row)
+          continue
+        }
+      }
     }
-    const need = (current.row.minimumPx! - current.row.gapPx + PUSH_SLACK_CELLS) * cell * sign
+    const need = (minimumOf(current.row) - current.row.gapPx + PUSH_SLACK_CELLS) * cell * sign
     box = { ...box, [along]: box[along] + need }
     total[along] += need
     const next = measureGap({ ...state, boxes: { ...state.boxes, CH: box } }, context)
     if (typeof next === 'string') break
-    current = next
+    current = next; seen(current.row)
   }
   // 넘침: em 상자(0~1) 밖으로 나간 몫만큼 바깥 끝을 상자 끝에 두고 칸을 줄인다.
   const shrunk = { width: 0, height: 0 }
@@ -96,8 +154,11 @@ export function pushSample(state: EngineState, context: StepContext, exempt = fa
   const out: EngineState = { ...state, boxes: { ...state.boxes, CH: box } }
   const last = shrunk.width || shrunk.height ? measureGap(out, context) : current
   const after = typeof last === 'string' ? current.row : last.row
+  seen(after)
+  const stillBelow = belowOf(after)
   const notes = [`pushed ${rounds} round(s)`]
   if (shrunk.width || shrunk.height) notes.push('overflow: cell shrunk (C041 gap → cell)')
-  if (after.below) notes.push('still below minimum (weight untouched)')
-  return { state: out, before, after, moved: total, shrunk, note: notes.join('; ') }
+  if (stillBelow) notes.push('still below minimum (weight untouched)')
+  const byMax = rules.minimum === 'max' ? { maxMinimumPx: maxSeen, stillBelowByMax: stillBelow } : {}
+  return { state: out, before, after, moved: total, shrunk, note: tail(notes.join('; ')), ...extra, ...byMax }
 }
