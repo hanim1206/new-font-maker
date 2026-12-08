@@ -28,13 +28,16 @@ const FINAL_SLOTS = 28
 
 const boxOf = ([x, y, width, height]: Row): BoxConfig => ({ x, y, width, height })
 
+/** 글자 마디를 번호로 푼다(유니코드 차례: 0 = 가). 글자 마디가 아니면 order가 0보다 작거나 글자가 둘 이상이다. */
+export function glyphNumbers(char: string) {
+  const order = (char.codePointAt(0) ?? 0) - SYLLABLE_BASE
+  return { order, first: Math.floor(order / (VOWEL_COUNT * FINAL_SLOTS)), vowel: Math.floor(order / FINAL_SLOTS) % VOWEL_COUNT, final: order % FINAL_SLOTS }
+}
+
 export const startBoard: StepFn = (state) => {
   const none = (note: string) => ({ state: { ...state, boxes: null }, materials: { shape: [], nameTable: 0, constants: {} }, note })
-  const order = (state.syllable.char.codePointAt(0) ?? 0) - SYLLABLE_BASE
   const place = START_BOARD.layout[state.syllable.layoutType]
-  const first = Math.floor(order / (VOWEL_COUNT * FINAL_SLOTS))
-  const vowel = Math.floor(order / FINAL_SLOTS) % VOWEL_COUNT
-  const final = order % FINAL_SLOTS
+  const { order, first, vowel, final } = glyphNumbers(state.syllable.char)
   const hasFinal = final > 0 ? 1 : 0
   const firstRow = START_BOARD.first[first]?.[vowel]?.[hasFinal]
   if (order < 0 || state.syllable.char.length !== 1 || !place || !firstRow) return none('not a composed syllable: no start-board cell')

@@ -31,7 +31,7 @@ const MIN_SPAN = 0.0001
 /** 기술 상수 목록(자취 · 검사에서 연구 상수와 갈라 보이려고). */
 export const SEAT_TECHNICAL = { SAMPLES, TURN, DEPTH, ROUNDS, CLOSE, MIN_SPAN } as const
 
-type Point = { x: number; y: number }
+export type Point = { x: number; y: number }
 type Axis = 'x' | 'y'
 const AXES: readonly Axis[] = ['x', 'y']
 const SIZE = { x: 'width', y: 'height' } as const
@@ -41,7 +41,7 @@ const mix = (a: Point, b: Point, t: number): Point => ({ x: a.x + (b.x - a.x) * 
 const minus = (a: Point, b: Point): Point => ({ x: a.x - b.x, y: a.y - b.y })
 const zero = (p: Point) => p.x === 0 && p.y === 0
 /** 한 점과 그 점에서 획이 나아가는 방향(길이 1). */
-interface Sample { at: Point; along: Point }
+export interface Sample { at: Point; along: Point }
 type Cubic = readonly [Point, Point, Point, Point]
 const pointOf = ([p0, p1, p2, p3]: Cubic, t: number) => { const a = mix(p0, p1, t), b = mix(p1, p2, t), c = mix(p2, p3, t); return mix(mix(a, b, t), mix(b, c, t), t) }
 /** 곡선의 방향. 손잡이가 끝점과 겹쳐 미분이 0인 끝은 그 쪽으로 다가가는 극한 방향(다음 손잡이 · 반대 끝)을 쓴다. */
@@ -66,7 +66,7 @@ function sampleCubic(cubic: Cubic, from: number, to: number, depth: number, out:
   out.push(to)
 }
 /** 획 가운데선을 칸에 놓은 좌표로 점 · 방향을 고른다. 마디(앵커)마다 앞뒤 구간이 따로 점을 낸다 — 꺾인 곳은 두 방향이 다 든다. */
-function centerline(stroke: StrokeDataV2, box: BoxConfig): Sample[][] {
+export function centerline(stroke: StrokeDataV2, box: BoxConfig): Sample[][] {
   const place = (p: Point): Point => ({ x: box.x + box.width * p.x, y: box.y + box.height * p.y })
   const points = stroke.points
   const out: Sample[][] = []
@@ -191,6 +191,9 @@ const SOURCE: Record<Part, (syllable: Syllable) => ReturnType<typeof strokesOf>>
   JU_V: (syllable) => strokesOf(syllable.jungseong, 'verticalStrokes', null),
   JO: (syllable) => strokesOf(syllable.jongseong, null, familyOf(syllable.layoutType)),
 }
+
+/** 칸 하나에 놓이는 획과 맞춤 틀(앱과 같은 차례로 고른 것). 획이 없으면 null. */
+export const strokesFor = (part: Part, syllable: Syllable) => SOURCE[part](syllable)
 
 /** 차림표 단계: 지금 잉크 상자마다 획을 앉혀 `seats`에 적는다. 잉크 상자는 그대로 둔다. */
 export const seat: StepFn = (state, context) => {
