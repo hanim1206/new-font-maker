@@ -46,6 +46,9 @@ const POLICY = '/mnt/project-files/study/form-engine-gap/rb/step-policy.json'
 const VOWEL: Part[] = ['JU', 'JU_V', 'JU_H']
 const OPS: Record<string, [Part[], number, number]> = { '받침↑': [['JO'], 0, -0.03], '받침↓': [['JO'], 0, 0.03], '홀자←': [VOWEL, -0.03, 0], '홀자→': [VOWEL, 0.03, 0], '홀자↑': [VOWEL, 0, -0.03], '홀자↓': [VOWEL, 0, 0.03] }
 /** 결과 키: 밀기 표본은 판정 · 꼬리표를 만들지 않는다. */
+/** 다람쥐 0430 기록 값(켬 R83, exempt · reference 없이 민 뒤 새로 잼). */
+const KIND_FLIPS = ['짢|900|기준|closed>half', '짣|900|기준|closed>half', '짮|900|기준|closed>half', '웰|400|홀자↑|closed>half', '웸|400|홀자↑|half>closed', '윕|400|홀자↑|closed>half', '좇|400|홀자↑|open>half', '줏|400|홀자↑|half>open', '쥰|400|홀자↑|half>open', '즙|400|홀자↑|open>half', '꼿|900|홀자↑|open>half', '짣|900|홀자←|closed>half', '쾃|900|홀자↑|open>half']
+const EXEMPT_FLIPS = ['쨘|900|기준', '쨰|900|기준', '쇌|900|홀자↑', '쏼|900|홀자↑', '짣|900|홀자←']
 const RESULT_KEYS = ['state', 'before', 'after', 'moved', 'shrunk', 'note', 'newlyBelow', 'maxMinimumPx', 'stillBelowByMax']
 
 interface Case { set: string; w: number; char: string; op: string; state: { syllable: DecomposedSyllable; boxes: Boxes; seats: null }; keep: Part[]; reference: Boxes; row: GapMinRow; policy: { box: Record<string, number> }; policyOff: { box: Record<string, number> } }
@@ -163,7 +166,24 @@ describe.skipIf(!existsSync(BOARD) || !existsSync(POLICY))('W07 걸음 규칙 �
       const out = pushSample(c.state, context(c.w, c.keep), false, { char: c.char, weightClass: c.w, boxes: c.reference }, PUSH_RULES_R83)
       expect(JSON.stringify(c.state), c.char).toBe(copy)
       expect(Object.keys(out).every((k) => RESULT_KEYS.includes(k)), c.char).toBe(true)
-      expect(reviewOf(c.char, c.w, out.before!, c.state.syllable.layoutType), c.char).toBe(true)
+      // 다람쥐 0430: 민 앞 줄(out.before)로 가르면 늘 참 → 민 뒤 칸을 새로 재어(measureGap) 다시 가른다.
+      const again = measureGap(out.state, context(c.w, c.keep))
+      if (typeof again === 'string') throw new Error(`${c.char} ${again}`)
+      expect(reviewOf(c.char, c.w, again.row, c.state.syllable.layoutType), `${c.char} 민 뒤`).toBe(true)
     }
+  })
+
+  it('켬 314칸 기록(다람쥐 0430): 밀다 갈래가 바뀐 칸 · 민 뒤 줄로 가르면 예외가 바뀌는 칸', () => {
+    const kind: string[] = [], exempt: string[] = []
+    for (const c of cases) {
+      const out = pushSample(c.state, context(c.w, c.keep), false, undefined, PUSH_RULES_R83)
+      const again = measureGap(out.state, context(c.w, c.keep))
+      if (typeof again === 'string') throw new Error(`${c.char} ${again}`)
+      if (again.row.kind !== c.row.kind) kind.push(`${c.char}|${c.w}|${c.op}|${c.row.kind}>${again.row.kind}`)
+      const layout = c.state.syllable.layoutType
+      if (exemptOf(c.char, c.w, c.row, layout) !== exemptOf(c.char, c.w, again.row, layout)) exempt.push(`${c.char}|${c.w}|${c.op}`)
+    }
+    if (process.env.GAP_RULES_PRINT) console.log('flips', JSON.stringify({ kind, exempt }))
+    else expect({ kind, exempt }).toEqual({ kind: KIND_FLIPS, exempt: EXEMPT_FLIPS })
   })
 })
