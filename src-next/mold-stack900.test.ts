@@ -126,7 +126,7 @@ describe('900 쌓임 규칙', () => {
     const off = Math.max(...P.map((p) => Math.abs((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) / Math.hypot(b.x - a.x, b.y - a.y)))
     expect(off).toBeLessThan(1e-6)
   })
-  it('ㅝ: ㅜ 보 오른쪽은 ㅓ 곁줄기 앞에서 끊고, 가로획을 바닥까지 깎지 않는다(「원」, 하니무스 고른 안)', () => {
+  it('ㅝ + ㄴ 받침: 곁줄기는 보 아래에 서고, 가로획을 바닥까지 깎지 않는다(「원」)', () => {
     // 굵기 20 「원」(빚기 화면에서 뜬 값을 줄인 것). 예전엔 보와 곁줄기가 위아래로 겹쳐 가로가 0.69배까지 깎였다.
     const ring: StackStroke = { part: 'CH', closed: true, thickness: 0.127, points: Array.from({ length: 64 }, (_, k) => ({ x: 0.339 + 0.175 * Math.cos(k / 32 * Math.PI), y: 0.245 + 0.128 * Math.sin(k / 32 * Math.PI) })), anchors: [] }
     const bar = line('JU_H', [[0.045, 0.504], [0.631, 0.504]], 0.127), stem = line('JU_H', [[0.338, 0.504], [0.338, 0.667]], 0.127)
@@ -135,13 +135,15 @@ describe('900 쌓임 규칙', () => {
     const out = solveStack900({ char: '원', strokes: [ring, bar, stem, nieun, pillar, side], height: 0.905, reach: 1, inward: BLACK_STEM_GAIN })
     expect(out.yieldH?.JU ?? 1).toBe(1)
     const barRight = Math.max(...out.strokes[1].points.map((p) => p.x)), sideLeft = Math.min(...out.strokes[5].points.map((p) => p.x))
-    // 곁줄기가 보 아래로 내려갈 자리(기둥 밑)가 있으면 보는 그대로 길고 곁줄기가 틈만큼 내려간다(하니무스 2026-11-27 "뭐에서 ㅜ가 짧거든").
-    // 받침까지 틈을 못 남기면(이 「원」) 예전처럼 보를 곁줄기 앞에서 끊는다. 어느 쪽이든 보와 곁줄기는 틈을 둔다.
+    // 받침 ㄴ의 세로줄기는 곁줄기 왼쪽에 비켜 서 있어 곁줄기 아래는 ㄴ 속 빈자리다 — 곁줄기는 보 아래 제자리에 서고(보와 닿아도 됨),
+    // 보는 끊기지 않는다(하니무스 2026-12-04 「원 글자 지대로 안됐는데」: 예전엔 ㄴ 세로줄기 꼭대기를 받침 윗변으로 세어 곁줄기를 보 높이로 올렸다).
     const half = (k: number) => out.strokes[k].thickness * out.thick.h / 2
-    const below = out.strokes[5].points[0].y - half(5) - (out.strokes[1].points[0].y + half(1))
-    expect(Math.max(sideLeft - barRight, below)).toBeGreaterThanOrEqual(out.gap - 1e-6)
+    expect(out.strokes[5].points[0].y - out.strokes[1].points[0].y).toBeGreaterThan(half(5))
+    expect(barRight).toBeGreaterThan(sideLeft)
+    const nieunBarTop = Math.max(...out.strokes[3].points.map((q) => q.y)) - half(3)
+    expect(out.strokes[5].points[0].y + half(5) + out.gap).toBeLessThanOrEqual(nieunBarTop + 1e-6)
   })
-  it('ㅝ + 받침: 보를 ㅜ 짧은기둥 바깥선까지만 끊을 수 있으면 보 높이에 선 곁줄기 왼끝을 물려 틈을 둔다(굵기 15 「줙」을 왼쪽 위로 끈 값, 다람쥐 검수 2026-12-04)', () => {
+  it('ㅝ + 받침: 끌어서 좁아져도 곁줄기는 보 아래에 서고 기둥에 붙어 있다(굵기 15 「줙」을 왼쪽 위로 끈 값, 다람쥐 검수 2026-12-04)', () => {
     const u = (pts: [number, number][]) => pts.map(([x, y]) => [x / 260, y / 260] as [number, number]), t = 27.8 / 260
     const st = [
       line('CH', u([[32, 34.4], [119.9, 34.4]]), t), line('CH', u([[74.8, 34.4], [34.4, 77]]), t), line('CH', u([[77.1, 34.4], [116.4, 75.1]]), t),
@@ -151,10 +153,7 @@ describe('900 쌓임 규칙', () => {
     ]
     const out = solveStack900({ char: '줙', strokes: st, height: 0.9, reach: 0.5, inward: 1.1 })
     const bar = out.strokes[3].points, side = out.strokes[7].points
-    // 곁줄기가 보 높이로 올라왔다(받침 위에 설 자리가 없다).
-    expect(side[0].y).toBeCloseTo(bar[0].y, 6)
-    const barRight = Math.max(...bar.map((p) => p.x)), sideLeft = Math.min(...side.map((p) => p.x))
-    expect(sideLeft - barRight).toBeGreaterThanOrEqual(out.gap - 1e-6)
+    expect(side[0].y - bar[0].y).toBeGreaterThan(out.strokes[7].thickness * out.thick.h / 2)
     // 기둥에는 그대로 붙어 있다.
     expect(Math.max(...side.map((p) => p.x))).toBeCloseTo(out.strokes[6].points[0].x, 6)
   })
