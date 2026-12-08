@@ -50,6 +50,8 @@ const PUSH_ON: Partial<StepSpec> = {
   data: { file: 'src-next/formEngine/data/gapPush-rules-r83.json', version: GAP_PUSH_RULES_DATA.version, sha256: RULES_SHA, source: GAP_PUSH_RULES_DATA.source, label: 'provisional', unit: '걸음 규칙(칸)' } as never,
 }
 const withSteps = (ids: string[], push: boolean): Recipe => ({ ...RECIPE, steps: RECIPE.steps.map((step) => (step.id === 'gapPush' ? (push ? { ...step, ...PUSH_ON } : step) : ids.includes(step.id) ? { ...step, enabled: true } : step)) })
+/** 다람쥐 0430 기록 값: 꼬리표 없이 민 칸 중 민 뒤 줄로 가르면 꼬리표가 붙는 칸. */
+const BECAME = ['쨘|900|기준|exempt', '쨰|900|기준|exempt', '짣|900|홀자←|exempt']
 const STEPS_ON = { ...STEPS, gapPush: gapPushStep }
 
 interface Case { set: string; w: number; char: string; op: string; input: Parameters<typeof compose>[0]; ids: string[]; state: { syllable: DecomposedSyllable; boxes: Boxes; seats: null }; keep: Part[]; tag: GapTag | undefined; maxC: Record<string, number> }
@@ -132,6 +134,24 @@ describe.skipIf(!existsSync(BOARD) || !existsSync(POLICY))('틈 밀기 단계 �
       expect(step.note).toContain('review')
       expect(step.materials.nameTable).toBe(0)
       expect(Object.keys(step.detail![0]).sort()).toEqual(['after', 'before', 'moved', 'shrunk', 'tag'])
+      // 다람쥐 0430: 민 앞 줄로 가르면 늘 참 → 단계를 지난 칸을 새로 재어(measureGap) 다시 가른다.
+      const again = measureGap({ syllable: c.state.syllable, boxes: out.boxes!, seats: null }, context(c.w, c.keep))
+      if (typeof again === 'string') throw new Error(`${c.char} ${again}`)
+      expect(reviewOf(c.char, c.w, again.row, c.state.syllable.layoutType), `${c.char} 단계 뒤`).toBe(true)
     }
+  })
+
+  it('켬 기록(다람쥐 0430): 꼬리표 없이 민 169칸을 민 뒤 새로 잰 줄로 가르면 예외 · 따로 검수가 되는 칸', () => {
+    const became: string[] = []
+    for (const c of cases.filter((x) => !x.tag)) {
+      const out = compose(c.input, withSteps(c.ids, true), STEPS_ON)
+      const again = measureGap({ syllable: c.state.syllable, boxes: out.boxes!, seats: null }, context(c.w, c.keep))
+      if (typeof again === 'string') throw new Error(`${c.char} ${again}`)
+      const layout = c.state.syllable.layoutType
+      const tag = exemptOf(c.char, c.w, again.row, layout) ? 'exempt' : reviewOf(c.char, c.w, again.row, layout) ? 'review' : null
+      if (tag) became.push(`${key(c)}|${tag}`)
+    }
+    if (process.env.GAP_STEP_PRINT) console.log('became', JSON.stringify(became))
+    else expect(became).toEqual(BECAME)
   })
 })
