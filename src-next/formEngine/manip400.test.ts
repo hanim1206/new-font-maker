@@ -73,3 +73,20 @@ describe('400 자리 조작 · 켠 보정이 사용자 칸을 덮지 않는다',
     expect(after.trace.find((step) => step.id === 'gapMin')!.moved).toEqual([])
   })
 })
+
+describe('400 크기 조작 · 켠 보정이 사용자 칸을 덮지 않는다', () => {
+  /** 가운데를 그대로 두고 너비 · 높이를 같이 늘리거나 줄인다(지어낸 시험 값). */
+  const resize = (box: BoxConfig, by: number): BoxConfig => ({ ...box, x: box.x - by / 2, y: box.y - by / 2, width: box.width + by, height: box.height + by })
+  const CASES: [string, Part][] = [['가', 'CH'], ['각', 'CH'], ['각', 'JO'], ['한', 'JO']]
+  for (const [char, part] of CASES) for (const by of [STEP, -STEP]) {
+    it(`${char} ${part} ${by > 0 ? '키움' : '줄임'}: 바꾼 칸은 사용자 값 그대로, 틈 재기는 아무것도 옮기지 않는다`, () => {
+      const syl = syllable(char)
+      const before = compose({ syllable: syl, weight: 1, weightClass: 400 }, ON)
+      const user: Boxes = { ...before.boxes!, [part]: resize(before.boxes![part]!, by) }
+      const after = compose({ syllable: syl, boxes: user, weight: 1, weightClass: 400, off: new Set(['startBoard']), keep: new Set([part]) }, ON)
+      expect(after.boxes![part]).toEqual(user[part])
+      for (const step of after.trace) expect(step.moved).not.toContain(part)
+      expect(after.trace.find((step) => step.id === 'gapMin')!.moved).toEqual([])
+    })
+  }
+})
