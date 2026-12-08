@@ -124,7 +124,7 @@ describe.skipIf(!existsSync(BOARD) || !existsSync(POLICY))('틈 밀기 단계 �
     }
     expect(bad).toEqual([])
     if (process.env.GAP_STEP_PRINT) console.log('counts', JSON.stringify(counts))
-    expect(counts.push + counts.exempt + counts.review).toBe(314)
+    expect(counts).toEqual({ push: 169, exempt: 48, review: 97 })
   })
 
   it('따로 검수 꼬리표는 자취에 그대로, 판정 칸 없음, 이름 표 0', () => {
