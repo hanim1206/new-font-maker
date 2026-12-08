@@ -217,7 +217,7 @@ function contactOf(squared: number): Contact | null {
 }
 
 /** 틈 재기 한 번(그림 · 검수 도구도 같은 셈을 보게 칠한 칸과 큰 줄기를 같이 돌려준다). 못 재면 이유 글. */
-export function measureGap(state: Parameters<StepFn>[0], context: Parameters<StepFn>[1]): { row: GapMinRow; raster: Raster; first: Mask; stem: Mask | null; vowel: Mask; strokes: { mask: Mask; share: StrokeShare }[] } | string {
+export function measureGap(state: Parameters<StepFn>[0], context: Parameters<StepFn>[1]): { row: GapMinRow; raster: Raster; first: Mask; stem: Mask | null; vowel: Mask; strokes: { mask: Mask; share: StrokeShare }[]; point: { row: number; column: number } | null; stemPoint: { row: number; column: number } | null } | string {
   if (!state.boxes) return 'no boxes'
   const layout = layoutOf(state.syllable.layoutType)
   if (!layout) return 'not a composed syllable'
@@ -251,7 +251,11 @@ export function measureGap(state: Parameters<StepFn>[0], context: Parameters<Ste
     below: !!stem && minimumPx !== null && gapPx < minimumPx,
     touching: contact === 'overlap', contact, nearDepth, nearLowEnd: nearDepth !== null && nearDepth >= RULER.endZoneFrom, noStem: !stem,
   }
-  return { row, raster: painted.raster, first, stem, vowel: union(...vowelMasks), strokes: vowelMasks.map((mask, at) => ({ mask, share: big.shares[at] })) }
+  const stemPoint = stem ? nearestPoint(painted.raster, stem, first) : null
+  return {
+    row, raster: painted.raster, first, stem, vowel: union(...vowelMasks), strokes: vowelMasks.map((mask, at) => ({ mask, share: big.shares[at] })),
+    point: point ? { row: point.row, column: point.column } : null, stemPoint: stemPoint ? { row: stemPoint.row, column: stemPoint.column } : null,
+  }
 }
 
 export const gapMin: StepFn = (state, context) => {
