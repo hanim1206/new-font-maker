@@ -32,8 +32,9 @@ describe.skipIf(!existsSync(FILE))('잠정 프리셋 켬 · 진짜 판', () => {
   beforeAll(() => {
     const bytes = readFileSync(FILE)
     board = JSON.parse(bytes.toString('utf8')) as PresetBoard
-    expect(createHash('sha256').update(bytes).digest('hex')).toBe(ROW.data!.sha256)
-    loadPresetBoard(board, ROW.data)
+    const sha = createHash('sha256').update(bytes).digest('hex')
+    expect(sha).toBe(ROW.data!.sha256)
+    loadPresetBoard(board, ROW.data, sha)
   })
   afterAll(() => unloadPresetBoard())
 

@@ -24,25 +24,32 @@ export interface PresetBoard {
 
 const PARTS: readonly PresetPart[] = ['CH', 'JU', 'JU_V', 'JU_H', 'JO']
 let loaded: PresetBoard | null = null
+let loadedSha256: string | null = null
 
 /** 자료가 약속을 지키는지(어긴 것을 글로). `expect`를 주면 판 이름도 맞춰 본다. */
-export function presetBoardProblems(board: PresetBoard, expect?: MaterialRef | null): string[] {
+export function presetBoardProblems(board: PresetBoard, expect?: MaterialRef | null, sha256?: string | null): string[] {
   const out: string[] = []
   if (board.schema !== 'form-engine-preset-board-v1') out.push('schema가 다르다')
   if (board.label !== 'provisional') out.push('잠정 표시가 없다')
   if (!board.source?.run) out.push('판 이름이 없다')
   if (expect && expect.version !== board.source?.run) out.push(`판이 다르다: 차림표 ${expect.version} · 자료 ${board.source?.run}`)
+  if (expect?.sha256 && expect.sha256 !== sha256) out.push(`지문이 다르다: 차림표 ${expect.sha256.slice(0, 12)} · 자료 ${sha256 ? sha256.slice(0, 12) : '없음'}`)
   return out
 }
 
-/** 잠정 프리셋 자료를 넣는다(실험 · 시험용). 약속을 어기면 넣지 않고 던진다. */
-export function loadPresetBoard(board: PresetBoard, expect?: MaterialRef | null) {
-  const problems = presetBoardProblems(board, expect)
+/**
+ * 잠정 프리셋 자료를 넣는다(실험 · 시험용). 약속을 어기면 넣지 않고 던진다.
+ * `sha256` = 읽은 파일 바이트의 지문(16진수). 엔진은 파일을 읽지 않으므로 부르는 쪽이 잰다. 차림표 `data.sha256`과 다르면 이름이 같아도 받지 않는다.
+ */
+export function loadPresetBoard(board: PresetBoard, expect?: MaterialRef | null, sha256?: string | null) {
+  const problems = presetBoardProblems(board, expect, sha256)
   if (problems.length) throw new Error(`잠정 프리셋 자료가 약속을 어겼다: ${problems.join(' / ')}`)
   loaded = board
+  loadedSha256 = sha256 ?? null
 }
 export function unloadPresetBoard() {
   loaded = null
+  loadedSha256 = null
 }
 
 const boxOf = ([x, y, width, height]: Row): BoxConfig => ({ x, y, width, height })
@@ -51,6 +58,7 @@ export const presetBoard: StepFn = (state, context) => {
   const none = (note: string) => ({ state: { ...state, boxes: null }, materials: { shape: [], nameTable: 0, constants: {} }, note })
   if (!loaded) return none('provisional preset not loaded')
   if (context.spec.data && context.spec.data.version !== loaded.source.run) return none(`provisional preset version mismatch: recipe ${context.spec.data.version}, loaded ${loaded.source.run}`)
+  if (context.spec.data?.sha256 && context.spec.data.sha256 !== loadedSha256) return none(`provisional preset fingerprint mismatch: recipe ${context.spec.data.sha256.slice(0, 12)}, loaded ${loadedSha256 ? loadedSha256.slice(0, 12) : 'none'}`)
   const weightClass = context.weightClass
   if (weightClass === undefined) return none('no weight class given')
   const row = loaded.glyphs[state.syllable.char]?.[String(weightClass)]
