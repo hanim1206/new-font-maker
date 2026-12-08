@@ -14,7 +14,7 @@ import type { StemKind } from './strokeLab'
  * 써 넣은 뒤 다른 화면에서 저장소를 고치면(도장이 달라지면) 원본은 버린다 — 그 고침을 덮지 않게.
  */
 export interface MoldOriginStyle { weight: number; letterSpacing: number; brush: BrushStyle; strokeStyle: StrokeRenderStyle }
-export interface MoldSaved { look: Look; edits: LayoutEdits; raws: Partial<Record<StemKind, PenPoint[]>> }
+export interface MoldSaved { look: Look; edits: LayoutEdits; raws: Partial<Record<StemKind, PenPoint[]>>; /** 이음 옮기기 값(`seamShift.ts`). 없으면 안 옮긴 것. */ shifts?: Record<string, number> }
 export interface MoldOrigin {
   layout: LayoutDeltaSnapshot
   choseong: Record<string, JamoData>

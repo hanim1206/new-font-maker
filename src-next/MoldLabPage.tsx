@@ -1,13 +1,13 @@
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { beginOffScope, endOffScope, off, useBoardOff } from './moldOff'
 import { AVG_FLOOR_SWITCH, FORMULA_SWITCH, floorBundleOf, formulaBundleOf, type FloorLevel } from './moldFloor'
 import type { PointerEvent as ReactPointerEvent } from 'react'
-import { Check, ChevronRight, Dices, RotateCcw, Undo2 } from 'lucide-react'
+import { Check, ChevronRight, Dices, RotateCcw, Undo2, X } from 'lucide-react'
 import { SvgRenderer } from '../src/renderers/SvgRenderer'
 import { resolveGlyphInkPrimitives } from '../src/services/glyphInkResolver'
 import type { PenPoint } from '../src/services/penStrokeFit'
 import { useEffectiveGlobalStyle, useGlobalStyleStore } from '../src/stores/globalStyleStore'
-import { flattenStrokeCenterline } from '../src/services/brushGeometry'
+import { flattenStrokeCenterline, flattenStrokeCenterlineWithAnchors } from '../src/services/brushGeometry'
 import { contrastWidthOf } from '../src/services/flatStrokeGeometry'
 import { useJamoStore } from '../src/stores/jamoStore'
 import { DEFAULT_GLOBAL_PADDING, mergePadding, useLayoutStore } from '../src/stores/layoutStore'
@@ -41,8 +41,12 @@ import { MoldLadderPanel } from './MoldLadderPanel'
 import { thinBudget, thinSyllable, type BudgetStroke } from './moldBudget'
 import { engineGapOf } from './moldGap'
 import { kkokjiSyllable } from './moldKkokji'
-import { ROOM_RULE, roomBoxes, roomFit, type RoomFit } from './moldRoom'
+import { GAP_MIN, PX, ROOM_RULE, roomBoxes, roomFit, type RoomFit } from './moldRoom'
+import { PILLAR_RULE, pillarBaseOf, pillarBox, wallsOf } from './moldPillar'
 import { finalBoxes, finalEaseOf, HALO_ENGINE, haloBoxes, haloCorrect, haloFinalFit, haloFit, haloSideOf, haloTopFit, haloTopOf, topBoxes, type HaloFit, type HaloStroke } from './moldHalo'
+import { clampShift, clearanceOf, deficitOf, isShifted, shiftedBoxes, shiftKey, shiftOf as seamShiftOf, tightestOf, type Axis, type Clear, type InkStroke, type Shifts } from './seamShift'
+import { PART_INK, gapAreaD, glyphInkOf, inkMasksOf, knotAt, seamAxesAt, type GlyphInk, type InkMasks } from './gapDragInk'
+import { SEAMS_OF } from './gapDrag'
 import styles from './MoldLabPage.module.css'
 
 /**
@@ -59,8 +63,9 @@ const FIRST_SENTENCE = '아버지가 바다 너머 저기 산다'
 // 다섯 걸음(고양이 흐름 다시 보기, 하니무스 2026-11-21 19:18 승인): 긋기 → 인상 잡기 → 부위 다듬기 → 획 다듬기 → 마무리.
 // 뒤 걸음은 "다음"으로만 가고, 앞 걸음으로는 언제든 돌아간다.
 type Step = 'draw' | 'shape' | 'part' | 'stroke' | 'finish'
-const STEP_NAMES: Record<Step, string> = { draw: '긋기', shape: '인상 잡기', part: '부위 다듬기', stroke: '획 다듬기', finish: '마무리' }
-const STEP_ORDER: readonly Step[] = ['draw', 'shape', 'part', 'stroke', 'finish']
+const STEP_NAMES: Record<Step, string> = { draw: '긋기', shape: '인상과 부위', part: '부위 다듬기', stroke: '획 다듬기', finish: '마무리' }
+// 네 걸음(하니무스 2026-12-03 23:26 안 B): 부위 다듬기는 인상 잡기 아래 섬(`SeamIsland`)으로 합쳤다. 옛 걸음 화면은 `startStep="part"`로만 열린다.
+const STEP_ORDER: readonly Step[] = ['draw', 'shape', 'stroke', 'finish']
 /**
  * 획 다듬기(C): 줄기 다섯 중 하나를 골라 휨 · 길이 · 틈. 같은 이름 줄기는 모든 글자에서 함께 바뀐다(엔진 줄기 마스터).
  * 값 0~100으로 보이고, 안에서는 벽 사이로 잇는다. 손 떨림 값은 두지 않는다(정할 것 5). 부리 묶음은 출시 뒤(하니무스 2026-11-21).
@@ -94,6 +99,7 @@ const EVEN_GAP_FROM_BAR = () => !off('evenGap')
 /** 굵게 할 때 자소 칸을 키워 보는 비율(작은 것부터). 거북이 표: 굵기 1%p마다 자소가 0.3~0.6% 커진다 — 900(두께 ×1.95)이면 4%쯤, 넉넉히 12%까지. */
 const JAMO_GROWS: readonly number[] = [1, 1.03, 1.06, 1.09, 1.12]
 
+const partInkOf = (source: { part: Part }) => PART_INK[source.part]
 const SLOT_COLOR: Record<SimsPart, string> = { CH: EDIT_COLOR.editSlotCh, JU: EDIT_COLOR.editSlotJu, JO: EDIT_COLOR.editSlotJo }
 
 /** 풀린 상자로 중심선을 얻는다(굵기 배율 1). 틈 재기용. */
@@ -141,7 +147,21 @@ function useGlyphBase(char: string, drawn: Drawn | undefined) {
   const avgFloor = off(AVG_FLOOR_SWITCH)
   const formula = level === 2 && off(FORMULA_SWITCH)
   const floorModel = useMemo(() => (!bundle || (level === 3 && !avgFloor) ? undefined : formula ? formulaBundleOf(bundle, avgFloor) : floorBundleOf(bundle, level, avgFloor).bundle), [level, avgFloor, formula, bundle])
-  const { placement, hand } = useContextPlacement(syllable, schema, effective, origin?.layout, floorModel)
+  const { placement: floorPlacement, hand } = useContextPlacement(syllable, schema, effective, origin?.layout, floorModel)
+  // 닿자 너비 식(`moldPillar.ts`): 기둥 둘 글자(ㅐ ㅒ)의 첫닿자 너비를 평균 칸 표 대신 「기둥 하나」 짝 글자에서 셈한다. 자리(틈)는 뒤에서 식 D가 잡는다.
+  // 사용자가 첫닿자를 손으로 옮긴 짜임(`hand`)은 그대로 둔다(C037). 옛 흐림 선 길에서는 안 돈다.
+  const pillarChar = PILLAR_RULE() && ROOM_RULE() && !hand.has('CH') ? pillarBaseOf(char) : null
+  const pillarSyllable = useMemo(() => (pillarChar ? decomposeSyllable(pillarChar, choseong, jungseong, jongseong) : syllable), [pillarChar, choseong, jungseong, jongseong, syllable])
+  const { placement: pillarPlacement } = useContextPlacement(pillarSyllable, schema, effective, origin?.layout, floorModel)
+  const placement = useMemo(() => {
+    if (!pillarChar || floorPlacement.kind !== 'boxes' || pillarPlacement.kind !== 'boxes' || pillarSyllable.layoutType !== syllable.layoutType) return floorPlacement
+    const start = floorPlacement.boxes.CH, m = weightToMultiplier(effective.weight)
+    const rested = roomBoxes(pillarPlacement.boxes, roomFit(pillarSyllable, haloStrokesOf(pillarSyllable, pillarPlacement.boxes, effective, m), 0))
+    const base = wallsOf(haloStrokesOf(pillarSyllable, rested, effective, m))
+    if (!start || !rested.CH || !base) return floorPlacement
+    const box = pillarBox(start, rested.CH, base, (ch) => wallsOf(haloStrokesOf(syllable, { ...floorPlacement.boxes, CH: ch }, effective, m)))
+    return box ? { ...floorPlacement, boxes: { ...floorPlacement.boxes, CH: box } } : floorPlacement
+  }, [pillarChar, floorPlacement, pillarPlacement, pillarSyllable, syllable, effective])
   return { syllable, effective, placement, padding, schema, hand }
 }
 
@@ -379,7 +399,7 @@ function urlLook(): Look | null {
     return out
   } catch { return null }
 }
-type MoldGlyphProps = { onHalo?: (push: number) => void; stackHeight?: number; onStart?: (height: number) => void; char: string; size: number; edits: LayoutEdits; look: Look; drawn?: Drawn; sel?: Region | null; highlight?: readonly Part[]; shownStroke?: (key: string) => ShownRuns; testId?: string; weightCap?: number; onCap?: (ratio: number) => void; fence?: MoldFence; onFence?: (need: number, pulls: readonly FencePull[]) => void; onBake?: (item: BakeTarget) => void }
+type MoldGlyphProps = { /** 이음 옮기기(`seamShift.ts`): 짜임마다 옆 · 위아래 값. 손으로 옮긴 칸(`keep`)으로 치지 않는다 — 식 D가 첫닿자 · 받침을 다시 놓는다. */ shifts?: Shifts; /** 이 값은 이미 이 글자의 한계 안이다(섬) — 다시 안 걷는다. */ shiftsExact?: boolean; /** 자소마다 잉크 색을 달리 칠한다(눈에는 같은 검정). 이음 섬이 그려진 잉크에서 틈 자리를 읽는다. */ partInk?: boolean; onHalo?: (push: number) => void; stackHeight?: number; onStart?: (height: number) => void; char: string; size: number; edits: LayoutEdits; look: Look; drawn?: Drawn; sel?: Region | null; highlight?: readonly Part[]; shownStroke?: (key: string) => ShownRuns; testId?: string; weightCap?: number; onCap?: (ratio: number) => void; fence?: MoldFence; onFence?: (need: number, pulls: readonly FencePull[]) => void; onBake?: (item: BakeTarget) => void }
 /**
  * 빚기 글자 하나. 보정 사다리(`moldOff.ts`)의 끈 목록이 바뀌면 통째로 다시 그린다(속 셈이 모두 그 목록을 읽기 때문).
  * `offs`를 주면 판 전체 목록 대신 그 목록으로 그린다(사다리 비교 그림).
@@ -389,7 +409,7 @@ export function MoldGlyph({ offs, ...props }: MoldGlyphProps & { offs?: string }
   const key = offs ?? board
   return <MoldGlyphBody key={key} offKey={key} {...props} />
 }
-function MoldGlyphBody({ offKey, char, size, edits, look, drawn, sel, highlight, shownStroke, testId, weightCap = Infinity, onCap, fence, onFence, onBake, onHalo, stackHeight, onStart }: MoldGlyphProps & { offKey: string }) {
+function MoldGlyphBody({ offKey, char, size, edits, shifts, shiftsExact, partInk, look, drawn, sel, highlight, shownStroke, testId, weightCap = Infinity, onCap, fence, onFence, onBake, onHalo, stackHeight, onStart }: MoldGlyphProps & { offKey: string }) {
   // 이 글자를 그리는 동안만 끈 목록을 바꿔 끼운다. 셈은 모두 이 몸 안(렌더 중)에서 돈다.
   beginOffScope(offKey)
   const { syllable: raw, effective, placement, padding, schema, hand } = useGlyphBase(char, drawn)
@@ -412,12 +432,14 @@ function MoldGlyphBody({ offKey, char, size, edits, look, drawn, sel, highlight,
   const shaped = useMemo(() => {
     if (placement.kind !== 'boxes') return { syllable: raw, boxes: undefined }
     // 풍선 굵기는 자소마다 안으로 당기므로(`solveBalloon`), 글자 통째로 안으로 당기는 셈(`lookScale`)에는 굵기를 안 넣는다.
-    const boxes = moldedBoxes(placement.boxes, raw.layoutType, edits, { ...sizedLook, jamo: Math.min(1, lookOf(look, 'jamo')), ...(heavyOn ? { weight: 1, weightBase: 1 } : {}) }, char)
+    const molded0 = moldedBoxes(placement.boxes, raw.layoutType, edits, { ...sizedLook, jamo: Math.min(1, lookOf(look, 'jamo')), ...(heavyOn ? { weight: 1, weightBase: 1 } : {}) }, char)
+    // 이음 옮김은 이 글자가 받을 수 있는 데까지만 받는다(`seamProbeOf().own`).
+    const boxes = shifts && isShifted(shifts, raw.layoutType) ? shiftedBoxes(molded0, raw.layoutType, shiftsExact ? shifts : seamProbeOf(raw, effective, molded0, lookOf(look, 'weight')).own(shifts)) as typeof molded0 : molded0
     // 허리선 → 곁줄기 길이 → 줄기마다(휨 · 길이 · 틈) → 부리 → 붓촉 순서로 획을 고친다(획 다듬기 값은 획 모양만 바꾸고 칸은 두지 않는다).
     const waisted0 = waistSyllable(raw, waistLift(look, placement.boxes, raw.layoutType), boxes), waisted = off('arm') ? waisted0 : armSyllable(waisted0, boxes)
     const stroked = serifSyllable(stemSyllable(branchSyllable(waisted, lookOf(look, 'branch'), { boxes, ink: weightToMultiplier(MOLD_BASE_WEIGHT), linecap: effective.linecap }), look), lookOf(look, 'serif'), boxes)
     return { boxes, syllable: stroked }
-  }, [placement, raw, edits, look, sizedLook, char, heavyOn, effective.linecap])
+  }, [placement, raw, edits, shifts, shiftsExact, look, sizedLook, char, heavyOn, effective])
   const syllable = shaped.syllable
   const molded = shaped.boxes
 
@@ -840,7 +862,7 @@ function MoldGlyphBody({ offKey, char, size, edits, look, drawn, sel, highlight,
     return { boxes: heavy.boxes, ink }
   }, [heavy])
   useEffect(() => { if (onBake && budgetBoxes && molded) onBake({ char, syllable: raw, schema, target: budgetBoxes, sx: scale + balloon.spread.left + balloon.spread.right, lift, molded, thick: bakeThick, heavy: heavyBake }) }, [onBake, budgetBoxes, char, raw, schema, scale, lift, molded, bakeThick, balloon.spread, heavyBake])
-  const strokeColorOf = shownStroke || highlight || (sel && sel !== 'WHOLE') ? colorOf : undefined
+  const strokeColorOf = shownStroke || highlight || (sel && sel !== 'WHOLE') ? colorOf : partInk ? partInkOf : undefined
   if (heavy) {
     // 자소마다 가로 · 세로 굵기가 다르다. 엔진의 대비(토막 방향별 두께)를 자소마다 따로 줘서 겹쳐 그린다.
     const flat = globalStyle.strokeStyle.mode !== 'brush' || globalStyle.strokeStyle.brush.tip !== 'round'
@@ -1320,7 +1342,238 @@ const COMMON_CHARS = '가나다라마바사아자차카타파하각간감강갈�
 
 const PART_NAMES: Record<Part, string> = { CH: '첫닿자', JU: '홀자', JU_H: '가로홀자', JU_V: '세로홀자', JO: '받침' }
 
-interface Snapshot { edits: LayoutEdits; look: Look }
+
+// ── 이음 옮기기 섬(인상 잡기 + 부위 다듬기 합친 화면, 하니무스 2026-12-03 23:38 · 12-04 02:14) ──
+const ISLAND = 150
+const ISLAND_PAD = 12
+const ISLAND_SNAP = 16
+const ISLAND_KNOT = 8
+/** 칸이 이보다 얇아지면 못 간다(뒤집힘 막기). 처음부터 얇은 칸(ㅡ)은 그대로 둔다. */
+const SHIFT_MIN_SIDE = 0.02
+/** 이음을 옮길 때 지키는 틈(자소 사이 · 자소 속 · 벌어짐 모두): C040의 틈 최소값(400, 약 11px ÷ 260). 처음부터 더 좁은 곳은 처음 틈을 지킨다. 칸 크기 배수로는 안 막는다(하니무스 2026-12-04 「0.6배는 너무 보수적」). */
+const SEAM_GAP_MIN = GAP_MIN[400] / PX
+/** 닿아도 되는 줄기(꼭지 · 곁줄기 · ㄱ 내림 끝 ↔ 첫닿자)의 바닥: 겹치지만 않게(봐주는 한 칸 + 반 칸). 틈 최소값은 첫닿자 ↔ 기둥 · 보에만 건다(하니무스 2026-12-04). */
+const SEAM_TOUCH = 1.5 / PX
+/** 임시: 홀자의 가장 긴 줄기에 견주어 이보다 짧으면 꼭지 · 곁줄기로 친다. */
+const SEAM_STUB = 0.5
+const seamFloor = (grow: number) => (clear: Clear) => (clear.soft && !off('gapTip') ? SEAM_TOUCH : SEAM_GAP_MIN + grow)
+/** 끄는 동안 한 번에 재 보는 걸음(이보다 길면 잘게 나눠 걷는다)과, 막힌 방향을 다시 두드려 보는 걸음. */
+const SEAM_STEP = 0.02, SEAM_TOE = 0.004
+const SEAM_SLACK = 1 / PX
+/** 막힌 방향으로 가려고 다른 방향을 물려 보는 양(작은 것부터). */
+const SEAM_EASE = [0.004, 0.012] as const
+const NO_SHIFTS: Shifts = {}
+type ShiftBoxes = Partial<Record<Part, BoxConfig>>
+
+/**
+ * 끌 수 있는 범위를 그리기 전에 셈하는 길: 평균 칸 → 판 값(폭 · 닿자 크기 · 부위 편집) → 이음 옮김 → 식 D → 획 사이 거리.
+ * 그리는 길(`MoldGlyphBody`)의 울타리 · 풍선 · 굵기 예산 · 굵을 때 쌓임은 안 거친다 — 멈춤은 처음 모습과의 차이로 재므로 400 둘레에서는 같고, 굵을 때는 어림이다.
+ */
+function seamProbeOf(syllable: DecomposedSyllable, effective: GlobalStyle, molded: ShiftBoxes, weight: number) {
+  const layout = syllable.layoutType
+  // 굵을 때(풍선 굵기)는 그리는 길도 칸을 처음 굵기로 재고 굵기는 맨 끝에서 푼다. 멈춤도 처음 굵기로 잰다 — 굵은 획으로 재면 처음부터 붙은 쌍이 많아 틈을 못 재고 너무 멀리 간다(다람쥐 검수 2026-12-04: 900에서 원 · 줙 · 곽 · 며).
+  const m = weightToMultiplier(scaledWeight(effective.weight, BALLOON_WEIGHT ? Math.min(weight, 1) : weight))
+  const clearAt = (shifts: Shifts): Map<string, Clear> | null => {
+    const shifted = shiftedBoxes(molded, layout, shifts)
+    for (const [part, box] of Object.entries(shifted) as [Part, BoxConfig][]) {
+      const was = molded[part]
+      const floorOf = (first: number) => Math.min(first, SHIFT_MIN_SIDE) - 1e-9
+      if (was && (box.width < floorOf(was.width) || box.height < floorOf(was.height))) return null
+    }
+    const fit = ROOM_RULE() ? roomFit(syllable, haloStrokesOf(syllable, shifted, effective, m), 0) : null
+    const boxes = fit ? roomBoxes(shifted, fit) : shifted
+    const strokes: InkStroke[] = resolveGlyphInkPrimitives({ bendEase: bendEaseNow(), syllable, placement: { kind: 'boxes', boxes }, weightMultiplier: m, globalLinecap: effective.linecap, globalLinejoin: effective.linejoin, horizontalInkBounds: { min: 0, max: 1 }, strokeStyle: effective.strokeStyle, openEndAlign: true })
+      .primitives.map((primitive) => {
+        const flat = flattenStrokeCenterlineWithAnchors(primitive.stroke as StrokeDataV2, primitive.box as BoxConfig)
+        return { part: primitive.source.part, points: flat.points, anchors: flat.anchorIndices, thickness: primitive.stroke.thickness * m, closed: primitive.stroke.closed, butt: primitive.effectiveLinecap === 'butt' }
+      })
+    // 닿아도 되는 줄기: 홀자에서 가장 긴 줄기의 절반(SEAM_STUB, 임시)보다 짧은 것(꼭지 · 곁줄기)과, 식 D가 「내림 끝」으로 본 첫닿자.
+    const reach = (stroke: InkStroke) => { const xs = stroke.points.map((pt) => pt.x), ys = stroke.points.map((pt) => pt.y); return Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) }
+    const longest = Math.max(0, ...strokes.filter((stroke) => stroke.part === 'JU').map(reach))
+    for (const stroke of strokes) stroke.soft = stroke.part === 'JU' ? reach(stroke) < SEAM_STUB * longest : stroke.part === 'CH' && !!fit?.tip
+    thickest = Math.max(0, ...strokes.map((stroke) => stroke.thickness))
+    return clearanceOf(strokes)
+  }
+  let thickest = 0
+  const rest = clearAt(NO_SHIFTS)
+  // 굵을 때: 획이 양쪽으로 굵어지는 만큼(처음 두께 × (배율 − 1), 어림) 틈이 줄어드니 그만큼 바닥을 올린다. 처음 틈이 그보다 좁은 쌍은 더 좁아지지 못한다.
+  const floor = seamFloor(BALLOON_WEIGHT && weight > 1 ? thickest * (heavyThicknessOf(weight) - 1) : 0)
+  // 못 가는 자리(칸이 뒤집히거나 바닥보다 얇음)는 끝없이 모자란 것으로 친다 — 어디서 출발했든 그쪽으로는 못 간다.
+  const deficit = (shifts: Shifts) => { const now = clearAt(shifts); return now && rest ? deficitOf(now, rest, floor).deficit : Infinity }
+  /**
+   * 이 글자가 실제로 받는 값. 이음 값은 같은 짜임 글자가 같이 쓰지만, 글자마다 제 획이 닿기 직전까지만 따라간다(처음 자리에서 그 값 쪽으로 가다 멈춘 곳).
+   * 그래서 한 글자에서 끝까지 끌어도 더 빽빽한 글자가 깨지지 않는다(하니무스 2026-12-04 오류 제보: 심에서 끌자 며 · 지가 깨짐).
+   */
+  const own = (shifts: Shifts): Shifts => {
+    const x = seamShiftOf(shifts, layout, 'x'), y = seamShiftOf(shifts, layout, 'y')
+    if (!x && !y) return NO_SHIFTS
+    // 처음 자리 → 그 값을 잇는 곧은 길에서 닿기 전 가장 먼 곳. 그 값이 통째로 되면(거의 늘 그렇다) 두 번만 잰다.
+    const kx = shiftKey(layout, 'x'), ky = shiftKey(layout, 'y')
+    const at = (t: number): Shifts => ({ [kx]: x * t, [ky]: y * t })
+    // 끄는 쪽(섬)과 같은 눈금으로 잰다: 식 D의 화소 흔들림 한 칸은 봐준다. 안 봐주면 처음 틈을 그대로 지켜야 하는 글자가 아예 안 따라온다(하니무스 2026-12-04 「급」 위아래가 다름).
+    const fits = (t: number) => deficit(at(t)) <= SEAM_SLACK
+    if (fits(1) && fits(0.5)) return at(1)
+    let lo = 0, hi = 1
+    for (let i = 0; i < 6; i++) { const mid = (lo + hi) / 2; if (fits(mid)) lo = mid; else hi = mid }
+    return lo > 0 ? at(lo) : NO_SHIFTS
+  }
+  return { layout, clearAt, rest, deficit, own, floor }
+}
+type SeamProbe = ReturnType<typeof seamProbeOf>
+
+function useSeamProbe(char: string, drawn: Drawn | undefined, edits: LayoutEdits, look: Look): SeamProbe | null {
+  const { syllable, effective, placement } = useGlyphBase(char, drawn)
+  return useMemo(() => {
+    if (placement.kind !== 'boxes') return null
+    const heavy = lookOf(look, 'weight') > 1
+    const molded: ShiftBoxes = moldedBoxes(placement.boxes, syllable.layoutType, edits, { ...look, jamo: Math.min(1, lookOf(look, 'jamo')), ...(heavy ? { weight: 1, weightBase: 1 } : {}) }, char)
+    return seamProbeOf(syllable, effective, molded, lookOf(look, 'weight'))
+  }, [syllable, effective, placement, edits, look, char])
+}
+
+/**
+ * 아래 섬: 위 판에서 톡 누른 글자를 크게 놓고, 틈(한 방향)이나 점(두 방향)을 잡아 홀자 · 받침선의 자리를 옮긴다.
+ * 칸은 안 보인다. 평소엔 틈 자리가 옅게, 잡으면 그 틈이 진하게, 멈춘 곳은 빨간 고리. 값은 같은 짜임 글자 모두에 차이로 더한다.
+ */
+function SeamIsland({ char, drawn, edits, look, shifts: saved, setShifts, onBegin, onClose, weightCap, stackHeight, fence }: {
+  char: string; drawn?: Drawn; edits: LayoutEdits; look: Look; shifts: Shifts; setShifts: (next: Shifts) => void; onBegin: () => void; onClose: () => void
+  weightCap: number; stackHeight?: number; fence?: MoldFence
+}) {
+  const probe = useSeamProbe(char, drawn, edits, look)
+  const layout = probe?.layout
+  // 끄는 동안 값은 섬이 들고 있다 — 큰 글자가 손을 바로 따라오고, 위 판 · 글줄은 손을 놓을 때 따라온다(판을 다시 그리는 데 폰에서 1초 넘게 걸려 끄는 중에 하면 손이 밀린다, 쟀음 2026-12-04).
+  const [live, setLive] = useState<Shifts | null>(null)
+  const latest = useRef<Shifts | null>(null)
+  const savedOwn = useMemo(() => (probe ? { ...saved, ...probe.own(saved) } : saved), [probe, saved])
+  const shifts = live ?? savedOwn
+  const def = layout ? SEAMS_OF[layout] : undefined
+  const wrap = useRef<HTMLDivElement>(null)
+  const [ink, setInk] = useState<{ ink: GlyphInk; left: number; top: number; side: number } | null>(null)
+  // 그려진 잉크에서 틈 자리를 읽는다. 굵을 때는 자소마다 그림이 따로라 합친다.
+  useLayoutEffect(() => {
+    const host = wrap.current
+    if (!host || !def) { setInk(null); return }
+    const svgs = [...host.querySelectorAll<SVGSVGElement>('[data-testid="seam-island-glyph"] svg')]
+    if (svgs.length === 0) { setInk(null); return }
+    const masks: InkMasks = {}
+    for (const svg of svgs) Object.assign(masks, inkMasksOf(svg))
+    const a = host.getBoundingClientRect(), b = svgs[0].getBoundingClientRect()
+    setInk({ ink: glyphInkOf(masks, def), left: b.left - a.left, top: b.top - a.top, side: b.width })
+  }, [def, shifts, edits, look, drawn, char, weightCap, stackHeight, fence])
+  const [hl, setHl] = useState<{ axes: readonly Axis[] | null; stop: readonly [number, number] | null }>({ axes: null, stop: null })
+  // 끄는 동안은 잡은 순간의 글자 자리로 좌표를 센다 — 글자가 다시 그려지며 자리가 조금 바뀌어도 손가락 값이 안 튄다.
+  const drag = useRef<{ id: number; x0: number; y0: number; start: Shifts; base: number; axes: readonly Axis[]; frame: { left: number; top: number; side: number } } | null>(null)
+  const pending = useRef<{ x: number; y: number; frame: number } | null>(null)
+  const ring = useRef<readonly [number, number] | null>(null)
+  const toUnits = (event: ReactPointerEvent) => {
+    const host = wrap.current, frame = drag.current?.frame ?? ink
+    if (!host || !frame) return null
+    const box = host.getBoundingClientRect()
+    return { x: (event.clientX - box.left - frame.left) / frame.side * 100, y: (event.clientY - box.top - frame.top) / frame.side * 100 }
+  }
+  const deficit = useCallback((next: Shifts) => probe?.deficit(next) ?? Infinity, [probe])
+  const moveTo = (x: number, y: number) => {
+    const d = drag.current
+    if (!d || !layout || !probe) return
+    // 지금 자리에서 손이 간 만큼만 더 걷는다(가로 먼저, 세로 다음). 한쪽이 막혀도 다른 쪽은 미끄러지듯 간다. 걸음이 짧아 셈이 가볍다.
+    const from = latest.current ?? d.start
+    const want = { x: d.axes.includes('x') ? seamShiftOf(d.start, layout, 'x') + (x - d.x0) / 100 - seamShiftOf(from, layout, 'x') : 0, y: d.axes.includes('y') ? seamShiftOf(d.start, layout, 'y') + (y - d.y0) / 100 - seamShiftOf(from, layout, 'y') : 0 }
+    // 셈을 아낀다(폰에서 한 번 재는 데 몇 ms): 짧은 걸음은 두 방향을 한 번에 재 보고, 막힌 방향은 아주 조금만 내디뎌 아직 막혔는지만 본다.
+    const kx = shiftKey(layout, 'x'), ky = shiftKey(layout, 'y')
+    // 식 D가 닿자를 화소 단위(1/260)로 놓아 틈이 한 화소씩 흔들린다. 벽에 붙어 미끄러질 때 그 흔들림에 걸리지 않게 한 화소는 봐준다(잡은 순간 기준이라 쌓이지 않는다).
+    const fits = (next: Shifts) => deficit(next) <= d.base + SEAM_SLACK
+    const whole: Shifts = { ...from, [kx]: (from[kx] ?? 0) + want.x, [ky]: (from[ky] ?? 0) + want.y }
+    let now = from, stopped: Axis | null = null
+    if (Math.abs(want.x) <= SEAM_STEP && Math.abs(want.y) <= SEAM_STEP && fits(whole)) now = whole
+    else for (const axis of ['x', 'y'] as const) {
+      const w = want[axis], key = axis === 'x' ? kx : ky
+      if (Math.abs(w) < 1e-6) continue
+      const toe = Math.sign(w) * Math.min(Math.abs(w), SEAM_TOE)
+      if (!fits({ ...now, [key]: (now[key] ?? 0) + toe })) {
+        // 벽을 타고 미끄러지기: 다른 방향을 처음 자리 쪽으로 살짝 물리면 갈 수 있나 본다(물린 만큼은 다음 걸음에 손을 다시 따라간다).
+        const other = axis === 'x' ? ky : kx, back = now[other] ?? 0
+        const eased = SEAM_EASE.map((e) => ({ ...now, [key]: (now[key] ?? 0) + toe, [other]: Math.abs(back) > e ? back - Math.sign(back) * e : 0 } as Shifts)).find((next) => Math.abs(back) > 1e-6 && fits(next))
+        if (!eased) { stopped = axis; continue }
+        now = eased
+      }
+      const got = clampShift(now, layout, { [axis]: w }, deficit, { base: d.base + SEAM_SLACK, fine: 4 })
+      now = got.shifts
+      if (got.stopped) stopped = axis
+    }
+    const same = now === from || (Math.abs((now[kx] ?? 0) - (from[kx] ?? 0)) < 1e-9 && Math.abs((now[ky] ?? 0) - (from[ky] ?? 0)) < 1e-9)
+    if (!same) {
+      setLive(now)
+      latest.current = now
+    }
+    // 막은 곳 고리: 자리가 바뀌었거나 처음 막혔을 때만 다시 찾는다.
+    if (!stopped) { if (ring.current) { ring.current = null; setHl({ axes: d.axes, stop: null }) } return }
+    if (same && ring.current) return
+    const clear = probe.rest ? probe.clearAt(now) : null, where = clear && probe.rest ? tightestOf(clear, probe.rest, probe.floor) : null
+    ring.current = where?.at ?? null
+    setHl({ axes: d.axes, stop: ring.current })
+  }
+  const onDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const at = toUnits(event)
+    const axes = at && ink && def ? seamAxesAt(ink.ink, def, at.x, at.y, ISLAND_SNAP, ISLAND_KNOT) : null
+    if (!at || !axes) return
+    event.currentTarget.setPointerCapture(event.pointerId)
+    onBegin()
+    // 보이는 자리에서 출발한다: 다른 글자에서 더 멀리 끈 값이 저장돼 있어도 이 글자는 제 한계까지만 받아 그려져 있다.
+    drag.current = { id: event.pointerId, x0: at.x, y0: at.y, start: shifts, base: Math.max(0, deficit(shifts) === Infinity ? 0 : deficit(shifts)), axes, frame: { left: ink!.left, top: ink!.top, side: ink!.side } }
+    latest.current = null
+    ring.current = null
+    setHl({ axes, stop: null })
+  }
+  const onMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const d = drag.current
+    const at = d && d.id === event.pointerId ? toUnits(event) : null
+    if (!at) return
+    if (pending.current) { pending.current.x = at.x; pending.current.y = at.y; return }
+    pending.current = { x: at.x, y: at.y, frame: requestAnimationFrame(() => { const p = pending.current; pending.current = null; if (p) moveTo(p.x, p.y) }) }
+  }
+  const onUp = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (drag.current?.id !== event.pointerId) return
+    if (pending.current) { cancelAnimationFrame(pending.current.frame); const p = pending.current; pending.current = null; moveTo(p.x, p.y) }
+    drag.current = null
+    if (latest.current) setShifts(latest.current)
+    latest.current = null
+    setLive(null)
+    setHl({ axes: null, stop: null })
+  }
+  const dx = layout ? shifts[shiftKey(layout, 'x')] ?? 0 : 0, dy = layout ? shifts[shiftKey(layout, 'y')] ?? 0 : 0
+  const moved = Math.abs(dx) > 1e-6 || Math.abs(dy) > 1e-6
+  const resetLayout = () => {
+    if (!layout) return
+    onBegin()
+    const next = { ...saved }
+    delete next[shiftKey(layout, 'x')]; delete next[shiftKey(layout, 'y')]
+    setShifts(next)
+  }
+  const seams = def && ink ? def.seams.filter((seam) => ink.ink.seams[seam.id]) : []
+  return <div className={styles.seamIsland} data-testid="seam-island" data-char={char} data-shift={`${(dx * 100).toFixed(1)} ${(dy * 100).toFixed(1)}`}>
+    <div className={styles.seamStage} ref={wrap} style={{ width: ISLAND + 2 * ISLAND_PAD, height: ISLAND + 2 * ISLAND_PAD }} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onLostPointerCapture={onUp} data-testid="seam-island-stage">
+      <MoldGlyph char={char} size={ISLAND} edits={edits} shifts={shifts} shiftsExact partInk look={look} drawn={drawn} weightCap={weightCap} stackHeight={stackHeight} fence={fence} testId="seam-island-glyph" />
+      {ink && def && <svg className={styles.seamOverlay} style={{ left: ink.left, top: ink.top, width: ink.side, height: ink.side }} viewBox="0 0 100 100" aria-hidden="true">
+        {hl.axes
+          ? <path d={seams.filter((seam) => hl.axes!.includes(seam.axis)).map((seam) => gapAreaD(ink.ink.seams[seam.id])).join('')} fill={EDIT_COLOR.editSelect} opacity={0.45} />
+          : <>
+            <path d={seams.map((seam) => gapAreaD(ink.ink.seams[seam.id])).join('')} fill={EDIT_COLOR.editSelect} opacity={0.14} />
+            {def.knots.map((knot) => { const pos = knotAt(ink.ink, knot.seams); return pos ? <circle key={knot.id} cx={pos[0]} cy={pos[1]} r={2.6} fill={EDIT_COLOR.surface} stroke={EDIT_COLOR.text5} strokeWidth={0.9} data-testid={`seam-island-knot-${knot.id}`} /> : null })}
+          </>}
+        {hl.stop && <circle cx={hl.stop[0] * 100} cy={hl.stop[1] * 100} r={3.6} fill="none" stroke={EDIT_COLOR.destructive} strokeWidth={1.5} data-testid="seam-island-stop" />}
+      </svg>}
+    </div>
+    <div className={styles.seamSide}>
+      <strong className={styles.seamName}>「{char}」 이음 옮기기</strong>
+      <div className={styles.seamButtons}>
+        <Button variant="outline" size="sm" onClick={resetLayout} disabled={!moved} data-testid="seam-island-reset"><RotateCcw aria-hidden="true" />이 짜임 처음대로</Button>
+        <Button variant="ghost" size="icon" onClick={onClose} aria-label="눈금으로 돌아가기" data-testid="seam-island-close"><X aria-hidden="true" /></Button>
+      </div>
+    </div>
+  </div>
+}
+
+interface Snapshot { edits: LayoutEdits; look: Look; shifts: Shifts }
 
 /** `startStep`: 처음 열 단계. 보정 작업판 미리보기는 인상 잡기(`shape`)로 연다(하니무스 2026-11-29). */
 export function MoldLabPage({ startStep = 'draw' }: { startStep?: Step } = {}) {
@@ -1331,6 +1584,8 @@ export function MoldLabPage({ startStep = 'draw' }: { startStep?: Step } = {}) {
   const [origin, setOrigin] = useState<MoldOrigin | null>(() => readOrigin())
   const [raws, setRaws] = useState<Partial<Record<StemKind, PenPoint[]>>>(() => origin?.saved.raws ?? {})
   const [edits, setEdits] = useState<LayoutEdits>(() => origin?.saved.edits ?? {})
+  // 이음 옮기기(인상 잡기 아래 섬): 짜임마다 옆 · 위아래 값. 옛 부위 다듬기 값(`edits`)은 그대로 얹힌다.
+  const [shifts, setShifts] = useState<Shifts>(() => origin?.saved.shifts ?? NO_SHIFTS)
   // `?look={"weight":2.25}`으로 판 값을 정해 열 수 있다(극단 확인용, `?s=`와 같은 쓰임).
   const [look, setLook] = useState<Look>(() => urlLook() ?? origin?.saved.look ?? inkLookOf(useGlobalStyleStore.getState().style))
   const storeStyle = useGlobalStyleStore((state) => state.style)
@@ -1345,7 +1600,7 @@ export function MoldLabPage({ startStep = 'draw' }: { startStep?: Step } = {}) {
   useEffect(() => {
     if (!styleHydrated || !jamoHydrated || !origin || origin.stamp === storesStamp()) return
     dropOrigin(); setOrigin(null)
-    setLook(inkLookOf(useGlobalStyleStore.getState().style)); setEdits({}); setRaws({})
+    setLook(inkLookOf(useGlobalStyleStore.getState().style)); setEdits({}); setShifts(NO_SHIFTS); setRaws({})
   }, [styleHydrated, jamoHydrated]) // eslint-disable-line react-hooks/exhaustive-deps -- 불려 온 때 한 번
   const [sel, setSel] = useState<Region | null>(null)
   const [focusAt, setFocusAt] = useState(0)
@@ -1454,7 +1709,7 @@ export function MoldLabPage({ startStep = 'draw' }: { startStep?: Step } = {}) {
     const ease = lookOf(look, 'ease'), spread = lookOf(look, 'spread'), jamoK = lookOf(look, 'jamo')
     store.setHalo(ease === HALO_ENGINE.ease && spread === HALO_ENGINE.spread && jamoK >= 1 ? undefined : { ease, spread, ...(jamoK < 1 ? { jamo: jamoK } : {}) })
     // 판은 제자리에 둔다. 화면은 원본 + 판 값이라 저장소에 쓴 것과 같은 그림이고, 다시 써 넣어도 원본에서 다시 푼다.
-    const next: MoldOrigin = { ...base, saved: structuredClone({ look, edits, raws }), stamp: storesStamp() }
+    const next: MoldOrigin = { ...base, saved: structuredClone({ look, edits, raws, shifts }), stamp: storesStamp() }
     writeOrigin(next); setOrigin(next)
     setBakeAsk(false)
     // 남은 차이: 대표 글자만이 아니라 글줄 글자마다, 써 넣은 저장소로 다시 풀어 빚은 칸과 잰다.
@@ -1524,10 +1779,10 @@ export function MoldLabPage({ startStep = 'draw' }: { startStep?: Step } = {}) {
     const others = SAMPLE_SENTENCES.filter((line) => line !== sentence)
     if (others.length) { setSentence(others[Math.floor(Math.random() * others.length)]); setFocusAt(0) }
   }
-  const remember = () => setHistory((all) => [...all.slice(-40), { edits, look }])
+  const remember = () => setHistory((all) => [...all.slice(-40), { edits, look, shifts }])
   const undo = () => setHistory((all) => {
     const last = all[all.length - 1]
-    if (last) { setEdits(last.edits); setLook(last.look) }
+    if (last) { setEdits(last.edits); setLook(last.look); setShifts(last.shifts) }
     return all.slice(0, -1)
   })
   // 부위 다듬기에서 짜임 칸 · 닿는 글자를 눌러 고른 글자. 글줄 글자를 누르면 풀린다.
@@ -1545,7 +1800,7 @@ export function MoldLabPage({ startStep = 'draw' }: { startStep?: Step } = {}) {
     // 인상은 통째로, 칸은 서로 맞물려 있어 짜임째로 되돌린다.
     // 처음 값 = 판의 처음 칸(원본 · 저장소 굵기 · 붓, `homeLook`). 써 넣은 굵기(`weightBase`)를 지우면 그 당김이 두 번 들어간다(다람쥐 2026-11-22).
     // 판 읽기 줄은 마지막으로 끈 값을 그대로 들고 있다 — 처음 값으로 돌렸다고 바꿔 쓴다(다람쥐 극단 검수 2026-11-27: 「굵기 100」이 남아 값이 안 돌아간 것처럼 보임).
-    if (step === 'shape') setLook((now) => ({ ...homeLook, ...Object.fromEntries([...STROKE_KEYS, 'tracking' as const].map((key) => [key, now[key]])) }))
+    if (step === 'shape') { setLook((now) => ({ ...homeLook, ...Object.fromEntries([...STROKE_KEYS, 'tracking' as const].map((key) => [key, now[key]])) })); setShifts(NO_SHIFTS) }
     else if (step === 'finish') setLook((now) => ({ ...now, tracking: undefined }))
     else if (step === 'stroke') setLook((now) => ({ ...now, ...Object.fromEntries(STROKE_KEYS.map((key) => [key, undefined])) }))
     else setEdits((now) => { const copy = { ...now }; delete copy[layoutOfFocus]; return copy })
@@ -1556,6 +1811,8 @@ export function MoldLabPage({ startStep = 'draw' }: { startStep?: Step } = {}) {
   // 부위를 끄는 동안도 글줄은 한 박자 늦게(하니무스 2026-11-22 "부위 옮길 때 버벅임"): 큰 판의 글자가 먼저 따라오고 글줄은 뒤따른다.
   const lazyEdits = useDeferredValue(edits)
   const lineEdits = compare ? NO_EDITS : lazyEdits
+  const lazyShifts = useDeferredValue(shifts)
+  const lineShifts = compare ? NO_SHIFTS : lazyShifts
   // 글줄은 판 값을 한 박자 늦게 따른다(useDeferredValue): 굵기 줄을 끄는 동안 판 막대가 먼저 움직이고 글줄은 따라온다(하니무스 2026-11-22 버벅임, 거북이 느려진 곳 5번).
   const lazyLook = useDeferredValue(look)
   const lineLook = compare ? NO_LOOK : lazyLook
@@ -1563,16 +1820,20 @@ export function MoldLabPage({ startStep = 'draw' }: { startStep?: Step } = {}) {
   // 글자 문지르기 판의 글자(빚기 엔진 그대로).
   // 눈금을 미는 동안 버벅임(하니무스 2026-11-27 "랜더를 우선으로"): 눈금 · 휠 숫자는 바로, 판 글자는 한 박자 늦게(끊어 그려 손을 안 막는다).
   const rubLook = useDeferredValue(look)
-  const rubGlyph = useCallback((char: string, size: number) => <MoldGlyph char={char} size={size} edits={compare ? NO_EDITS : edits} look={compare ? NO_LOOK : rubLook} drawn={compare ? undefined : drawn} weightCap={weightCap} stackHeight={stackHeight} fence={compare ? undefined : fence} />, [compare, NO_EDITS, NO_LOOK, edits, rubLook, drawn, weightCap, stackHeight, fence])
+  const rubShifts = useDeferredValue(shifts)
+  const rubGlyph = useCallback((char: string, size: number) => <MoldGlyph char={char} size={size} edits={compare ? NO_EDITS : edits} shifts={compare ? NO_SHIFTS : rubShifts} look={compare ? NO_LOOK : rubLook} drawn={compare ? undefined : drawn} weightCap={weightCap} stackHeight={stackHeight} fence={compare ? undefined : fence} />, [compare, NO_EDITS, NO_LOOK, edits, rubShifts, rubLook, drawn, weightCap, stackHeight, fence])
   // 보정 사다리가 보는 글자: 판에서 톡 누른 글자 또는 입력칸.
   const [ladderChar, setLadderChar] = useState('를')
   // 판 「직접 입력」에 쓴 글. 판은 단계를 옮기면 사라지니 여기서 들고 있는다 — 1단계에 다녀와도 그대로(하니무스 2026-12-03).
   const [rubTyped, setRubTyped] = useState('')
   // 보정 사다리 비교 그림: 판 글자와 같은 값으로, 끈 목록만 따로(`offs`).
   const ladderBoxes = useCallback((char: string, size: number, offs: string, before?: string) => <MoldBoxes char={char} size={size} drawn={drawn} offs={offs} before={before} />, [drawn])
-  const ladderGlyph = useCallback((char: string, size: number, offs: string) => <MoldGlyph char={char} size={size} edits={edits} look={rubLook} drawn={drawn} weightCap={weightCap} stackHeight={stackHeight} fence={fence} offs={offs} />, [edits, rubLook, drawn, weightCap, stackHeight, fence])
+  const ladderGlyph = useCallback((char: string, size: number, offs: string) => <MoldGlyph char={char} size={size} edits={edits} shifts={rubShifts} look={rubLook} drawn={drawn} weightCap={weightCap} stackHeight={stackHeight} fence={fence} offs={offs} />, [edits, rubShifts, rubLook, drawn, weightCap, stackHeight, fence])
+  // 아래 섬(이음 옮기기): 판에서 톡 누른 글자를 받아 그린다. 같은 짜임 글자는 판에서 테두리로 알린다.
+  const seamIsland = useCallback((char: string, close: () => void) => <SeamIsland char={char} drawn={compare ? undefined : drawn} edits={edits} look={look} shifts={shifts} setShifts={setShifts} onBegin={remember} onClose={close} weightCap={weightCap} stackHeight={stackHeight} fence={fence} />, [compare, drawn, edits, look, shifts, weightCap, stackHeight, fence]) // eslint-disable-line react-hooks/exhaustive-deps -- remember는 값만 읽는다
+  const sameLayoutAs = useCallback((a: string, b: string) => /[가-힣]/.test(a) && /[가-힣]/.test(b) && layoutOf(a) === layoutOf(b), [layoutOf])
   const stepIndex = STEP_ORDER.indexOf(step)
-  const changed = Object.keys(edits).length + Object.values(look).filter((value) => value !== undefined).length + Object.keys(raws).filter((key) => raws[key as StemKind]).length
+  const changed = Object.keys(edits).length + Object.values(shifts).filter((value) => Math.abs(value) > 1e-9).length + Object.values(look).filter((value) => value !== undefined).length + Object.keys(raws).filter((key) => raws[key as StemKind]).length
 
   // 윤곽 내보내기: 다람쥐가 Playwright로 `window.__moldExport()`를 부르거나, 마무리의 단추로 SVG를 받는다.
   const exportMeta = useMemo(() => ({ sentence, look, edits, drawn: Object.keys(raws).filter((key) => raws[key as StemKind]), unit: '글자 칸 1em', at: new Date().toISOString() }), [sentence, look, edits, raws])
@@ -1587,8 +1848,8 @@ export function MoldLabPage({ startStep = 'draw' }: { startStep?: Step } = {}) {
     const a = document.createElement('a'); a.href = url; a.download = 'mold-outline.svg'; a.click()
     window.setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
-  const goNext = () => { const next = STEP_ORDER[stepIndex + 1]; if (next) setStep(next) }
-  const NEXT_LABEL: Partial<Record<Step, string>> = { shape: '부위 다듬기로', part: '획 다듬기로', stroke: '마무리로' }
+  const goNext = () => { const next = step === 'part' ? 'stroke' : STEP_ORDER[stepIndex + 1]; if (next) setStep(next) }
+  const NEXT_LABEL: Partial<Record<Step, string>> = { shape: '획 다듬기로', part: '획 다듬기로', stroke: '마무리로' }
   const tracking = lookOf(look, 'tracking'), [t0, t1] = LOOK_WALL.tracking, trackingPct = Math.round((tracking - t0) / (t1 - t0) * 100)
 
   // 인상 잡기는 판이 화면 전체(하니무스 2026-11-27 "인상잡기 예시문장 말고 전체화묜을 쟤가 잡아야해. 스크롤없게").
@@ -1610,7 +1871,7 @@ export function MoldLabPage({ startStep = 'draw' }: { startStep?: Step } = {}) {
         {chars.map((char, at) => char === ' '
           ? <span key={at} className={styles.space} />
           : <Pressable key={`${sentence}-${at}`} className={styles.lineChar} data-on={(step === 'part' && (partChar ? char === partChar : at === focusIndex)) || undefined} onClick={() => { setFocusAt(at); setPartChar(null) }} aria-label={`${char} 크게 보기`} data-testid={`mold-pick-${at}`}>
-            <MoldGlyph char={char} size={42} edits={lineEdits} look={lineLook} drawn={lineDrawn} shownStroke={step === 'draw' && !compare ? shownStroke : undefined} testId={`mold-char-${at}`} weightCap={weightCap} stackHeight={stackHeight} onStart={compare ? undefined : startReporters[at]} onCap={compare ? undefined : capReporters[at]} onHalo={compare ? undefined : haloReporters[at]} onBake={compare ? undefined : lineBakeReporters[at]} fence={compare ? undefined : fence} onFence={compare ? undefined : fenceReporters[at]} />
+            <MoldGlyph char={char} size={42} edits={lineEdits} shifts={lineShifts} look={lineLook} drawn={lineDrawn} shownStroke={step === 'draw' && !compare ? shownStroke : undefined} testId={`mold-char-${at}`} weightCap={weightCap} stackHeight={stackHeight} onStart={compare ? undefined : startReporters[at]} onCap={compare ? undefined : capReporters[at]} onHalo={compare ? undefined : haloReporters[at]} onBake={compare ? undefined : lineBakeReporters[at]} fence={compare ? undefined : fence} onFence={compare ? undefined : fenceReporters[at]} />
           </Pressable>)}
       </div>
       <div className={styles.lineActions}>
@@ -1623,7 +1884,7 @@ export function MoldLabPage({ startStep = 'draw' }: { startStep?: Step } = {}) {
 
     {step === 'draw' && <DrawStep raws={raws} setRaws={setRaws} stems={stems} onDone={() => setStep('shape')} />}
     {step !== 'draw' && <>
-      {step === 'shape' && <MoldRubPlate picked={ladderChar} onPick={setLadderChar} locks={weightLock !== undefined ? { weight: weightLock } : undefined} look={look} home={homeLook} setLook={setLook} onBegin={remember} renderGlyph={rubGlyph} note={rubNote} typed={rubTyped} onTyped={setRubTyped} />}
+      {step === 'shape' && <MoldRubPlate picked={ladderChar} onPick={setLadderChar} locks={weightLock !== undefined ? { weight: weightLock } : undefined} look={look} home={homeLook} setLook={setLook} onBegin={remember} renderGlyph={rubGlyph} note={rubNote} typed={rubTyped} onTyped={setRubTyped} sameAs={sameLayoutAs} island={seamIsland} />}
       {step === 'shape' && <MoldLadderPanel render={ladderGlyph} renderBoxes={ladderBoxes} char={ladderChar} setChar={setLadderChar} />}
       {step === 'part' && <>
         <nav className={styles.layouts} aria-label="짜임" data-testid="mold-layouts">
@@ -1639,7 +1900,7 @@ export function MoldLabPage({ startStep = 'draw' }: { startStep?: Step } = {}) {
           <div className={styles.touchedRow}>
             {touched.map((char) => <Pressable key={char} className={styles.touchedChar} onClick={() => setPartChar(char)} aria-label={`${char} 크게 보기`} data-testid={`mold-touched-${char}`}>
               <span className={styles.touchedGhost} aria-hidden="true"><MoldGlyph char={char} size={34} edits={NO_EDITS} look={look} drawn={drawn} weightCap={weightCap} stackHeight={stackHeight} /></span>
-              <MoldGlyph char={char} size={34} edits={edits} look={look} drawn={drawn} weightCap={weightCap} stackHeight={stackHeight} fence={fence} />
+              <MoldGlyph char={char} size={34} edits={edits} shifts={lazyShifts} look={look} drawn={drawn} weightCap={weightCap} stackHeight={stackHeight} fence={fence} />
             </Pressable>)}
           </div>
         </section>
@@ -1675,7 +1936,7 @@ export function MoldLabPage({ startStep = 'draw' }: { startStep?: Step } = {}) {
           <Button variant="outline" size="sm" onClick={() => window.location.assign('/dashboard')} data-testid="mold-go-dashboard">이어서 깎기</Button>
         </div>}
         <div className={styles.bakeHidden} aria-hidden="true">
-          {BAKE_SAMPLES.map((sample) => <MoldGlyph key={sample} char={sample} size={20} edits={edits} look={bakeLook} drawn={drawn} weightCap={weightCap} fence={fence} onBake={bakeReporters[sample]} />)}
+          {BAKE_SAMPLES.map((sample) => <MoldGlyph key={sample} char={sample} size={20} edits={edits} shifts={lazyShifts} look={bakeLook} drawn={drawn} weightCap={weightCap} fence={fence} onBake={bakeReporters[sample]} />)}
         </div>
         <Button variant="outline" size="sm" onClick={downloadOutline} data-testid="mold-export">윤곽 내보내기(SVG)</Button>
       </section>}
@@ -1691,7 +1952,7 @@ export function MoldLabPage({ startStep = 'draw' }: { startStep?: Step } = {}) {
       ? <div className={styles.moldActions} data-testid="mold-reset-ask">
         <span className={styles.skipNote}>그은 획까지 모두 지움</span>
         <Button variant="outline" size="sm" onClick={() => setAskReset(false)} data-testid="mold-reset-no">취소</Button>
-        <Button variant="destructive" size="sm" onClick={() => { remember(); setEdits({}); setLook(homeLook); setRaws({}); setStep('draw'); setAskReset(false) }} data-testid="mold-reset-yes">지우기</Button>
+        <Button variant="destructive" size="sm" onClick={() => { remember(); setEdits({}); setShifts(NO_SHIFTS); setLook(homeLook); setRaws({}); setStep('draw'); setAskReset(false) }} data-testid="mold-reset-yes">지우기</Button>
       </div>
       : <Button variant="ghost" size="sm" className={styles.center} onClick={() => setAskReset(true)} data-testid="mold-reset-all"><RotateCcw aria-hidden="true" />모두 처음대로</Button>)}
   </main></MoldOriginContext.Provider>

@@ -257,6 +257,15 @@ section.stickerLine[data-sheet] { flex: 0 0 auto; height: min(40dvh, 320px); bor
 .rubEdge[data-side='left'] { left: 6px; }
 .rubEdge[data-go] { background: rgb(var(--color-primary)); }
 .rubZoomOut { position: absolute; right: 6px; bottom: 6px; }
+.rubZoomIn { position: absolute; right: 50px; bottom: 6px; }
+.rubCell[data-same] { box-shadow: inset 0 0 0 1px rgb(var(--color-primary) / 0.45); border-radius: var(--radius-md); }
+/* 이음 옮기기 섬(인상 잡기 아래, 눈금 자리) */
+.seamIsland { display: flex; align-items: center; gap: 12px; padding: 4px; }
+.seamStage { position: relative; flex: none; overflow: hidden; display: grid; place-items: center; border-radius: var(--radius-md); background: rgb(var(--color-surface)); touch-action: none; user-select: none; -webkit-user-select: none; }
+.seamOverlay { position: absolute; overflow: visible; pointer-events: none; }
+.seamSide { flex: 1; min-width: 0; display: grid; gap: 4px; align-content: center; }
+.seamName { font-size: var(--font-16); font-weight: var(--weight-bold); }
+.seamButtons { display: flex; flex-wrap: wrap; gap: 6px; }
 .rubTapeRow { grid-column: 1 / -1; display: grid; gap: 4px; }
 .rubSteps { height: 64px; }
 .rubRead { display: flex; align-items: baseline; gap: 8px; padding-inline: 4px; }
