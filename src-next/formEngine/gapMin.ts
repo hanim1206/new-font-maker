@@ -25,6 +25,8 @@ const RULER = GAP_MIN.ruler
 /** 첫닿자가 큰 줄기 쪽으로 얼마나 막혔나(연구 closed()와 같은 셈). */
 export type Kind = 'closed' | 'half' | 'open'
 type Layout = 'vertical' | 'horizontal' | 'mixed'
+/** 홀자 획 하나의 큰 줄기 후보 셈: 방향 · 이어진 길이(칸) · 같은 방향 가장 긴 획에 대한 몫 · 후보인지(몫 ≥ bigStrokeShare). */
+export interface StrokeShare { vertical: boolean; length: number; share: number; big: boolean }
 /** 흰 칸 없는 접촉 갈래(칸 가운데끼리 거리의 제곱 0 · 1 · 2). */
 export type Contact = 'overlap' | 'edge' | 'corner'
 const CORNER_SQUARED = 2
@@ -108,7 +110,7 @@ function runsOf(raster: Raster, mask: Mask): { down: number; across: number } {
  * 큰 줄기 후보 획만 남긴 홀자 칸: 획마다 방향(세로 · 가로)을 가르고, 같은 방향에서 가장 긴 획의 bigStrokeShare 몫 이상인 획만 남긴다.
  * 짧은 같은 방향 획(꼭지 · 곁줄기)은 빠진다 — C049 「닿아도 됨」. 다른 방향 획이 열 · 줄 채움에 끼지 않게 방향별로 따로 준다.
  */
-function bigStrokes(raster: Raster, strokeMasks: readonly Mask[]): { down: Mask; across: Mask } {
+function bigStrokes(raster: Raster, strokeMasks: readonly Mask[]): { down: Mask; across: Mask; shares: StrokeShare[] } {
   const runs = strokeMasks.map((mask) => runsOf(raster, mask))
   const longest = { down: 0, across: 0 }
   for (const run of runs) {
@@ -116,14 +118,18 @@ function bigStrokes(raster: Raster, strokeMasks: readonly Mask[]): { down: Mask;
     else longest.across = Math.max(longest.across, run.across)
   }
   const down: Mask = new Uint8Array(raster.width * raster.height), across: Mask = new Uint8Array(raster.width * raster.height)
-  runs.forEach((run, at) => {
+  const shares: StrokeShare[] = runs.map((run, at) => {
     const vertical = run.down >= run.across
     const length = vertical ? run.down : run.across
-    if (length < RULER.bigStrokeShare * (vertical ? longest.down : longest.across)) return
-    const target = vertical ? down : across
-    strokeMasks[at].forEach((value, cell) => { if (value) target[cell] = 1 })
+    const share = length / (vertical ? longest.down : longest.across)
+    const big = share >= RULER.bigStrokeShare
+    if (big) {
+      const target = vertical ? down : across
+      strokeMasks[at].forEach((value, cell) => { if (value) target[cell] = 1 })
+    }
+    return { vertical, length, share, big }
   })
-  return { down, across }
+  return { down, across, shares }
 }
 
 /** 첫닿자 끝(옆이면 오른쪽, 아니면 아래)이 큰 줄기 쪽으로 막힌 몫. */
@@ -211,7 +217,7 @@ function contactOf(squared: number): Contact | null {
 }
 
 /** 틈 재기 한 번(그림 · 검수 도구도 같은 셈을 보게 칠한 칸과 큰 줄기를 같이 돌려준다). 못 재면 이유 글. */
-export function measureGap(state: Parameters<StepFn>[0], context: Parameters<StepFn>[1]): { row: GapMinRow; raster: Raster; first: Mask; stem: Mask | null; vowel: Mask } | string {
+export function measureGap(state: Parameters<StepFn>[0], context: Parameters<StepFn>[1]): { row: GapMinRow; raster: Raster; first: Mask; stem: Mask | null; vowel: Mask; strokes: { mask: Mask; share: StrokeShare }[] } | string {
   if (!state.boxes) return 'no boxes'
   const layout = layoutOf(state.syllable.layoutType)
   if (!layout) return 'not a composed syllable'
@@ -231,7 +237,8 @@ export function measureGap(state: Parameters<StepFn>[0], context: Parameters<Ste
   if (!painted) return 'no ink'
   const first = union(...painted.masks.filter((_, at) => items[at].part === 'CH'))
   const vowelMasks = painted.masks.filter((_, at) => items[at].part !== 'CH')
-  const stem = stemsOf(painted.raster, bigStrokes(painted.raster, vowelMasks), first, layout)
+  const big = bigStrokes(painted.raster, vowelMasks)
+  const stem = stemsOf(painted.raster, big, first, layout)
   const kind = kindOf(painted.raster, first, layout)
   const minimumPx = context.weightClass !== undefined ? GAP_MIN.minimumPx[String(context.weightClass)]?.[kind] ?? null : null
   const point = stem ? nearestPoint(painted.raster, first, stem) : null
@@ -244,7 +251,7 @@ export function measureGap(state: Parameters<StepFn>[0], context: Parameters<Ste
     below: !!stem && minimumPx !== null && gapPx < minimumPx,
     touching: contact === 'overlap', contact, nearDepth, nearLowEnd: nearDepth !== null && nearDepth >= RULER.endZoneFrom, noStem: !stem,
   }
-  return { row, raster: painted.raster, first, stem, vowel: union(...vowelMasks) }
+  return { row, raster: painted.raster, first, stem, vowel: union(...vowelMasks), strokes: vowelMasks.map((mask, at) => ({ mask, share: big.shares[at] })) }
 }
 
 export const gapMin: StepFn = (state, context) => {
