@@ -39,6 +39,17 @@ function centerOf(width: number, mask: Uint8Array): { row: number; column: numbe
   return count ? { row: rows / count, column: columns / count } : { row: 0, column: 0 }
 }
 
+/** 첫닿자와 큰 줄기가 겹친 칸이 가로로 더 넓다 = 보와 겹침(기둥과 겹치면 세로로 더 길다). */
+function beamHit(width: number, first: Uint8Array, stem: Uint8Array): boolean {
+  let top = Infinity, bottom = -Infinity, left = Infinity, right = -Infinity
+  for (let at = 0; at < first.length; at += 1) {
+    if (!first[at] || !stem[at]) continue
+    const row = Math.floor(at / width), column = at % width
+    top = Math.min(top, row); bottom = Math.max(bottom, row); left = Math.min(left, column); right = Math.max(right, column)
+  }
+  return Number.isFinite(top) && right - left > bottom - top
+}
+
 export function pushSample(state: EngineState, context: StepContext, exempt = false): GapPushResult {
   const first = measureGap(state, context)
   if (typeof first === 'string') return { state, before: null, after: null, moved: { x: 0, y: 0 }, shrunk: { width: 0, height: 0 }, note: first }
@@ -56,12 +67,19 @@ export function pushSample(state: EngineState, context: StepContext, exempt = fa
     const { point, stemPoint } = current
     if (!point || !stemPoint) break
     // 큰 줄기 자리에서 첫닿자 자리로 향하는 쪽, 더 큰 축 하나로만 민다(옆 = 왼쪽, 아래 = 위쪽이 보통).
-    // 겹치면 가장 가까운 두 자리가 한 칸이라 쪽이 없다 → 두 잉크의 무게 가운데로 쪽을 잡는다.
-    const from = point.row === stemPoint.row && point.column === stemPoint.column && current.stem ? centerOf(current.raster.width, current.stem) : stemPoint
-    const to = from === stemPoint ? point : centerOf(current.raster.width, current.first)
-    const dx = to.column - from.column, dy = to.row - from.row
-    const along = Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y'
-    const sign = (along === 'x' ? dx : dy) >= 0 ? 1 : -1
+    const overlap = point.row === stemPoint.row && point.column === stemPoint.column && current.stem
+    let along: 'x' | 'y', sign: number
+    if (overlap && current.layout === 'mixed' && beamHit(current.raster.width, current.first, current.stem!)) {
+      // 섞임 홀자에서 보와 겹치면 보만 본다: 첫닿자는 늘 보 위에 있으니 위로(옆으로 밀면 보에서 못 벗어남, 휨 · 홽 900).
+      along = 'y'; sign = -1
+    } else {
+      // 겹치면 가장 가까운 두 자리가 한 칸이라 쪽이 없다 → 두 잉크의 무게 가운데로 쪽을 잡는다.
+      const from = overlap ? centerOf(current.raster.width, current.stem!) : stemPoint
+      const to = overlap ? centerOf(current.raster.width, current.first) : point
+      const dx = to.column - from.column, dy = to.row - from.row
+      along = Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y'
+      sign = (along === 'x' ? dx : dy) >= 0 ? 1 : -1
+    }
     const need = (current.row.minimumPx! - current.row.gapPx + PUSH_SLACK_CELLS) * cell * sign
     box = { ...box, [along]: box[along] + need }
     total[along] += need

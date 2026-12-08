@@ -90,7 +90,7 @@ describe('밀기 표본(시작판, 판 파일 없이)', () => {
   })
 })
 
-/** 진짜 판: 카드 2320의 F 위반 후보(400 퍠 · 홽, 900 활 · 홥 · 횅 · 짧)를 밀어 본다. */
+/** 진짜 판: 카드 2320의 F 위반 후보(400 퍠 · 홽, 900 활 · 홥 · 횅 · 짧) + 섞임 보 겹침(900 홽 · 휨, 위로만)을 밀어 본다. */
 const PRESET = RECIPE.steps.find((step) => step.id === 'presetBoard')!
 const BOARD = `/mnt/project-files/${PRESET.data?.file ?? ''}`
 describe.skipIf(!existsSync(BOARD))('밀기 표본(lrsolo 판)', () => {
@@ -99,7 +99,7 @@ describe.skipIf(!existsSync(BOARD))('밀기 표본(lrsolo 판)', () => {
     loadPresetBoard(JSON.parse(bytes.toString('utf8')), PRESET.data!, createHash('sha256').update(bytes).digest('hex'))
     const ON: Recipe = { ...RECIPE, steps: RECIPE.steps.map((step) => (['presetBoard', 'gapMin'].includes(step.id) ? { ...step, enabled: true } : step)) }
     try {
-      for (const [char, weightClass, weight] of [['퍠', 400, 1], ['홽', 400, 1], ['활', 900, 1.9502], ['홥', 900, 1.9502], ['횅', 900, 1.9502], ['짧', 900, 1.9502]] as const) {
+      for (const [char, weightClass, weight] of [['퍠', 400, 1], ['홽', 400, 1], ['활', 900, 1.9502], ['홥', 900, 1.9502], ['횅', 900, 1.9502], ['짧', 900, 1.9502], ['홽', 900, 1.9502], ['휨', 900, 1.9502]] as const) {
         const syl = syllable(char)
         const start = compose({ syllable: syl, weight, weightClass }, ON)
         const state = { syllable: syl, boxes: start.boxes, seats: null }
@@ -109,6 +109,7 @@ describe.skipIf(!existsSync(BOARD))('밀기 표본(lrsolo 판)', () => {
         const ch = out.state.boxes!.CH!
         expect(ch.x, char).toBeGreaterThanOrEqual(0); expect(ch.y, char).toBeGreaterThanOrEqual(0)
         expect(ch.x + ch.width, char).toBeLessThanOrEqual(1); expect(ch.y + ch.height, char).toBeLessThanOrEqual(1)
+        if (weightClass === 900 && (char === '홽' || char === '휨')) { expect(out.moved.x, char).toBe(0); expect(out.moved.y, char).toBeLessThan(0) }
         for (const part of Object.keys(state.boxes!) as Part[]) if (part !== 'CH') expect(out.state.boxes![part], char).toEqual(state.boxes![part])
       }
     } finally { unloadPresetBoard() }

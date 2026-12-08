@@ -24,7 +24,7 @@ const RULER = GAP_MIN.ruler
 
 /** 첫닿자가 큰 줄기 쪽으로 얼마나 막혔나(연구 closed()와 같은 셈). */
 export type Kind = 'closed' | 'half' | 'open'
-type Layout = 'vertical' | 'horizontal' | 'mixed'
+export type Layout = 'vertical' | 'horizontal' | 'mixed'
 /** 홀자 획 하나의 큰 줄기 후보 셈: 방향 · 이어진 길이(칸) · 같은 방향 가장 긴 획에 대한 몫 · 후보인지(몫 ≥ bigStrokeShare). */
 export interface StrokeShare { vertical: boolean; length: number; share: number; big: boolean }
 /** 흰 칸 없는 접촉 갈래(칸 가운데끼리 거리의 제곱 0 · 1 · 2). */
@@ -217,7 +217,7 @@ function contactOf(squared: number): Contact | null {
 }
 
 /** 틈 재기 한 번(그림 · 검수 도구도 같은 셈을 보게 칠한 칸과 큰 줄기를 같이 돌려준다). 못 재면 이유 글. */
-export function measureGap(state: Parameters<StepFn>[0], context: Parameters<StepFn>[1]): { row: GapMinRow; raster: Raster; first: Mask; stem: Mask | null; vowel: Mask; strokes: { mask: Mask; share: StrokeShare }[]; point: { row: number; column: number } | null; stemPoint: { row: number; column: number } | null } | string {
+export function measureGap(state: Parameters<StepFn>[0], context: Parameters<StepFn>[1]): { row: GapMinRow; raster: Raster; first: Mask; stem: Mask | null; vowel: Mask; strokes: { mask: Mask; share: StrokeShare }[]; point: { row: number; column: number } | null; stemPoint: { row: number; column: number } | null; layout: Layout } | string {
   if (!state.boxes) return 'no boxes'
   const layout = layoutOf(state.syllable.layoutType)
   if (!layout) return 'not a composed syllable'
@@ -254,7 +254,7 @@ export function measureGap(state: Parameters<StepFn>[0], context: Parameters<Ste
   const stemPoint = stem ? nearestPoint(painted.raster, stem, first) : null
   return {
     row, raster: painted.raster, first, stem, vowel: union(...vowelMasks), strokes: vowelMasks.map((mask, at) => ({ mask, share: big.shares[at] })),
-    point: point ? { row: point.row, column: point.column } : null, stemPoint: stemPoint ? { row: stemPoint.row, column: stemPoint.column } : null,
+    point: point ? { row: point.row, column: point.column } : null, stemPoint: stemPoint ? { row: stemPoint.row, column: stemPoint.column } : null, layout,
   }
 }
 
