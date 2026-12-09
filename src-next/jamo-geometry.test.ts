@@ -113,8 +113,13 @@ describe('가로 잉크 끝 비우기', () => {
   })
   const jamo = { geometryMode: 'slot-normalized' } as unknown as JamoData
 
-  it('기본(stroke-max)은 늘 가장 굵은 획 두께의 반이다', () => {
-    expect(jamoInkEndReserve([line('butt', [0.1, 0.5], [0.9, 0.5])], box, 1)).toEqual({ left: 0.05, right: 0.05 })
+  it('옛 동작(stroke-max)은 늘 가장 굵은 획 두께의 반이다', () => {
+    expect(jamoInkEndReserve([line('butt', [0.1, 0.5], [0.9, 0.5])], box, 1, { mode: 'stroke-max' })).toEqual({ left: 0.05, right: 0.05 })
+  })
+
+  it('기본은 안 나(ink): butt 가로 끝은 안 비운다', () => {
+    const reserve = jamoInkEndReserve([line('butt', [0.1, 0.5], [0.9, 0.5])], box, 1)
+    expect(reserve.left).toBeCloseTo(0); expect(reserve.right).toBeCloseTo(0)
   })
 
   it('butt 가로획 끝은 ink · butt-flat 둘 다 0', () => {
@@ -153,16 +158,16 @@ describe('가로 잉크 끝 비우기', () => {
     expect(ink.left).toBeCloseTo(0.05); expect(ink.right).toBeCloseTo(0)
   })
 
-  it('getJamoRenderBox 기본값은 지금 동작 그대로(stroke-max와 같다)', () => {
+  it('getJamoRenderBox 기본값은 안 나(ink)와 같다', () => {
     const strokes = [line('butt', [0, 0.5], [1, 0.5])]
     const target = { x: 0, y: 0, width: 1, height: 1 }
-    expect(getJamoRenderBox(jamo, strokes, target, 2)).toEqual(getJamoRenderBox(jamo, strokes, target, 2, undefined, { mode: 'stroke-max' }))
+    expect(getJamoRenderBox(jamo, strokes, target, 2)).toEqual(getJamoRenderBox(jamo, strokes, target, 2, undefined, { mode: 'ink' }))
   })
 
   it('ink면 butt 가로획 가운데선이 칸 끝까지 간다(헛 비움 없음)', () => {
     const strokes = [line('butt', [0, 0.5], [1, 0.5])]
     const target = { x: 0, y: 0, width: 1, height: 1 }
-    const now = getJamoRenderBox(jamo, strokes, target, 2)
+    const now = getJamoRenderBox(jamo, strokes, target, 2, undefined, { mode: 'stroke-max' })
     expect(now.x).toBeCloseTo(0.1); expect(now.width).toBeCloseTo(0.8)
     const ink = getJamoRenderBox(jamo, strokes, target, 2, undefined, { mode: 'ink' })
     expect(ink.x).toBeCloseTo(0); expect(ink.width).toBeCloseTo(1)

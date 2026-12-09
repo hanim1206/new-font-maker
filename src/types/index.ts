@@ -546,8 +546,8 @@ export interface ResolveGlyphInkInput {
   globalLinejoin?: StrokeLinejoin
   horizontalInkBounds?: Readonly<{ min: number; max: number }>
   /**
-   * 가로 잉크 한계에서 자소 양끝에 비워 두는 양을 어떻게 잡나(결정필요 #91, 기본 = 지금 그대로).
-   * - 'stroke-max': 양끝 모두 그 자소에서 가장 굵은 획 두께의 반(지금 동작).
+   * 가로 잉크 한계에서 자소 양끝에 비워 두는 양을 어떻게 잡나(#91, 기본 = 'ink' 안 나, `DEFAULT_HORIZONTAL_INK_ENDS`).
+   * - 'stroke-max': 양끝 모두 그 자소에서 가장 굵은 획 두께의 반(옛 동작).
    * - 'ink': 끝마다 실제로 가운데선 밖으로 나가는 잉크만큼(안 나). butt 가로 끝은 0, 세로 획 · 둥근 끝은 두께 반, 빗금은 그 사이.
    * - 'butt-flat': butt 가로 끝만 0, 나머지는 가장 굵은 획 두께의 반(안 다).
    */

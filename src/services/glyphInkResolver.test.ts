@@ -497,8 +497,8 @@ describe('가로 잉크 끝 「ink」 마무리', () => {
     expect(ink.max).toBeLessThanOrEqual(1)
   })
 
-  it('기본(stroke-max)은 마무리 없이 지금 그대로', () => {
-    expect(run()).toEqual(run('stroke-max'))
-    expect(inkX(run()).min).toBeGreaterThan(0.01)
+  it('기본은 안 나(ink)와 같고, 옛 동작(stroke-max)은 마무리 없이 두께 반을 비운다', () => {
+    expect(run()).toEqual(run('ink'))
+    expect(inkX(run('stroke-max')).min).toBeGreaterThan(0.01)
   })
 })
