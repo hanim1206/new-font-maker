@@ -1,5 +1,6 @@
 import { CHOSEONG_LIST, JONGSEONG_LIST, JUNGSEONG_LIST } from '../data/Hangul'
-import { adoptFamilyStrokes, familyOfSyllable, wholeJamoStrokes } from '../utils/jamoContextStrokes'
+import { adoptFamilyStrokes, familyOfSyllable, hasFamilyStrokes, wholeJamoStrokes } from '../utils/jamoContextStrokes'
+import { easeBendForFamily } from '../utils/giyeokBendEase'
 import type {
   BoxConfig,
   DecomposedSyllable,
@@ -8,10 +9,14 @@ import type {
   MobileEditorPart,
   Part,
   StrokeDataV2,
+  StrokeLinecap,
+  StrokeLinejoin,
+  StrokeRenderStyle,
 } from '../types'
 import { classifyJungseong } from '../utils/hangulUtils'
 import { COMPOUND_JONGSEONG } from '../utils/jamoLinkUtils'
-import { getJamoRenderBox } from '../utils/jamoGeometry'
+import { DEFAULT_HORIZONTAL_INK_ENDS, getJamoRenderBox } from '../utils/jamoGeometry'
+import { inkInsideShiftOf } from './inkBoundShift'
 import { placeStemStroke } from './stemBend'
 
 const CHOSEONG_CAROUSEL = [
@@ -279,29 +284,56 @@ function targets(
   renderPart: Part,
   jamo: JamoData | null,
   strokes: StrokeDataV2[] | undefined,
-  box: BoxConfig | undefined
+  box: BoxConfig | undefined,
+  ink: TargetInkStyle,
+  drawnStrokes: StrokeDataV2[] | undefined = strokes,
 ): RenderedStrokeTarget[] {
   if (!jamo || !strokes || !box) return []
-  const renderedBox = getJamoRenderBox(jamo, strokes, box)
+  // 칸은 그리기가 실제로 긋는 획(첫닿자는 굽힘을 줄인 획)으로 센다 — 겨냥 칸 = 그린 칸.
+  const renderedBox = targetRenderBox(jamo, drawnStrokes ?? strokes, box, ink)
   // 홀자 줄기는 화면(`resolveGlyphInkPrimitives`)과 같이 이 칸에서도 받침 없는 칸의 em 휨을 지켜 보여 준다.
   return strokes.map((stroke) => ({ editorPart, renderPart, jamo, ...(editorPart === 'JU' ? placeStemStroke(jamo, stroke, renderedBox) : { stroke, box: renderedBox }) }))
 }
 
+/**
+ * 겨냥 칸을 셀 때 그리기(`resolveGlyphInkPrimitives`)와 맞출 값. 가로 잉크 한계의 끝 비우기가 굵기 · 끝 모양을 보므로,
+ * 그리는 쪽과 같은 값을 넘겨야 겨냥 칸 = 그린 칸이다. 안 주면 굵기 ×1 · 획에 없으면 'round'(그리기의 폴백과 같다).
+ */
+export interface TargetInkStyle {
+  weightMultiplier?: number
+  globalLinecap?: StrokeLinecap
+  /** 안 나(ink) 마무리(그린 잉크가 한계 밖이면 자소를 통째로 안으로)를 겨냥 칸에도 같이 하려면 그리기와 같은 꺾임 · 붓. */
+  globalLinejoin?: StrokeLinejoin
+  strokeStyle?: StrokeRenderStyle
+}
+
+/** 그리기와 같은 가로 한계를 지난 자소 칸. 겨냥 칸 · 펜 상자가 같이 쓴다. */
+export function targetRenderBox(jamo: JamoData, strokes: StrokeDataV2[], box: BoxConfig, ink: TargetInkStyle = {}): BoxConfig {
+  return getJamoRenderBox(jamo, strokes, box, ink.weightMultiplier ?? 1, undefined, { globalLinecap: ink.globalLinecap })
+}
+
 export function getRenderedStrokeTargets(
   syllable: DecomposedSyllable,
-  boxes: Partial<Record<Part, BoxConfig>>
+  boxes: Partial<Record<Part, BoxConfig>>,
+  ink: TargetInkStyle = {},
 ): RenderedStrokeTarget[] {
   // 닿자는 이 문맥 계열의 획 변형을 겨냥하고, 편집은 그 변형을 기본 획으로 올린 자모에 적용한다.
   const family = familyOfSyllable(syllable)
   const cho = syllable.choseong ? adoptFamilyStrokes(syllable.choseong, family) : null
   const jong = syllable.jongseong ? adoptFamilyStrokes(syllable.jongseong, family) : null
+  // 그리기(`easedChoseong`)처럼 계열 변형이 없는 첫닿자 ㄱ 무리는 굽힘을 줄여 긋는다. 칸 · 안 나 마무리는 그 획으로 잰다.
+  const choStrokes = cho ? wholeJamoStrokes(cho) : undefined
+  const choDrawn = cho && choStrokes && syllable.choseong && !hasFamilyStrokes(syllable.choseong, family)
+    ? easeBendForFamily(cho.char, choStrokes, family)
+    : choStrokes
+  const drawnOf = new Map<string, StrokeDataV2>((choDrawn ?? []).map((stroke) => [stroke.id, stroke]))
   const result = [
-    ...targets('CH', 'CH', cho, cho ? wholeJamoStrokes(cho) : undefined, boxes.CH),
-    ...targets('JO', 'JO', jong, jong ? wholeJamoStrokes(jong) : undefined, boxes.JO),
+    ...targets('CH', 'CH', cho, choStrokes, boxes.CH, ink, choDrawn),
+    ...targets('JO', 'JO', jong, jong ? wholeJamoStrokes(jong) : undefined, boxes.JO, ink),
   ]
   // 통째 상자(섞임홀자가 아님). ㅒ · ㅖ처럼 획을 세로부 칸에만 둔 홀자도 겨냥한다.
   if (boxes.JU && syllable.jungseong) {
-    result.push(...targets('JU', 'JU', syllable.jungseong, wholeJamoStrokes(syllable.jungseong), boxes.JU))
+    result.push(...targets('JU', 'JU', syllable.jungseong, wholeJamoStrokes(syllable.jungseong), boxes.JU, ink))
   } else if (syllable.jungseong) {
     result.push(
       ...targets(
@@ -309,16 +341,40 @@ export function getRenderedStrokeTargets(
         'JU_H',
         syllable.jungseong,
         syllable.jungseong.horizontalStrokes ?? syllable.jungseong.strokes,
-        boxes.JU_H
+        boxes.JU_H,
+        ink,
       ),
       ...targets(
         'JU',
         'JU_V',
         syllable.jungseong,
         syllable.jungseong.verticalStrokes ?? syllable.jungseong.strokes,
-        boxes.JU_V
+        boxes.JU_V,
+        ink,
       )
     )
   }
-  return result
+  return keepTargetsInsideBounds(result, ink, (target) => (target.renderPart === 'CH' ? drawnOf.get(target.stroke.id) : undefined) ?? target.stroke)
+}
+
+/** 그리기의 안 나 마무리(`keepInkInsideBounds`)와 같은 가로 이동을 겨냥 칸에도. 자소(그린 칸)마다 통째로 옮긴다. */
+function keepTargetsInsideBounds(targets: RenderedStrokeTarget[], ink: TargetInkStyle, drawnStrokeOf: (target: RenderedStrokeTarget) => StrokeDataV2): RenderedStrokeTarget[] {
+  if (DEFAULT_HORIZONTAL_INK_ENDS !== 'ink') return targets
+  const weightMultiplier = ink.weightMultiplier ?? 1
+  const shiftOf = new Map<Part, number>()
+  for (const part of new Set(targets.map((target) => target.renderPart))) {
+    const shift = inkInsideShiftOf(targets.filter((target) => target.renderPart === part).map((target) => ({
+      stroke: drawnStrokeOf(target),
+      box: target.box,
+      weightMultiplier,
+      effectiveLinecap: target.stroke.linecap ?? ink.globalLinecap ?? 'round',
+      effectiveLinejoin: target.stroke.linejoin ?? ink.globalLinejoin ?? 'round',
+    })), { min: 0, max: 1 }, ink.strokeStyle)
+    if (shift !== 0) shiftOf.set(part, shift)
+  }
+  if (shiftOf.size === 0) return targets
+  return targets.map((target) => {
+    const shift = shiftOf.get(target.renderPart)
+    return shift === undefined ? target : { ...target, box: { ...target.box, x: target.box.x + shift } }
+  })
 }
