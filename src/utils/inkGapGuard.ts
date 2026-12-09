@@ -136,8 +136,8 @@ export function getMinimumInterComponentInkGap(
   activePart: MobileEditorPart,
   weightMultiplier = 1,
 ): number {
-  // 잉크 사이 거리는 그리기가 실제로 긋는 획으로 잰다(첫닿자 ㄱ 무리는 굽힘을 줄인 획).
-  const targets = getDrawnStrokeTargets(syllable, boxes)
+  // 잉크 사이 거리는 그리기가 실제로 긋는 획으로 잰다(첫닿자 ㄱ 무리는 굽힘을 줄인 획). 칸은 같은 굵기로 센다.
+  const targets = getDrawnStrokeTargets(syllable, boxes, { weightMultiplier })
   const toPolyline = (target: RenderedStrokeTarget) => toInkPolyline(target, weightMultiplier)
   const active = targets.filter((target) => target.editorPart === activePart).map(toPolyline).filter((value): value is InkPolyline => value !== null)
   const others = targets.filter((target) => target.editorPart !== activePart).map(toPolyline).filter((value): value is InkPolyline => value !== null)

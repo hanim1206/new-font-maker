@@ -322,7 +322,7 @@ export function fitPartStrokes(input: { part: Part; jamo: DeepReadonly<JamoData>
   const fitted = fitNotoComponent({ part: input.part, jamo: input.jamo, channel: CHANNEL_OF[input.part], family: medialFamilyOf(input.medialJamo), faces, glyphId: `${input.glyphId}:${input.part}`, globalLinecap: input.ends?.linecap, globalLinejoin: input.ends?.linejoin, strokeStyle: stemScale !== 1 ? { ...STEM_SCALED_FIT_STYLE, stemScale } : undefined })
   if (!fitted.ok) return fitted
   const jamo = input.jamo as JamoData
-  const drawnBox = (box: BoxConfig) => body ? glyphCellBoxOf(box, jamo, fitted.fit.primitives.map((primitive) => primitive.stroke as StrokeDataV2), input.weightMultiplier) : box
+  const drawnBox = (box: BoxConfig) => body ? glyphCellBoxOf(box, jamo, fitted.fit.primitives.map((primitive) => primitive.stroke as StrokeDataV2), input.weightMultiplier, input.ends?.linecap) : box
   if (!input.medialFit || input.part === 'CH' || input.part === 'JO') {
     if (!body) return fitted
     const box = drawnBox(fitted.fit.box)
