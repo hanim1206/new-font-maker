@@ -9,6 +9,7 @@ import type {
   ResolvedGlyphInkResult,
   ResolvedStrokeInkSource,
   StrokeDataV2,
+  StrokeRenderStyle,
   MedialFamily,
 } from '../types'
 import { resolveSyllableContextualInkSafety } from '../utils/contextualInkSafety'
@@ -19,6 +20,7 @@ import { easeBendForFamily } from '../utils/giyeokBendEase'
 import { counterKeepStrokeFactors, jamoOfPart } from './counterKeep'
 import { placeStemStroke } from './stemBend'
 import { alignOpenEnds } from './openEndAlign'
+import { centerlineInkGroups } from './finalGlyphInk'
 
 const DEFAULT_HORIZONTAL_INK_BOUNDS = { min: 0, max: 1 } as const
 
@@ -198,6 +200,50 @@ function resolvePartPrimitives(
   })
 }
 
+/** 그린 잉크를 잴 획 스타일이 없을 때 쓰는 것(둥근 붓촉 = 각진 끝 · 꺾임은 일자 stroker). */
+const INK_MEASURE_STYLE: StrokeRenderStyle = { mode: 'brush', brush: { tip: 'round', aspectRatio: 1, angle: 0 } }
+const INK_BOUND_EPSILON = 0.000001
+
+/**
+ * 안 「나」(#91) 마무리: 자소마다 실제로 그릴 잉크(끝 맞추기 · 속공간 지키기 뒤, 그릴 스타일로)의 가로 끝을 재고,
+ * 가로 잉크 한계 밖이면 그 자소를 통째로 안으로 옮긴다. 가운데선에서 셈한 비움(`jamoInkEndReserve`)이
+ * 못 담는 것(곡선을 편 마지막 토막 방향, 뾰족 꺾임, 붓 모양)만 메운다. 폭은 바꾸지 않는다.
+ */
+function keepInkInsideBounds(
+  primitives: ResolvedCenterlinePrimitive<ResolvedStrokeInkSource>[],
+  input: ResolveGlyphInkInput,
+): ResolvedCenterlinePrimitive<ResolvedStrokeInkSource>[] {
+  const bounds = input.horizontalInkBounds ?? DEFAULT_HORIZONTAL_INK_BOUNDS
+  const style = input.strokeStyle ?? INK_MEASURE_STYLE
+  const shiftOf = new Map<Part, number>()
+  for (const part of new Set(primitives.map((primitive) => primitive.source.part))) {
+    let min = Infinity
+    let max = -Infinity
+    for (const primitive of primitives) {
+      if (primitive.source.part !== part) continue
+      const made = centerlineInkGroups(primitive, style)
+      if (!made.ok) continue
+      for (const group of made.groups) for (const contour of group) for (const point of contour) {
+        if (point.x < min) min = point.x
+        if (point.x > max) max = point.x
+      }
+    }
+    if (!Number.isFinite(min) || !Number.isFinite(max)) continue
+    const left = bounds.min - min
+    const right = max - bounds.max
+    // 둘 다 넘치면(폭이 한계보다 넓음) 양쪽 넘침을 같게.
+    const shift = left > INK_BOUND_EPSILON && right > INK_BOUND_EPSILON
+      ? (left - right) / 2
+      : left > INK_BOUND_EPSILON ? left : right > INK_BOUND_EPSILON ? -right : 0
+    if (shift !== 0) shiftOf.set(part, shift)
+  }
+  if (shiftOf.size === 0) return primitives
+  return primitives.map((primitive) => {
+    const shift = shiftOf.get(primitive.source.part)
+    return shift === undefined ? primitive : { ...primitive, box: { ...primitive.box, x: primitive.box.x + shift } }
+  })
+}
+
 /**
  * 화면과 OTF가 공유할 자모 채널·박스·문맥 안전·획 속성을 순수하게 해석한다.
  * 현재 조각은 기존 중심선만 반환하며 저장소나 출력 좌표계를 알지 못한다.
@@ -234,6 +280,8 @@ export function resolveGlyphInkPrimitives(
       primitives = align ? alignOpenEnds(thinned, input.strokeStyle) : thinned
     }
   }
+
+  if (input.horizontalInkEnds === 'ink') primitives = keepInkInsideBounds(primitives, input)
 
   return {
     boxes,

@@ -23,6 +23,7 @@ import { decomposeSyllable } from '../utils/hangulUtils'
 import { getJamoRenderBox } from '../utils/jamoGeometry'
 import { calculateBoxes } from '../utils/layoutCalculator'
 import { resolveGlyphInkPrimitives } from './glyphInkResolver'
+import { centerlineInkGroups } from './finalGlyphInk'
 
 const BOX: BoxConfig = { x: 0.1, y: 0.1, width: 0.8, height: 0.8 }
 const ALL_BOXES: Partial<Record<Part, BoxConfig>> = {
@@ -465,5 +466,39 @@ describe('resolveGlyphInkPrimitives', () => {
       'centerline', '각', 'CH', 'strokes', 'ㄱ', 'stroke/a',
     ].map((segment) => encodeURIComponent(segment)).join(':'))
     expect(new Set(first.map(({ id }) => id)).size).toBe(first.length)
+  })
+})
+
+// #91 안 나: 그린 잉크가 가로 한계 밖이면 자소를 통째로 안으로(가운데선 셈이 못 담는 곡선 끝 · 꺾임 몫).
+describe('가로 잉크 끝 「ink」 마무리', () => {
+  const curve = stroke('삐침', {
+    thickness: 0.14,
+    linecap: 'butt',
+    points: [{ x: 0.9, y: 0.05, handleOut: { x: 0.8, y: 0.6 } }, { x: 0, y: 0.95, handleIn: { x: 0.4, y: 0.9 } }],
+  })
+  const value = syllable('choseong-only' as LayoutType, { choseong: jamo('ㅈ', 'choseong', { strokes: [curve] }), jungseong: null, jongseong: null })
+  const placement = { kind: 'boxes' as const, boxes: { CH: { x: 0.02, y: 0.1, width: 0.6, height: 0.8 } } }
+  const inkX = (result: ReturnType<typeof resolveGlyphInkPrimitives>) => {
+    let min = Infinity
+    let max = -Infinity
+    for (const primitive of centerlines(result)) {
+      const made = centerlineInkGroups(primitive, { mode: 'brush', brush: { tip: 'round', aspectRatio: 1, angle: 0 } })
+      if (!made.ok) throw new Error(made.message)
+      for (const group of made.groups) for (const contour of group) for (const point of contour) { min = Math.min(min, point.x); max = Math.max(max, point.x) }
+    }
+    return { min, max }
+  }
+  const run = (horizontalInkEnds?: ResolveGlyphInkInput['horizontalInkEnds']) => resolveGlyphInkPrimitives({ syllable: value, placement, weightMultiplier: 2, globalLinejoin: 'miter', horizontalInkEnds })
+
+  it('ink면 그린 잉크 왼끝이 em 왼끝에 닿고 넘지 않는다', () => {
+    const ink = inkX(run('ink'))
+    expect(ink.min).toBeGreaterThanOrEqual(-0.000001)
+    expect(ink.min).toBeLessThan(0.0005)
+    expect(ink.max).toBeLessThanOrEqual(1)
+  })
+
+  it('기본(stroke-max)은 마무리 없이 지금 그대로', () => {
+    expect(run()).toEqual(run('stroke-max'))
+    expect(inkX(run()).min).toBeGreaterThan(0.01)
   })
 })
