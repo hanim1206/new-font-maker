@@ -13,7 +13,7 @@ import type {
   MedialFamily,
 } from '../types'
 import { resolveSyllableContextualInkSafety } from '../utils/contextualInkSafety'
-import { getJamoRenderBox } from '../utils/jamoGeometry'
+import { DEFAULT_HORIZONTAL_INK_ENDS, getJamoRenderBox } from '../utils/jamoGeometry'
 import { calculateBoxes } from '../utils/layoutCalculator'
 import { familyOfSyllable, hasFamilyStrokes, strokesForFamily } from '../utils/jamoContextStrokes'
 import { easeBendForFamily } from '../utils/giyeokBendEase'
@@ -281,7 +281,7 @@ export function resolveGlyphInkPrimitives(
     }
   }
 
-  if (input.horizontalInkEnds === 'ink') primitives = keepInkInsideBounds(primitives, input)
+  if ((input.horizontalInkEnds ?? DEFAULT_HORIZONTAL_INK_ENDS) === 'ink') primitives = keepInkInsideBounds(primitives, input)
 
   return {
     boxes,

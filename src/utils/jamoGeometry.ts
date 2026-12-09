@@ -165,8 +165,14 @@ export function fitStrokesToBox(strokes: StrokeDataV2[], target: BoxConfig): Box
   }
 }
 
+/**
+ * 가로 잉크 한계의 기본 끝 비우기(#91 안 나 = 잉크 끝 기준). 옛 동작(가장 굵은 획 두께의 반)은 'stroke-max'.
+ * 모든 부르는 쪽(그리기 · 편집 겨냥 · 펜 상자 · 노토 맞춤)이 같은 기본을 써서 칸이 서로 어긋나지 않게 한 곳에 둔다.
+ */
+export const DEFAULT_HORIZONTAL_INK_ENDS: HorizontalInkEnds = 'ink'
+
 export interface InkEndOptions {
-  /** 끝 비우는 양 잡는 법. 없으면 'stroke-max'(지금 동작). */
+  /** 끝 비우는 양 잡는 법. 없으면 `DEFAULT_HORIZONTAL_INK_ENDS`. */
   mode?: HorizontalInkEnds
   /** 획에 linecap이 없을 때 쓰는 끝 모양. */
   globalLinecap?: StrokeLinecap
@@ -244,7 +250,7 @@ export function jamoInkEndReserve(
   options: InkEndOptions = {},
 ): { left: number; right: number } {
   const maxHalf = Math.max(...strokes.map((stroke) => stroke.thickness), 0) * weightMultiplier / 2
-  const mode = options.mode ?? 'stroke-max'
+  const mode = options.mode ?? DEFAULT_HORIZONTAL_INK_ENDS
   if (mode === 'stroke-max') return { left: maxHalf, right: maxHalf }
   const samples = inkEndSamples(strokes, box, weightMultiplier, options.globalLinecap ?? 'round')
   if (!samples.length) return { left: maxHalf, right: maxHalf }
