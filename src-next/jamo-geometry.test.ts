@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import baseJamos from '../src/data/fixtures/baseJamosLegacy2026-02.json'
 import type { JamoData, StrokeDataV2 } from '../src/types'
 import { applyComponentPlacementProfile } from '../src/data/componentPlacementProfiles'
-import { fitStrokesToBox, getJamoRenderBox, measureJamoGeometry } from '../src/utils/jamoGeometry'
+import { fitStrokesToBox, getJamoRenderBox, jamoInkEndReserve, measureJamoGeometry } from '../src/utils/jamoGeometry'
 
 const jamos = baseJamos as unknown as {
   choseong: Record<string, JamoData>
@@ -101,5 +101,70 @@ describe('조합 배치 프로필', () => {
       'ㅏ',
     )
     expect(boxes.JU).toEqual({ x: 0.673125, y: 0.1, width: 0.251875, height: 0.8 })
+  })
+})
+
+// #91 가로 잉크 한계 — 끝마다 비우는 양(안 가 = stroke-max, 나 = ink, 다 = butt-flat).
+describe('가로 잉크 끝 비우기', () => {
+  const box = { x: 0, y: 0, width: 1, height: 1 }
+  const line = (linecap: StrokeDataV2['linecap'], from: [number, number], to: [number, number], thickness = 0.1): StrokeDataV2 => ({
+    id: 'l', closed: false, thickness, linecap,
+    points: [{ x: from[0], y: from[1] }, { x: to[0], y: to[1] }],
+  })
+  const jamo = { geometryMode: 'slot-normalized' } as unknown as JamoData
+
+  it('기본(stroke-max)은 늘 가장 굵은 획 두께의 반이다', () => {
+    expect(jamoInkEndReserve([line('butt', [0.1, 0.5], [0.9, 0.5])], box, 1)).toEqual({ left: 0.05, right: 0.05 })
+  })
+
+  it('butt 가로획 끝은 ink · butt-flat 둘 다 0', () => {
+    const strokes = [line('butt', [0.1, 0.5], [0.9, 0.5])]
+    const ink = jamoInkEndReserve(strokes, box, 1, { mode: 'ink' })
+    expect(ink.left).toBeCloseTo(0); expect(ink.right).toBeCloseTo(0)
+    expect(jamoInkEndReserve(strokes, box, 1, { mode: 'butt-flat' })).toEqual({ left: 0, right: 0 })
+  })
+
+  it('세로획은 ink도 두께의 반을 비운다(가로로 두께만큼 잉크가 있다)', () => {
+    const strokes = [line('butt', [0.5, 0.1], [0.5, 0.9])]
+    const ink = jamoInkEndReserve(strokes, box, 2, { mode: 'ink' })
+    expect(ink.left).toBeCloseTo(0.1); expect(ink.right).toBeCloseTo(0.1)
+    expect(jamoInkEndReserve(strokes, box, 2, { mode: 'butt-flat' })).toEqual({ left: 0.1, right: 0.1 })
+  })
+
+  it('round · square 가로 끝은 두께의 반만큼 나간다', () => {
+    for (const cap of ['round', 'square'] as const) {
+      const ink = jamoInkEndReserve([line(cap, [0.1, 0.5], [0.9, 0.5])], box, 1, { mode: 'ink' })
+      expect(ink.left).toBeCloseTo(0.05); expect(ink.right).toBeCloseTo(0.05)
+      expect(jamoInkEndReserve([line(cap, [0.1, 0.5], [0.9, 0.5])], box, 1, { mode: 'butt-flat' })).toEqual({ left: 0.05, right: 0.05 })
+    }
+  })
+
+  it('획에 linecap이 없으면 globalLinecap을 따른다', () => {
+    const strokes = [line(undefined, [0.1, 0.5], [0.9, 0.5])]
+    expect(jamoInkEndReserve(strokes, box, 1, { mode: 'butt-flat', globalLinecap: 'butt' })).toEqual({ left: 0, right: 0 })
+    expect(jamoInkEndReserve(strokes, box, 1, { mode: 'butt-flat', globalLinecap: 'round' })).toEqual({ left: 0.05, right: 0.05 })
+  })
+
+  it('한쪽 끝만 가로 butt면 그쪽만 0(ㅏ 곁줄기 꼴: 왼쪽 기둥, 오른쪽 butt 끝)', () => {
+    const strokes = [line('butt', [0.3, 0.1], [0.3, 0.9]), line('butt', [0.3, 0.5], [0.8, 0.5])]
+    const flat = jamoInkEndReserve(strokes, box, 1, { mode: 'butt-flat' })
+    expect(flat).toEqual({ left: 0.05, right: 0 })
+    const ink = jamoInkEndReserve(strokes, box, 1, { mode: 'ink' })
+    expect(ink.left).toBeCloseTo(0.05); expect(ink.right).toBeCloseTo(0)
+  })
+
+  it('getJamoRenderBox 기본값은 지금 동작 그대로(stroke-max와 같다)', () => {
+    const strokes = [line('butt', [0, 0.5], [1, 0.5])]
+    const target = { x: 0, y: 0, width: 1, height: 1 }
+    expect(getJamoRenderBox(jamo, strokes, target, 2)).toEqual(getJamoRenderBox(jamo, strokes, target, 2, undefined, { mode: 'stroke-max' }))
+  })
+
+  it('ink면 butt 가로획 가운데선이 칸 끝까지 간다(헛 비움 없음)', () => {
+    const strokes = [line('butt', [0, 0.5], [1, 0.5])]
+    const target = { x: 0, y: 0, width: 1, height: 1 }
+    const now = getJamoRenderBox(jamo, strokes, target, 2)
+    expect(now.x).toBeCloseTo(0.1); expect(now.width).toBeCloseTo(0.8)
+    const ink = getJamoRenderBox(jamo, strokes, target, 2, undefined, { mode: 'ink' })
+    expect(ink.x).toBeCloseTo(0); expect(ink.width).toBeCloseTo(1)
   })
 })

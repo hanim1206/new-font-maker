@@ -170,6 +170,7 @@ function resolvePartPrimitives(
     rawBox,
     input.weightMultiplier,
     input.horizontalInkBounds ?? DEFAULT_HORIZONTAL_INK_BOUNDS,
+    { mode: input.horizontalInkEnds, globalLinecap: input.globalLinecap },
   )
 
   return selected.sources.map(({ stroke: stored, channel }) => {
