@@ -416,7 +416,7 @@ function endpointDistance(strokeA: StrokeDataV2, strokeB: StrokeDataV2): number 
 
 /** 겨냥 칸을 그리기와 같은 굵기 · 끝 모양으로 세게 넘기는 값. */
 function targetInkOf(style: GlobalStyle): TargetInkStyle {
-  return { weightMultiplier: weightToMultiplier(style.weight), globalLinecap: style.linecap }
+  return { weightMultiplier: weightToMultiplier(style.weight), globalLinecap: style.linecap, globalLinejoin: style.linejoin, strokeStyle: style.strokeStyle }
 }
 
 function componentFor(glyph: string, part: MobileEditorPart, jamo: JamoData): GlyphComponentIdentity {
@@ -727,7 +727,7 @@ function FocusedGlyph({
   }), [placement, schema, syllable])
   // 겨냥 칸 · 펜 상자는 그리기(`SvgRenderer`)와 같은 굵기 · 끝 모양으로 가로 한계를 센다 — 칸이 em 끝에 닿아도 겨냥 = 그린 자소.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const targetInk = useMemo(() => targetInkOf(globalStyle), [globalStyle.weight, globalStyle.linecap])
+  const targetInk = useMemo(() => targetInkOf(globalStyle), [globalStyle.weight, globalStyle.linecap, globalStyle.linejoin, globalStyle.strokeStyle])
   const targets = useMemo(() => getRenderedStrokeTargets(syllable, boxes, targetInk), [boxes, syllable, targetInk])
   // 펜 상자. 지금 자모의 획이 놓이는 상자 하나 — 그은 점도 저장한 획도 같은 상자다(JU 줄기마다 달라지는 `targets`의 상자는 안 쓴다).
   const penBox = useMemo(() => {

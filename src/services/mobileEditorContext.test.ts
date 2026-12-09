@@ -126,23 +126,22 @@ describe('겨냥 칸은 그리기와 같은 굵기 · 끝 모양으로 가로 �
       ? { JU_H: { x: 0, y: 0.45, width: 1, height: 0.1 }, JU_V: { x: 0.7, y: 0.05, width: 0.3, height: 0.5 } }
       : { JU: { x: 0, y: 0.4, width: 1, height: 0.2 } }),
   })
-  // 첫닿자는 그리기가 굽힘을 줄인 획(easedChoseong)을 써서 따로 남는 차가 있다 — 여기선 홀자 · 받침만 본다.
   const gaps = (char: string, weightMultiplier: number, globalLinecap: 'butt' | 'round', passInk: boolean) => {
+    // 그리기와 같은 꺾임(miter)도 넘긴다 — 안 나 마무리가 그린 잉크로 잰다.
     const syllable = decomposeSyllable(char, CHOSEONG_MAP, JUNGSEONG_MAP, JONGSEONG_MAP)
     const boxes = stretched(syllable.layoutType.includes('mixed'))
     const drawn = new Map<string, BoxConfig>()
     for (const primitive of resolveGlyphInkPrimitives({ syllable, placement: { kind: 'boxes', boxes }, weightMultiplier, globalLinecap, globalLinejoin: 'miter' }).primitives) {
       if (primitive.kind === 'centerline') drawn.set(`${primitive.source.part}:${primitive.source.strokeId}`, primitive.box)
     }
-    return getRenderedStrokeTargets(syllable, boxes, passInk ? { weightMultiplier, globalLinecap } : {})
-      .filter((target) => target.editorPart !== 'CH')
+    return getRenderedStrokeTargets(syllable, boxes, passInk ? { weightMultiplier, globalLinecap, globalLinejoin: 'miter' } : {})
       .map((target) => {
         const box = drawn.get(`${target.renderPart}:${target.stroke.id}`)!
         return Math.max(Math.abs(box.x - target.box.x), Math.abs(box.width - target.box.width))
       })
   }
 
-  it.each([['감', 1, 'butt'], ['감', 2.2, 'butt'], ['각', 2.2, 'round'], ['쒝', 2.2, 'butt']] as const)('%s ×%s %s: 넘기면 홀자 · 받침 겨냥 칸 = 그린 칸', (char, weight, cap) => {
+  it.each([['감', 1, 'butt'], ['감', 2.2, 'butt'], ['각', 2.2, 'round'], ['고', 2.2, 'butt'], ['괘', 1, 'butt'], ['갃', 2.2, 'butt'], ['쒝', 2.2, 'butt']] as const)('%s ×%s %s: 넘기면 겨냥 칸 = 그린 칸(굽힘 줄인 첫닿자 · 안 나 마무리 포함)', (char, weight, cap) => {
     expect(Math.max(...gaps(char, weight, cap, true))).toBeLessThan(1e-9)
   })
 
