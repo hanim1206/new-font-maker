@@ -2676,11 +2676,12 @@ export function CalibrationSentenceEditor({ chrome = 'standalone', space = 'edit
       const beforeJamo: JamoData = { ...jamo, ...jamo.frame }
       const beforeSyllable: DecomposedSyllable = part === 'CH' ? { ...syllable, choseong: beforeJamo } : part === 'JU' ? { ...syllable, jungseong: beforeJamo } : { ...syllable, jongseong: beforeJamo }
       // 굵기를 올리면 중심선은 그대로고 잉크만 굵어진다. 간격도 화면에 보이는 굵기로 잰다.
-      const weight = weightToMultiplier(previewGlobalStyle.weight)
-      const now = getMinimumInterComponentInkGap(syllable, placement.boxes, part, weight)
-      return now + 1e-6 < Math.min(minimumInkGap, getMinimumInterComponentInkGap(beforeSyllable, placement.boxes, part, weight))
+      // 칸도 그리기와 같은 끝 모양 · 꺾임으로 센다.
+      const ink = targetInkOf(previewGlobalStyle)
+      const now = getMinimumInterComponentInkGap(syllable, placement.boxes, part, ink)
+      return now + 1e-6 < Math.min(minimumInkGap, getMinimumInterComponentInkGap(beforeSyllable, placement.boxes, part, ink))
     })
-  }, [chrome, minimumInkGap, placement, previewGlobalStyle.weight, syllable])
+  }, [chrome, minimumInkGap, placement, previewGlobalStyle, syllable])
   const sentenceEm = 24
   const calibrationLines = useMemo(() => [sampleSentence], [sampleSentence])
   // 셸 안(레이아웃 · 획 편집 둘 다)에서는 문장이 한 줄 가로 스크롤이다(아래 편집부에 세로 자리를 내준다). 고른 글자가 가려져 있으면 가로로만 끌어온다.
