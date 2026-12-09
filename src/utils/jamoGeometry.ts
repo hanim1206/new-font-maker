@@ -1,4 +1,4 @@
-import type { AnchorPoint, BoxConfig, JamoData, StrokeDataV2 } from '../types'
+import type { AnchorPoint, BoxConfig, HorizontalInkEnds, JamoData, StrokeDataV2, StrokeLinecap } from '../types'
 
 const EPSILON = 0.000001
 
@@ -165,6 +165,99 @@ export function fitStrokesToBox(strokes: StrokeDataV2[], target: BoxConfig): Box
   }
 }
 
+export interface InkEndOptions {
+  /** 끝 비우는 양 잡는 법. 없으면 'stroke-max'(지금 동작). */
+  mode?: HorizontalInkEnds
+  /** 획에 linecap이 없을 때 쓰는 끝 모양. */
+  globalLinecap?: StrokeLinecap
+}
+
+const INK_END_SAMPLES = 24
+/** 가로 끝으로 보는 기울기(접선의 세로 몫 |t_y|). 이보다 작으면 가로 끝. */
+const FLAT_END_SLOPE = 0.05
+/** 끝 점으로 보는 가로 거리(박스 기준 em). 이 안의 점들이 그 끝을 이룬다. */
+const END_TIE = 0.002
+
+interface InkEndSample { x: number; reach: number; flatButtEnd: boolean }
+
+function segmentPoint(start: AnchorPoint, end: AnchorPoint, t: number) {
+  const c1 = start.handleOut ?? start
+  const c2 = end.handleIn ?? end
+  const x = cubicAt(start.x, c1.x, c2.x, end.x, t)
+  const y = cubicAt(start.y, c1.y, c2.y, end.y, t)
+  const mt = 1 - t
+  const dx = 3 * mt * mt * (c1.x - start.x) + 6 * mt * t * (c2.x - c1.x) + 3 * t * t * (end.x - c2.x)
+  const dy = 3 * mt * mt * (c1.y - start.y) + 6 * mt * t * (c2.y - c1.y) + 3 * t * t * (end.y - c2.y)
+  return { x, y, dx, dy }
+}
+
+/**
+ * 가운데선을 칸에 놓았을 때 점마다 잉크가 가로로 얼마나 나가나(em). 접선 방향의 수직 몫 |t_y| × 두께 반,
+ * 열린 획의 끝 점은 끝 모양대로(butt = 수직 몫만, square = 수직 몫 + 바깥쪽 가로 몫, round = 두께 반).
+ * 꺾임의 miter 뾰족은 넣지 않는다(두께 반 넘게 나가는 경우는 셈 밖).
+ */
+function inkEndSamples(strokes: StrokeDataV2[], box: BoxConfig, weightMultiplier: number, globalLinecap: StrokeLinecap): InkEndSample[] {
+  const out: InkEndSample[] = []
+  for (const stroke of strokes) {
+    const half = stroke.thickness * weightMultiplier / 2
+    const cap = stroke.linecap ?? globalLinecap
+    const points = stroke.points
+    const segments: [AnchorPoint, AnchorPoint][] = []
+    for (let index = 1; index < points.length; index += 1) segments.push([points[index - 1], points[index]])
+    if (stroke.closed && points.length > 2) segments.push([points[points.length - 1], points[0]])
+    if (!segments.length) {
+      if (points.length === 1) out.push({ x: box.x + points[0].x * box.width, reach: half, flatButtEnd: false })
+      continue
+    }
+    segments.forEach(([start, end], segmentIndex) => {
+      for (let step = 0; step <= INK_END_SAMPLES; step += 1) {
+        const t = step / INK_END_SAMPLES
+        const p = segmentPoint(start, end, t)
+        const mx = p.dx * box.width, my = p.dy * box.height
+        const length = Math.hypot(mx, my)
+        const tx = length > EPSILON ? mx / length : 1, ty = length > EPSILON ? my / length : 0
+        const x = box.x + p.x * box.width
+        const isStart = !stroke.closed && segmentIndex === 0 && step === 0
+        const isEnd = !stroke.closed && segmentIndex === segments.length - 1 && step === INK_END_SAMPLES
+        if (!isStart && !isEnd) { out.push({ x, reach: half * Math.abs(ty), flatButtEnd: false }); continue }
+        // 끝 점: 바깥 방향 가로 몫(시작이면 −접선, 끝이면 +접선).
+        const outward = isStart ? -tx : tx
+        const reach = cap === 'round' ? half
+          : cap === 'square' ? half * Math.abs(ty) + half * Math.abs(outward)
+            : half * Math.abs(ty)
+        out.push({ x, reach, flatButtEnd: cap === 'butt' && Math.abs(ty) < FLAT_END_SLOPE })
+        // square 끝은 바깥쪽으로 두께 반 나간 자리에서 가로 끝이 생긴다 — x는 그대로 두고 reach에 넣었다.
+      }
+    })
+  }
+  return out
+}
+
+/**
+ * 끝마다 비울 양(em). 'ink' = 그 끝을 이루는 점들의 잉크가 가운데선 끝 밖으로 나간 양,
+ * 'butt-flat' = 그 끝이 모두 butt 가로 끝이면 0, 아니면 가장 굵은 획 두께의 반, 'stroke-max' = 늘 가장 굵은 획 두께의 반.
+ */
+export function jamoInkEndReserve(
+  strokes: StrokeDataV2[],
+  box: BoxConfig,
+  weightMultiplier: number,
+  options: InkEndOptions = {},
+): { left: number; right: number } {
+  const maxHalf = Math.max(...strokes.map((stroke) => stroke.thickness), 0) * weightMultiplier / 2
+  const mode = options.mode ?? 'stroke-max'
+  if (mode === 'stroke-max') return { left: maxHalf, right: maxHalf }
+  const samples = inkEndSamples(strokes, box, weightMultiplier, options.globalLinecap ?? 'round')
+  if (!samples.length) return { left: maxHalf, right: maxHalf }
+  const clMin = Math.min(...samples.map((s) => s.x)), clMax = Math.max(...samples.map((s) => s.x))
+  if (mode === 'ink') {
+    const inkMin = Math.min(...samples.map((s) => s.x - s.reach)), inkMax = Math.max(...samples.map((s) => s.x + s.reach))
+    return { left: Math.max(0, clMin - inkMin), right: Math.max(0, inkMax - clMax) }
+  }
+  const flat = (atEnd: InkEndSample[]) => atEnd.length > 0 && atEnd.every((s) => s.flatButtEnd || s.reach < EPSILON)
+  const leftEnd = samples.filter((s) => s.x - clMin < END_TIE), rightEnd = samples.filter((s) => clMax - s.x < END_TIE)
+  return { left: flat(leftEnd) ? 0 : maxHalf, right: flat(rightEnd) ? 0 : maxHalf }
+}
+
 /**
  * 기존 자모의 0–1 좌표는 슬롯 비율을 전제로 만들어졌으므로 x/y를 각각 매핑한다.
  * 실제 잉크 비율을 보존해 정규화한 신규 마스터에만 균일 스케일을 적용한다.
@@ -175,6 +268,7 @@ export function getJamoRenderBox(
   target: BoxConfig,
   weightMultiplier = 1,
   horizontalBounds = { min: 0, max: 1 },
+  inkEnds: InkEndOptions = {},
 ): BoxConfig {
   const rendered = getJamoGeometryMode(jamo) === 'ink-normalized'
     ? fitStrokesToBox(strokes, target)
@@ -185,10 +279,10 @@ export function getJamoRenderBox(
 
   // 고정폭 글리프에서는 슬롯 밖 편집을 허용하되 실제 잉크가 EM 폭을
   // 넘지 않도록 source→target 가로 스케일만 필요한 만큼 줄인다.
-  const halfThickness = Math.max(...strokes.map((stroke) => stroke.thickness), 0)
-    * weightMultiplier / 2
-  const leftLimit = horizontalBounds.min + halfThickness
-  const rightLimit = horizontalBounds.max - halfThickness
+  // 끝마다 비우는 양은 inkEnds.mode로 고른다(기본 = 가장 굵은 획 두께의 반, 지금 동작).
+  const reserve = jamoInkEndReserve(strokes, rendered, weightMultiplier, inkEnds)
+  const leftLimit = horizontalBounds.min + reserve.left
+  const rightLimit = horizontalBounds.max - reserve.right
   const sourceMin = centerlineBounds.minX
   const sourceMax = centerlineBounds.maxX
   const sourceSpan = sourceMax - sourceMin
