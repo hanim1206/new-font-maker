@@ -20,16 +20,41 @@
   },
   "minimumNote": "400은 정본이 「11px」 하나(갈래 없음). 900은 닫힌 닿자 6 · 반트임 4 · 트임 3.4. 그 밖 굵기는 정본이 「잇는다(가설)」라 값 없음 → 재기만 하고 문턱 없음",
   "minimumSet": null,
+  "contactCounts": true,
   "minimumSets": {
     "c040-a": {
-      "900": {
-        "closed": 6,
-        "half": 4,
-        "open": 2
-      }
+      "minimumPx": {
+        "900": {
+          "closed": 6,
+          "half": 4,
+          "open": 2
+        }
+      },
+      "contactCounts": false
+    },
+    "c040-a-contact": {
+      "minimumPx": {
+        "900": {
+          "closed": 6,
+          "half": 4,
+          "open": 2
+        }
+      },
+      "contactCounts": true
+    },
+    "c040-b": {
+      "minimumPx": {
+        "900": {
+          "closed": 6,
+          "half": 3.61,
+          "open": 2
+        }
+      },
+      "contactCounts": true
     }
   },
-  "minimumSetNote": "켜기 직전 준비(비버 12-09, 부엉이 배정 · 판단 전): minimumSet이 null이면 위 minimumPx(옛 정본 값) 그대로. 「c040-a」 = 거북이 C040 반영안 판 A(board/lad/2026-12-09-0645, export_w · 네 뿌리 과반 · 맞닿음 뺌 p5 → 900 6 / 4 / 2). 판단이 나면 minimumSet만 바꾸고 차림표 version · sha256을 새로 단다.",
+  "minimumSetNote": "켜기 직전 준비(비버 12-09, 판단 전): minimumSet이 null이면 위 minimumPx(옛 정본 값) · contactCounts(맞닿음도 최소값 밑으로 셈) 그대로. 이슈 #90 갈래: 「c040-a」 = 판 A(900 6 / 4 / 2, 맞닿음은 최소값 안 걺) · 「c040-a-contact」 = 같은 값에 맞닿음도 셈(카드 0646 · 0700 견적 판) · 「c040-b」 = 판 B(6 / 3.61 / 2, 맞닿음 셈). 판단이 나면 minimumSet만 바꾸고 차림표 version · sha256을 새로 단다.",
+  "contactNote": "접촉 = 첫닿자와 큰 줄기 사이 흰 칸 0: 거리 0 겹침 · 1 변 접촉 · √2 모서리 접촉. 돌고래 R46(PR #63 7517881423): 접촉도 최소값 검사에서 빼지 않음. endZoneFrom = 가장 가까운 자리가 첫닿자 잉크 상자 위에서 이 몫 아래(= 아래 30%)면 「끝 쪽」(거북이 자 board/lad/2026-12-08-2035, 넘겨짚은 값 [가설]). 끝 갈래 예외 여부(C049 이름 목록)는 엔진 밖 검수 도구가 정함(엔진은 자모 이름을 모름).",
   "ruler": {
     "stemColumnFill": 0.5,
     "beamRowFill": 0.6,
@@ -39,6 +64,5 @@
     "bigStrokeShare": 0.6,
     "endZoneFrom": 0.7
   },
-  "rulerNote": "bigStrokeShare = 큰 줄기 후보 획: 같은 방향(세로 · 가로) 획 중 가장 긴 획 길이의 이 몫 이상만(꼭지 · 곁줄기 빼기, C049 · 다람쥐 board/lad/2026-12-08-2052 6절). 0.6은 비버가 고른 값 [가설] — 연구 도구에는 없는 문턱",
-  "contactNote": "접촉 = 첫닿자와 큰 줄기 사이 흰 칸 0: 거리 0 겹침 · 1 변 접촉 · √2 모서리 접촉. 돌고래 R46(PR #63 7517881423): 접촉도 최소값 검사에서 빼지 않음. endZoneFrom = 가장 가까운 자리가 첫닿자 잉크 상자 위에서 이 몫 아래(= 아래 30%)면 「끝 쪽」(거북이 자 board/lad/2026-12-08-2035, 넘겨짚은 값 [가설]). 끝 갈래 예외 여부(C049 이름 목록)는 엔진 밖 검수 도구가 정함(엔진은 자모 이름을 모름)."
+  "rulerNote": "bigStrokeShare = 큰 줄기 후보 획: 같은 방향(세로 · 가로) 획 중 가장 긴 획 길이의 이 몫 이상만(꼭지 · 곁줄기 빼기, C049 · 다람쥐 board/lad/2026-12-08-2052 6절). 0.6은 비버가 고른 값 [가설] — 연구 도구에는 없는 문턱"
 }

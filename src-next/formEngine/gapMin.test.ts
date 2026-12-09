@@ -4,7 +4,7 @@ import type { DecomposedSyllable, JamoData, LayoutType } from '../../src/types'
 import { GAP_MIN, RECIPE, compose, measureGap, nearest, nearestPoint } from './index'
 import type { GapMinRow, Recipe } from './index'
 import type { Raster } from './inkRaster'
-import { minimumTable, useMinimumSet } from './gapMin'
+import { contactCountsOf, minimumTable, useMinimumSet } from './gapMin'
 import gapData from './data/gapMin-c040.json'
 
 /** 틈 최소값(꺼 둔 단계, 재기만). 최소값은 자료 파일(정본 C040) 값을 읽어 쓴다. */
@@ -63,12 +63,16 @@ describe('틈 최소값(꺼 둠, 재기만)', () => {
     expect([row.minimumPx, row.below]).toEqual([null, false])
   })
 
-  it('최소값 판: 자료 기본은 null(옛 값 그대로), c040-a는 900 트임만 2로 덮고, 바꿔 끼우면 재는 값이 그 판을 따른다', () => {
+  it('최소값 판: 자료 기본은 null(옛 값 그대로), c040-a는 900 트임만 2로 덮고 맞닿음은 안 세며, 바꿔 끼우면 재는 값이 그 판을 따른다', () => {
     expect(gapData.minimumSet).toBeNull()
     expect(minimumTable(null)).toEqual(gapData.minimumPx)
     expect(minimumTable('c040-a')['900']).toEqual({ closed: 6, half: 4, open: 2 })
     expect(minimumTable('c040-a')['400']).toEqual(gapData.minimumPx['400'])
     expect(() => minimumTable('없는 판')).toThrow()
+    // 이슈 #90 갈래: c040-a = 맞닿음 안 셈, c040-a-contact · c040-b = 셈, 기본 = 셈(R46).
+    expect([contactCountsOf(null), contactCountsOf('c040-a'), contactCountsOf('c040-a-contact'), contactCountsOf('c040-b')]).toEqual([true, false, true, true])
+    expect(minimumTable('c040-a-contact')['900']).toEqual({ closed: 6, half: 4, open: 2 })
+    expect(minimumTable('c040-b')['900']).toEqual({ closed: 6, half: 3.61, open: 2 })
     const input = { syllable: syllable('가'), weight: 2, weightClass: 900 }
     const old = rowOf(compose(input, ON))
     try {
@@ -76,7 +80,7 @@ describe('틈 최소값(꺼 둠, 재기만)', () => {
       const a = rowOf(compose(input, ON))
       expect([a.gapPx, a.kind]).toEqual([old.gapPx, old.kind])
       expect(a.minimumPx).toBe(minimumTable('c040-a')['900'][a.kind])
-      expect(a.below).toBe(a.gapPx < a.minimumPx!)
+      expect(a.below).toBe(a.gapPx < a.minimumPx! && !a.contact)
     } finally {
       useMinimumSet(null)
     }

@@ -15,28 +15,41 @@ import type { Materials, StepFn } from './types'
  */
 
 type MinimumTable = Record<string, Record<Kind, number>>
+/** 최소값 판 하나: 굵기별 덮어쓰기 + 맞닿음(흰 칸 0)도 최소값 밑으로 셀지(이슈 #90). */
+interface MinimumSet { minimumPx: Partial<MinimumTable>; contactCounts: boolean }
 interface GapMinData {
   cellsPerEm: number
   minimumPx: MinimumTable
-  /** 켤 최소값 판 이름(null = minimumPx 그대로). 판 = minimumSets 안 굵기별 덮어쓰기. */
+  /** 맞닿음도 최소값 밑으로 세나(기본 true = 돌고래 R46 지금 판). */
+  contactCounts: boolean
+  /** 켤 최소값 판 이름(null = minimumPx · contactCounts 그대로). */
   minimumSet: string | null
-  minimumSets: Record<string, Partial<MinimumTable>>
+  minimumSets: Record<string, MinimumSet>
   ruler: { stemColumnFill: number; beamRowFill: number; closedDepth: number; closedShare: number; halfShare: number; bigStrokeShare: number; endZoneFrom: number }
 }
 const RAW = data as unknown as GapMinData
+const setOf = (set: string): MinimumSet => {
+  const found = RAW.minimumSets?.[set]
+  if (!found) throw new Error(`gapMin: unknown minimum set ${set}`)
+  return found
+}
 /** 판 이름으로 최소값 표를 낸다: 자료 minimumPx 위에 그 판 굵기만 덮어쓴다. null이면 minimumPx 그대로. 없는 판이면 던진다. */
 export function minimumTable(set: string | null): MinimumTable {
   const base: MinimumTable = Object.fromEntries(Object.entries(RAW.minimumPx).map(([w, row]) => [w, { ...row }]))
   if (set === null) return base
-  const over = RAW.minimumSets?.[set]
-  if (!over) throw new Error(`gapMin: unknown minimum set ${set}`)
-  for (const [w, row] of Object.entries(over)) base[w] = { ...base[w], ...row } as Record<Kind, number>
+  for (const [w, row] of Object.entries(setOf(set).minimumPx)) base[w] = { ...base[w], ...row } as Record<Kind, number>
   return base
 }
-export const GAP_MIN: GapMinData = { ...RAW, minimumPx: minimumTable(RAW.minimumSet ?? null) }
+/** 판 이름으로 맞닿음을 셀지 낸다. null이면 자료 contactCounts. */
+export function contactCountsOf(set: string | null): boolean {
+  return set === null ? RAW.contactCounts : setOf(set).contactCounts
+}
+export const GAP_MIN: GapMinData = { ...RAW, minimumPx: minimumTable(RAW.minimumSet ?? null), contactCounts: contactCountsOf(RAW.minimumSet ?? null) }
 /** 시험 · 견적 스크립트용: 최소값 판을 바꿔 끼운다(엔진 자료 파일은 안 바꿈). null = 자료에 적힌 판으로 되돌림. */
 export function useMinimumSet(set: string | null): void {
-  GAP_MIN.minimumPx = minimumTable(set ?? RAW.minimumSet ?? null)
+  const name = set ?? RAW.minimumSet ?? null
+  GAP_MIN.minimumPx = minimumTable(name)
+  GAP_MIN.contactCounts = contactCountsOf(name)
 }
 const RULER = GAP_MIN.ruler
 
@@ -266,7 +279,7 @@ export function measureGap(state: Parameters<StepFn>[0], context: Parameters<Ste
   const contact = point ? contactOf(point.squared) : null
   const row: GapMinRow = {
     gapPx, gapEm: gapPx / GAP_MIN.cellsPerEm, kind, minimumPx,
-    below: !!stem && minimumPx !== null && gapPx < minimumPx,
+    below: !!stem && minimumPx !== null && gapPx < minimumPx && (GAP_MIN.contactCounts || !contact),
     touching: contact === 'overlap', contact, nearDepth, nearLowEnd: nearDepth !== null && nearDepth >= RULER.endZoneFrom, noStem: !stem,
   }
   const stemPoint = stem ? nearestPoint(painted.raster, stem, first) : null
