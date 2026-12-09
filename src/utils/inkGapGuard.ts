@@ -1,5 +1,5 @@
 import type { BoxConfig, DecomposedSyllable, MobileEditorPart, Part } from '../types'
-import { getRenderedStrokeTargets, type RenderedStrokeTarget } from '../services/mobileEditorContext'
+import { getRenderedStrokeTargets, type RenderedStrokeTarget, type TargetInkStyle } from '../services/mobileEditorContext'
 
 const CURVE_STEPS = 12
 const EPSILON = 0.000001
@@ -129,15 +129,20 @@ function polylineDistance(first: InkPolyline, second: InkPolyline): number {
   return minimum
 }
 
-/** 선택 컴포넌트와 다른 컴포넌트 사이의 최소 실제 잉크 간격. `weightMultiplier`는 전역 굵기 배율 — 중심선은 그대로고 잉크만 굵어지므로 간격이 그만큼 준다. */
+/**
+ * 선택 컴포넌트와 다른 컴포넌트 사이의 최소 실제 잉크 간격. `ink`는 그리기와 같은 굵기 · 끝 모양 · 꺾임 · 붓 —
+ * 굵기는 잉크 반지름(중심선은 그대로고 잉크만 굵어지므로 간격이 그만큼 준다)과 가로 한계 칸에, 나머지는 가로 한계 칸에 쓴다.
+ * 안 주면 굵기 ×1 · 끝 모양 'round'.
+ */
 export function getMinimumInterComponentInkGap(
   syllable: DecomposedSyllable,
   boxes: Partial<Record<Part, BoxConfig>>,
   activePart: MobileEditorPart,
-  weightMultiplier = 1,
+  ink: TargetInkStyle = {},
 ): number {
-  // 겨냥 칸도 같은 굵기로 센다 — 가로 한계의 끝 비우기가 굵기를 본다.
-  const targets = getRenderedStrokeTargets(syllable, boxes, { weightMultiplier })
+  const weightMultiplier = ink.weightMultiplier ?? 1
+  // 칸은 편집 겨냥 칸과 같은 길로 센다 — 끝 모양을 빠뜨리면 em 끝에 닿는 칸이 그린 칸과 어긋난다.
+  const targets = getRenderedStrokeTargets(syllable, boxes, ink)
   const toPolyline = (target: RenderedStrokeTarget) => toInkPolyline(target, weightMultiplier)
   const active = targets.filter((target) => target.editorPart === activePart).map(toPolyline).filter((value): value is InkPolyline => value !== null)
   const others = targets.filter((target) => target.editorPart !== activePart).map(toPolyline).filter((value): value is InkPolyline => value !== null)
