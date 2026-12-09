@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest'
+import { CHOSEONG_MAP, JONGSEONG_MAP, JUNGSEONG_MAP } from '../data/Hangul'
+import type { BoxConfig, Part } from '../types'
+import { decomposeSyllable } from '../utils/hangulUtils'
+import { resolveGlyphInkPrimitives } from './glyphInkResolver'
 import {
   getAcceleratedQuickPickOffset,
   getCarouselSyllables,
   getJamoCandidates,
   getJamoContextPreviews,
   getLayoutContextSyllables,
+  getRenderedStrokeTargets,
   getSyllableJamoChars,
   replaceSyllablePart,
 } from './mobileEditorContext'
@@ -109,5 +114,39 @@ describe('mobileEditorContext', () => {
     expect(getJamoContextPreviews('곰', 'JU').map((item) => item.active)).toEqual([
       false, true, false, false,
     ])
+  })
+})
+
+// #91 안 나: 가로 한계의 끝 비우기가 굵기 · 끝 모양을 본다. 칸이 em 끝에 닿아도 겨냥 칸 = 그린 칸이어야 한다.
+describe('겨냥 칸은 그리기와 같은 굵기 · 끝 모양으로 가로 한계를 센다', () => {
+  const stretched = (mixed: boolean): Partial<Record<Part, BoxConfig>> => ({
+    CH: { x: 0, y: 0.05, width: 1, height: 0.4 },
+    JO: { x: 0, y: 0.6, width: 1, height: 0.35 },
+    ...(mixed
+      ? { JU_H: { x: 0, y: 0.45, width: 1, height: 0.1 }, JU_V: { x: 0.7, y: 0.05, width: 0.3, height: 0.5 } }
+      : { JU: { x: 0, y: 0.4, width: 1, height: 0.2 } }),
+  })
+  // 첫닿자는 그리기가 굽힘을 줄인 획(easedChoseong)을 써서 따로 남는 차가 있다 — 여기선 홀자 · 받침만 본다.
+  const gaps = (char: string, weightMultiplier: number, globalLinecap: 'butt' | 'round', passInk: boolean) => {
+    const syllable = decomposeSyllable(char, CHOSEONG_MAP, JUNGSEONG_MAP, JONGSEONG_MAP)
+    const boxes = stretched(syllable.layoutType.includes('mixed'))
+    const drawn = new Map<string, BoxConfig>()
+    for (const primitive of resolveGlyphInkPrimitives({ syllable, placement: { kind: 'boxes', boxes }, weightMultiplier, globalLinecap, globalLinejoin: 'miter' }).primitives) {
+      if (primitive.kind === 'centerline') drawn.set(`${primitive.source.part}:${primitive.source.strokeId}`, primitive.box)
+    }
+    return getRenderedStrokeTargets(syllable, boxes, passInk ? { weightMultiplier, globalLinecap } : {})
+      .filter((target) => target.editorPart !== 'CH')
+      .map((target) => {
+        const box = drawn.get(`${target.renderPart}:${target.stroke.id}`)!
+        return Math.max(Math.abs(box.x - target.box.x), Math.abs(box.width - target.box.width))
+      })
+  }
+
+  it.each([['감', 1, 'butt'], ['감', 2.2, 'butt'], ['각', 2.2, 'round'], ['쒝', 2.2, 'butt']] as const)('%s ×%s %s: 넘기면 홀자 · 받침 겨냥 칸 = 그린 칸', (char, weight, cap) => {
+    expect(Math.max(...gaps(char, weight, cap, true))).toBeLessThan(1e-9)
+  })
+
+  it('안 넘기면(옛 부름) 굵기 ×2.2 butt에서 em 끝 칸이 어긋난다', () => {
+    expect(Math.max(...gaps('감', 2.2, 'butt', false))).toBeGreaterThan(0.03)
   })
 })

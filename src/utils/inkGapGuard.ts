@@ -136,7 +136,8 @@ export function getMinimumInterComponentInkGap(
   activePart: MobileEditorPart,
   weightMultiplier = 1,
 ): number {
-  const targets = getRenderedStrokeTargets(syllable, boxes)
+  // 겨냥 칸도 같은 굵기로 센다 — 가로 한계의 끝 비우기가 굵기를 본다.
+  const targets = getRenderedStrokeTargets(syllable, boxes, { weightMultiplier })
   const toPolyline = (target: RenderedStrokeTarget) => toInkPolyline(target, weightMultiplier)
   const active = targets.filter((target) => target.editorPart === activePart).map(toPolyline).filter((value): value is InkPolyline => value !== null)
   const others = targets.filter((target) => target.editorPart !== activePart).map(toPolyline).filter((value): value is InkPolyline => value !== null)

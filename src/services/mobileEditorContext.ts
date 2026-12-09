@@ -8,6 +8,7 @@ import type {
   MobileEditorPart,
   Part,
   StrokeDataV2,
+  StrokeLinecap,
 } from '../types'
 import { classifyJungseong } from '../utils/hangulUtils'
 import { COMPOUND_JONGSEONG } from '../utils/jamoLinkUtils'
@@ -279,29 +280,45 @@ function targets(
   renderPart: Part,
   jamo: JamoData | null,
   strokes: StrokeDataV2[] | undefined,
-  box: BoxConfig | undefined
+  box: BoxConfig | undefined,
+  ink: TargetInkStyle,
 ): RenderedStrokeTarget[] {
   if (!jamo || !strokes || !box) return []
-  const renderedBox = getJamoRenderBox(jamo, strokes, box)
+  const renderedBox = targetRenderBox(jamo, strokes, box, ink)
   // 홀자 줄기는 화면(`resolveGlyphInkPrimitives`)과 같이 이 칸에서도 받침 없는 칸의 em 휨을 지켜 보여 준다.
   return strokes.map((stroke) => ({ editorPart, renderPart, jamo, ...(editorPart === 'JU' ? placeStemStroke(jamo, stroke, renderedBox) : { stroke, box: renderedBox }) }))
 }
 
+/**
+ * 겨냥 칸을 셀 때 그리기(`resolveGlyphInkPrimitives`)와 맞출 값. 가로 잉크 한계의 끝 비우기가 굵기 · 끝 모양을 보므로,
+ * 그리는 쪽과 같은 값을 넘겨야 겨냥 칸 = 그린 칸이다. 안 주면 굵기 ×1 · 획에 없으면 'round'(그리기의 폴백과 같다).
+ */
+export interface TargetInkStyle {
+  weightMultiplier?: number
+  globalLinecap?: StrokeLinecap
+}
+
+/** 그리기와 같은 가로 한계를 지난 자소 칸. 겨냥 칸 · 펜 상자가 같이 쓴다. */
+export function targetRenderBox(jamo: JamoData, strokes: StrokeDataV2[], box: BoxConfig, ink: TargetInkStyle = {}): BoxConfig {
+  return getJamoRenderBox(jamo, strokes, box, ink.weightMultiplier ?? 1, undefined, { globalLinecap: ink.globalLinecap })
+}
+
 export function getRenderedStrokeTargets(
   syllable: DecomposedSyllable,
-  boxes: Partial<Record<Part, BoxConfig>>
+  boxes: Partial<Record<Part, BoxConfig>>,
+  ink: TargetInkStyle = {},
 ): RenderedStrokeTarget[] {
   // 닿자는 이 문맥 계열의 획 변형을 겨냥하고, 편집은 그 변형을 기본 획으로 올린 자모에 적용한다.
   const family = familyOfSyllable(syllable)
   const cho = syllable.choseong ? adoptFamilyStrokes(syllable.choseong, family) : null
   const jong = syllable.jongseong ? adoptFamilyStrokes(syllable.jongseong, family) : null
   const result = [
-    ...targets('CH', 'CH', cho, cho ? wholeJamoStrokes(cho) : undefined, boxes.CH),
-    ...targets('JO', 'JO', jong, jong ? wholeJamoStrokes(jong) : undefined, boxes.JO),
+    ...targets('CH', 'CH', cho, cho ? wholeJamoStrokes(cho) : undefined, boxes.CH, ink),
+    ...targets('JO', 'JO', jong, jong ? wholeJamoStrokes(jong) : undefined, boxes.JO, ink),
   ]
   // 통째 상자(섞임홀자가 아님). ㅒ · ㅖ처럼 획을 세로부 칸에만 둔 홀자도 겨냥한다.
   if (boxes.JU && syllable.jungseong) {
-    result.push(...targets('JU', 'JU', syllable.jungseong, wholeJamoStrokes(syllable.jungseong), boxes.JU))
+    result.push(...targets('JU', 'JU', syllable.jungseong, wholeJamoStrokes(syllable.jungseong), boxes.JU, ink))
   } else if (syllable.jungseong) {
     result.push(
       ...targets(
@@ -309,14 +326,16 @@ export function getRenderedStrokeTargets(
         'JU_H',
         syllable.jungseong,
         syllable.jungseong.horizontalStrokes ?? syllable.jungseong.strokes,
-        boxes.JU_H
+        boxes.JU_H,
+        ink,
       ),
       ...targets(
         'JU',
         'JU_V',
         syllable.jungseong,
         syllable.jungseong.verticalStrokes ?? syllable.jungseong.strokes,
-        boxes.JU_V
+        boxes.JU_V,
+        ink,
       )
     )
   }

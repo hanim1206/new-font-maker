@@ -48,7 +48,7 @@ import type { StemMasters } from '../src/services/stemMaster'
 import { survivingStrokeId } from '../src/services/strokeGrammar'
 import { JamoScaleSlider } from './JamoScaleSlider'
 import { scaleLayoutParts, translateLayoutParts } from '../src/services/layoutProfileCommands'
-import { getRenderedStrokeTargets } from '../src/services/mobileEditorContext'
+import { getRenderedStrokeTargets, targetRenderBox, type TargetInkStyle } from '../src/services/mobileEditorContext'
 import { LayoutContextCards } from './LayoutContextCards'
 import { corpusIdentity, corpusIdentityOf } from './notoCorpus'
 import { TouchedGlyphRow } from './TouchedGlyphRow'
@@ -59,7 +59,6 @@ import { useUnifiedTrackpad } from '../src/features/mobile-editor/useUnifiedTrac
 import { calculateBoxes } from '../src/utils/layoutCalculator'
 import { decomposeSyllable } from '../src/utils/hangulUtils'
 import { createCirclePath, pointsToSvgD } from '../src/utils/pathUtils'
-import { getJamoRenderBox } from '../src/utils/jamoGeometry'
 import { addPenStroke, fitJamoToCell, PEN_DEFAULT_THICKNESS, penJamoState, presetChannelOf, removePenStrokes, sameStrokePlaces, viewBoxToJamoBox } from '../src/services/penJamo'
 import type { PenChannel } from '../src/services/penJamo'
 import type { PenPoint } from '../src/services/penStrokeFit'
@@ -415,6 +414,11 @@ function endpointDistance(strokeA: StrokeDataV2, strokeB: StrokeDataV2): number 
   return Math.min(...aEnds.flatMap((a) => bEnds.map((b) => Math.hypot(a.x - b.x, a.y - b.y))))
 }
 
+/** 겨냥 칸을 그리기와 같은 굵기 · 끝 모양으로 세게 넘기는 값. */
+function targetInkOf(style: GlobalStyle): TargetInkStyle {
+  return { weightMultiplier: weightToMultiplier(style.weight), globalLinecap: style.linecap }
+}
+
 function componentFor(glyph: string, part: MobileEditorPart, jamo: JamoData): GlyphComponentIdentity {
   const role = part === 'CH' ? 'initial' : part === 'JU' ? 'medial' : 'final'
   return { id: `${glyph}:${role}:${jamo.char}`, role, jamoId: jamo.char }
@@ -721,12 +725,15 @@ function FocusedGlyph({
     jung: syllable.jungseong?.char ?? '',
     jong: syllable.jongseong?.char ?? '',
   }), [placement, schema, syllable])
-  const targets = useMemo(() => getRenderedStrokeTargets(syllable, boxes), [boxes, syllable])
+  // 겨냥 칸 · 펜 상자는 그리기(`SvgRenderer`)와 같은 굵기 · 끝 모양으로 가로 한계를 센다 — 칸이 em 끝에 닿아도 겨냥 = 그린 자소.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const targetInk = useMemo(() => targetInkOf(globalStyle), [globalStyle.weight, globalStyle.linecap])
+  const targets = useMemo(() => getRenderedStrokeTargets(syllable, boxes, targetInk), [boxes, syllable, targetInk])
   // 펜 상자. 지금 자모의 획이 놓이는 상자 하나 — 그은 점도 저장한 획도 같은 상자다(JU 줄기마다 달라지는 `targets`의 상자는 안 쓴다).
   const penBox = useMemo(() => {
     const target = pen ? boxes[pen.renderPart] : undefined
-    return pen && target ? getJamoRenderBox(pen.jamo, wholeJamoStrokes(pen.jamo), target) : null
-  }, [pen, boxes])
+    return pen && target ? targetRenderBox(pen.jamo, wholeJamoStrokes(pen.jamo), target, targetInk) : null
+  }, [pen, boxes, targetInk])
   const penFresh = useMemo(() => (pen && lockedPart ? targets.filter((target) => target.editorPart === lockedPart && pen.freshIds.has(target.stroke.id)) : []), [pen, lockedPart, targets])
   // 펜이 켜진 동안 톡 누른 자리의 획을 고른다. 깔아 둔 눌림 영역으로 찾아 평소 누르기와 같은 넓이로 잡힌다. 겹쳤으면 위에 그려진(나중) 획, 빈 곳이면 푼다.
   const pickUnderPen = (clientX: number, clientY: number) => {
@@ -2616,7 +2623,7 @@ export function CalibrationSentenceEditor({ chrome = 'standalone', space = 'edit
   // 그 자소의 첫 획. `획 고치기`는 자소 통째 선택을 거치지 않고 이 상태로 열려 조절판이 바로 뜬다(혼합 홀자는 가로부 먼저).
   const firstStrokeSelectionOf = (part: MobileEditorPart): Selection | null => {
     const boxes = placement.kind === 'boxes' ? placement.boxes : focusedBoxes
-    const target = getRenderedStrokeTargets(syllable, boxes).find((item) => item.editorPart === part)
+    const target = getRenderedStrokeTargets(syllable, boxes, targetInkOf(globalStyle)).find((item) => item.editorPart === part)
     return target ? { kind: 'stroke', component: componentFor(selectedChar, part, target.jamo), editorPart: part, renderPart: target.renderPart, jamo: target.jamo, strokeId: target.stroke.id, box: target.box } : null
   }
   // 넣기 도구(추가 · 원 · 붙여넣기)의 기댈 곳. 획을 다 지운 자소는 잡을 첫 획이 없어, 빈 자소와 그 상자로 선다.
@@ -3577,7 +3584,7 @@ export function CalibrationSentenceEditor({ chrome = 'standalone', space = 'edit
         syllable={syllable}
         selection={selection}
         creationSelection={selection.kind === 'component' ? creationSelectionOf(selection.editorPart) : lockedPart && selection.kind === 'none' ? creationSelectionOf(lockedPart) : null}
-        strokeBoxes={getRenderedStrokeTargets(syllable, placement.kind === 'boxes' ? placement.boxes : focusedBoxes).map((target) => ({ editorPart: target.editorPart, strokeId: target.stroke.id, box: target.box }))}
+        strokeBoxes={getRenderedStrokeTargets(syllable, placement.kind === 'boxes' ? placement.boxes : focusedBoxes, targetInkOf(globalStyle)).map((target) => ({ editorPart: target.editorPart, strokeId: target.stroke.id, box: target.box }))}
         selectedPoints={selectedPoints}
         selectedStrokes={selectedStrokes}
         onWholeJamoCenteredChange={setWholeJamoCentered}
