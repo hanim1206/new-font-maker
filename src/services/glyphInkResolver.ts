@@ -9,7 +9,6 @@ import type {
   ResolvedGlyphInkResult,
   ResolvedStrokeInkSource,
   StrokeDataV2,
-  StrokeRenderStyle,
   MedialFamily,
 } from '../types'
 import { resolveSyllableContextualInkSafety } from '../utils/contextualInkSafety'
@@ -20,7 +19,7 @@ import { easeBendForFamily } from '../utils/giyeokBendEase'
 import { counterKeepStrokeFactors, jamoOfPart } from './counterKeep'
 import { placeStemStroke } from './stemBend'
 import { alignOpenEnds } from './openEndAlign'
-import { centerlineInkGroups } from './finalGlyphInk'
+import { inkInsideShiftOf } from './inkBoundShift'
 
 const DEFAULT_HORIZONTAL_INK_BOUNDS = { min: 0, max: 1 } as const
 
@@ -200,10 +199,6 @@ function resolvePartPrimitives(
   })
 }
 
-/** 그린 잉크를 잴 획 스타일이 없을 때 쓰는 것(둥근 붓촉 = 각진 끝 · 꺾임은 일자 stroker). */
-const INK_MEASURE_STYLE: StrokeRenderStyle = { mode: 'brush', brush: { tip: 'round', aspectRatio: 1, angle: 0 } }
-const INK_BOUND_EPSILON = 0.000001
-
 /**
  * 안 「나」(#91) 마무리: 자소마다 실제로 그릴 잉크(끝 맞추기 · 속공간 지키기 뒤, 그릴 스타일로)의 가로 끝을 재고,
  * 가로 잉크 한계 밖이면 그 자소를 통째로 안으로 옮긴다. 가운데선에서 셈한 비움(`jamoInkEndReserve`)이
@@ -214,27 +209,11 @@ function keepInkInsideBounds(
   input: ResolveGlyphInkInput,
 ): ResolvedCenterlinePrimitive<ResolvedStrokeInkSource>[] {
   const bounds = input.horizontalInkBounds ?? DEFAULT_HORIZONTAL_INK_BOUNDS
-  const style = input.strokeStyle ?? INK_MEASURE_STYLE
+  // 스타일이 없으면 둥근 붓촉(각진 끝 · 꺾임은 일자 stroker)으로 잰다.
+  const style = input.strokeStyle
   const shiftOf = new Map<Part, number>()
   for (const part of new Set(primitives.map((primitive) => primitive.source.part))) {
-    let min = Infinity
-    let max = -Infinity
-    for (const primitive of primitives) {
-      if (primitive.source.part !== part) continue
-      const made = centerlineInkGroups(primitive, style)
-      if (!made.ok) continue
-      for (const group of made.groups) for (const contour of group) for (const point of contour) {
-        if (point.x < min) min = point.x
-        if (point.x > max) max = point.x
-      }
-    }
-    if (!Number.isFinite(min) || !Number.isFinite(max)) continue
-    const left = bounds.min - min
-    const right = max - bounds.max
-    // 둘 다 넘치면(폭이 한계보다 넓음) 양쪽 넘침을 같게.
-    const shift = left > INK_BOUND_EPSILON && right > INK_BOUND_EPSILON
-      ? (left - right) / 2
-      : left > INK_BOUND_EPSILON ? left : right > INK_BOUND_EPSILON ? -right : 0
+    const shift = inkInsideShiftOf(primitives.filter((primitive) => primitive.source.part === part), bounds, style)
     if (shift !== 0) shiftOf.set(part, shift)
   }
   if (shiftOf.size === 0) return primitives

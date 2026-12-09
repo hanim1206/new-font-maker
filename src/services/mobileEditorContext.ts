@@ -10,10 +10,13 @@ import type {
   Part,
   StrokeDataV2,
   StrokeLinecap,
+  StrokeLinejoin,
+  StrokeRenderStyle,
 } from '../types'
 import { classifyJungseong } from '../utils/hangulUtils'
 import { COMPOUND_JONGSEONG } from '../utils/jamoLinkUtils'
-import { getJamoRenderBox } from '../utils/jamoGeometry'
+import { DEFAULT_HORIZONTAL_INK_ENDS, getJamoRenderBox } from '../utils/jamoGeometry'
+import { inkInsideShiftOf } from './inkBoundShift'
 import { placeStemStroke } from './stemBend'
 
 const CHOSEONG_CAROUSEL = [
@@ -283,9 +286,11 @@ function targets(
   strokes: StrokeDataV2[] | undefined,
   box: BoxConfig | undefined,
   ink: TargetInkStyle,
+  drawnStrokes: StrokeDataV2[] | undefined = strokes,
 ): RenderedStrokeTarget[] {
   if (!jamo || !strokes || !box) return []
-  const renderedBox = targetRenderBox(jamo, strokes, box, ink)
+  // 칸은 그리기가 실제로 긋는 획(첫닿자는 굽힘을 줄인 획)으로 센다 — 겨냥 칸 = 그린 칸.
+  const renderedBox = targetRenderBox(jamo, drawnStrokes ?? strokes, box, ink)
   // 홀자 줄기는 화면(`resolveGlyphInkPrimitives`)과 같이 이 칸에서도 받침 없는 칸의 em 휨을 지켜 보여 준다.
   return strokes.map((stroke) => ({ editorPart, renderPart, jamo, ...(editorPart === 'JU' ? placeStemStroke(jamo, stroke, renderedBox) : { stroke, box: renderedBox }) }))
 }
@@ -297,6 +302,9 @@ function targets(
 export interface TargetInkStyle {
   weightMultiplier?: number
   globalLinecap?: StrokeLinecap
+  /** 안 나(ink) 마무리(그린 잉크가 한계 밖이면 자소를 통째로 안으로)를 겨냥 칸에도 같이 하려면 그리기와 같은 꺾임 · 붓. */
+  globalLinejoin?: StrokeLinejoin
+  strokeStyle?: StrokeRenderStyle
 }
 
 /** 그리기와 같은 가로 한계를 지난 자소 칸. 겨냥 칸 · 펜 상자가 같이 쓴다. */
@@ -335,13 +343,15 @@ function strokeTargets(
   const family = familyOfSyllable(syllable)
   const cho = syllable.choseong ? adoptFamilyStrokes(syllable.choseong, family) : null
   const jong = syllable.jongseong ? adoptFamilyStrokes(syllable.jongseong, family) : null
+  // 그리기(`easedChoseong`)처럼 계열 변형이 없는 첫닿자 ㄱ 무리는 굽힘을 줄여 긋는다. 칸 · 안 나 마무리는 늘 그 획으로 재고,
+  // 펼치는 획만 갈린다: 겨냥(`getRenderedStrokeTargets`)은 저장 획, 틈 셈(`getDrawnStrokeTargets`)은 굽힘 줄인 획.
   const choStrokes = cho ? wholeJamoStrokes(cho) : undefined
-  // 그리기(`easedChoseong`)와 같은 조건: 이 계열의 가른 벌이 없을 때만 굽힘을 줄인다.
-  const choDrawn = drawn && cho && choStrokes && syllable.choseong && !hasFamilyStrokes(syllable.choseong, family)
+  const choDrawn = cho && choStrokes && syllable.choseong && !hasFamilyStrokes(syllable.choseong, family)
     ? easeBendForFamily(cho.char, choStrokes, family)
     : choStrokes
+  const drawnOf = new Map<string, StrokeDataV2>((choDrawn ?? []).map((stroke) => [stroke.id, stroke]))
   const result = [
-    ...targets('CH', 'CH', cho, choDrawn, boxes.CH, ink),
+    ...targets('CH', 'CH', cho, drawn ? choDrawn : choStrokes, boxes.CH, ink, choDrawn),
     ...targets('JO', 'JO', jong, jong ? wholeJamoStrokes(jong) : undefined, boxes.JO, ink),
   ]
   // 통째 상자(섞임홀자가 아님). ㅒ · ㅖ처럼 획을 세로부 칸에만 둔 홀자도 겨냥한다.
@@ -367,5 +377,27 @@ function strokeTargets(
       )
     )
   }
-  return result
+  return keepTargetsInsideBounds(result, ink, (target) => (target.renderPart === 'CH' ? drawnOf.get(target.stroke.id) : undefined) ?? target.stroke)
+}
+
+/** 그리기의 안 나 마무리(`keepInkInsideBounds`)와 같은 가로 이동을 겨냥 칸에도. 자소(그린 칸)마다 통째로 옮긴다. */
+function keepTargetsInsideBounds(targets: RenderedStrokeTarget[], ink: TargetInkStyle, drawnStrokeOf: (target: RenderedStrokeTarget) => StrokeDataV2): RenderedStrokeTarget[] {
+  if (DEFAULT_HORIZONTAL_INK_ENDS !== 'ink') return targets
+  const weightMultiplier = ink.weightMultiplier ?? 1
+  const shiftOf = new Map<Part, number>()
+  for (const part of new Set(targets.map((target) => target.renderPart))) {
+    const shift = inkInsideShiftOf(targets.filter((target) => target.renderPart === part).map((target) => ({
+      stroke: drawnStrokeOf(target),
+      box: target.box,
+      weightMultiplier,
+      effectiveLinecap: target.stroke.linecap ?? ink.globalLinecap ?? 'round',
+      effectiveLinejoin: target.stroke.linejoin ?? ink.globalLinejoin ?? 'round',
+    })), { min: 0, max: 1 }, ink.strokeStyle)
+    if (shift !== 0) shiftOf.set(part, shift)
+  }
+  if (shiftOf.size === 0) return targets
+  return targets.map((target) => {
+    const shift = shiftOf.get(target.renderPart)
+    return shift === undefined ? target : { ...target, box: { ...target.box, x: target.box.x + shift } }
+  })
 }
