@@ -1,10 +1,17 @@
 import { describe, expect, it } from 'vitest'
+import { CHOSEONG_MAP, JONGSEONG_MAP, JUNGSEONG_MAP } from '../data/Hangul'
+import { decomposeSyllable } from '../utils/hangulUtils'
+import { calculateBoxes, getDefaultSchema } from '../utils/layoutCalculator'
+import { getMinimumInterComponentInkGap } from '../utils/inkGapGuard'
+import { resolveGlyphInkPrimitives } from './glyphInkResolver'
 import {
   getAcceleratedQuickPickOffset,
   getCarouselSyllables,
+  getDrawnStrokeTargets,
   getJamoCandidates,
   getJamoContextPreviews,
   getLayoutContextSyllables,
+  getRenderedStrokeTargets,
   getSyllableJamoChars,
   replaceSyllablePart,
 } from './mobileEditorContext'
@@ -109,5 +116,42 @@ describe('mobileEditorContext', () => {
     expect(getJamoContextPreviews('곰', 'JU').map((item) => item.active)).toEqual([
       false, true, false, false,
     ])
+  })
+})
+
+// ㄱ ㅋ 틈 셈: 틈 · 안전 셈은 그리기가 실제로 긋는 획(굽힘 줄인 첫닿자)으로, 겨냥은 저장 획 그대로.
+describe('틈 셈 획 = 그리는 획, 겨냥 획 = 저장 획', () => {
+  const at = (char: string) => {
+    const syllable = decomposeSyllable(char, CHOSEONG_MAP, JUNGSEONG_MAP, JONGSEONG_MAP)
+    const boxes = calculateBoxes(getDefaultSchema(syllable.layoutType))
+    return { syllable, boxes }
+  }
+  const chOf = (targets: ReturnType<typeof getRenderedStrokeTargets>) => targets.filter((target) => target.editorPart === 'CH')
+
+  it.each(['고', '곽', '과', '쾨', '꾜'])('%s: 틈 셈 첫닿자 획 · 칸 = 그리기 첫닿자 획 · 칸', (char) => {
+    const { syllable, boxes } = at(char)
+    const drawn = resolveGlyphInkPrimitives({ syllable, placement: { kind: 'boxes', boxes }, weightMultiplier: 1 }).primitives
+      .filter((primitive) => primitive.source.part === 'CH')
+    const gap = chOf(getDrawnStrokeTargets(syllable, boxes))
+    expect(gap.map((target) => [target.stroke.id, target.stroke.points, target.box])).toEqual(drawn.map((primitive) => [primitive.stroke.id, primitive.stroke.points, primitive.box]))
+  })
+
+  it('고: 겨냥 획은 저장 획 그대로(굽힘 줄인 획과 다름), 획 id는 같다', () => {
+    const { syllable, boxes } = at('고')
+    const aim = chOf(getRenderedStrokeTargets(syllable, boxes))
+    const gap = chOf(getDrawnStrokeTargets(syllable, boxes))
+    expect(aim.map((target) => target.stroke.points)).toEqual(syllable.choseong!.strokes.map((stroke) => stroke.points))
+    expect(gap.map((target) => target.stroke.id)).toEqual(aim.map((target) => target.stroke.id))
+    expect(gap.map((target) => target.stroke.points)).not.toEqual(aim.map((target) => target.stroke.points))
+  })
+
+  it('고 CH 틈은 그린 틈(19.60 em%)으로 잰다 — 저장 획으로 재면 3.00 em%', () => {
+    const { syllable, boxes } = at('고')
+    expect(getMinimumInterComponentInkGap(syllable, boxes, 'CH')).toBeCloseTo(0.196, 3)
+  })
+
+  it.each(['가', '나', '노', '거'])('%s: 굽힘을 안 줄이는 글자는 틈 셈 획 = 겨냥 획', (char) => {
+    const { syllable, boxes } = at(char)
+    expect(getDrawnStrokeTargets(syllable, boxes)).toEqual(getRenderedStrokeTargets(syllable, boxes))
   })
 })
