@@ -1,0 +1,8 @@
+{
+  "schema": "form-engine-gap-push-rules-v1",
+  "version": "r83-max-scan",
+  "source": "typetalog #83 W07 걸음 규칙 추천 묶음(비버 카드 0312 「가장 큰 · C」 · 0354 끄개 · 0400 ⓑ 재료 파일 한 장). 예외 · 따로 검수 이름 목록은 이 파일에 없다(ⓒ 부르는 쪽 입력 칸).",
+  "rules": { "minimum": "max", "overlapAxis": "scan" },
+  "review": "skip",
+  "reference": "none"
+}

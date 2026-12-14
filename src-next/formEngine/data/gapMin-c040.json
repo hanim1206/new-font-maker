@@ -1,0 +1,68 @@
+{
+  "source": {
+    "canon": "office/ssot/공통/README.md C040 5 틈 최소값 · C049 거는 자리(첫닿자 ↔ 기둥 · 보에만)",
+    "ruler": "study/engine-fit/avg8-new/c040/stem_gap.py(큰 줄기 = 옆 · 섞임: 홀자에서 세로로 첫닿자 키의 반 넘게 이어진 열 / 아래 · 섞임: 가로로 첫닿자 폭의 0.6 넘게 이어진 줄, 틈 = 첫닿자 잉크에서 큰 줄기 잉크까지 가장 가까운 거리) · eval_c040.py closed()(닫힘 · 반트임 · 트임)",
+    "note": "숫자는 정본 그대로(옛 도구 값). 한 표판 · 세 뿌리로 다시 재면 반트임 · 트임이 1~2.5px 좁게 나옴(거북이 board/map/2026-12-06-0420) — 바꾸지 않음. 문턱은 받침 없는 399자에서 잰 값."
+  },
+  "unit": "px = 연구 캔버스 칸(1 em = 260칸, gap-map 캔버스 S 260). 엔진 래스터도 1 em = 260칸이라 칸 수 그대로 견줌",
+  "cellsPerEm": 260,
+  "minimumPx": {
+    "400": {
+      "closed": 11,
+      "half": 11,
+      "open": 11
+    },
+    "900": {
+      "closed": 6,
+      "half": 4,
+      "open": 3.4
+    }
+  },
+  "minimumNote": "400은 정본이 「11px」 하나(갈래 없음). 900은 닫힌 닿자 6 · 반트임 4 · 트임 3.4. 그 밖 굵기는 정본이 「잇는다(가설)」라 값 없음 → 재기만 하고 문턱 없음",
+  "minimumSet": null,
+  "contactCounts": true,
+  "minimumSets": {
+    "c040-a": {
+      "minimumPx": {
+        "900": {
+          "closed": 6,
+          "half": 4,
+          "open": 2
+        }
+      },
+      "contactCounts": false
+    },
+    "c040-a-contact": {
+      "minimumPx": {
+        "900": {
+          "closed": 6,
+          "half": 4,
+          "open": 2
+        }
+      },
+      "contactCounts": true
+    },
+    "c040-b": {
+      "minimumPx": {
+        "900": {
+          "closed": 6,
+          "half": 3.61,
+          "open": 2
+        }
+      },
+      "contactCounts": true
+    }
+  },
+  "minimumSetNote": "켜기 직전 준비(비버 12-09, 판단 전): minimumSet이 null이면 위 minimumPx(옛 정본 값) · contactCounts(맞닿음도 최소값 밑으로 셈) 그대로. 이슈 #90 갈래: 「c040-a」 = 판 A(900 6 / 4 / 2, 맞닿음은 최소값 안 걺) · 「c040-a-contact」 = 같은 값에 맞닿음도 셈(카드 0646 · 0700 견적 판) · 「c040-b」 = 판 B(6 / 3.61 / 2, 맞닿음 셈). 판단이 나면 minimumSet만 바꾸고 차림표 version · sha256을 새로 단다.",
+  "contactNote": "접촉 = 첫닿자와 큰 줄기 사이 흰 칸 0: 거리 0 겹침 · 1 변 접촉 · √2 모서리 접촉. 돌고래 R46(PR #63 7517881423): 접촉도 최소값 검사에서 빼지 않음. endZoneFrom = 가장 가까운 자리가 첫닿자 잉크 상자 위에서 이 몫 아래(= 아래 30%)면 「끝 쪽」(거북이 자 board/lad/2026-12-08-2035, 넘겨짚은 값 [가설]). 끝 갈래 예외 여부(C049 이름 목록)는 엔진 밖 검수 도구가 정함(엔진은 자모 이름을 모름).",
+  "ruler": {
+    "stemColumnFill": 0.5,
+    "beamRowFill": 0.6,
+    "closedDepth": 0.1,
+    "closedShare": 0.6,
+    "halfShare": 0.25,
+    "bigStrokeShare": 0.6,
+    "endZoneFrom": 0.7
+  },
+  "rulerNote": "bigStrokeShare = 큰 줄기 후보 획: 같은 방향(세로 · 가로) 획 중 가장 긴 획 길이의 이 몫 이상만(꼭지 · 곁줄기 빼기, C049 · 다람쥐 board/lad/2026-12-08-2052 6절). 0.6은 비버가 고른 값 [가설] — 연구 도구에는 없는 문턱"
+}
