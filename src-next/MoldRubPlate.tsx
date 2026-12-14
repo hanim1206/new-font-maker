@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
-import { Dices, Sticker, ZoomOut } from 'lucide-react'
+import { Dices, Sticker, ZoomIn, ZoomOut } from 'lucide-react'
 import { Button } from './components/ui/button'
 import { PagerBar } from './components/ui/pager-bar'
 import { TickTape } from './components/ui/tick-tape'
@@ -19,7 +19,8 @@ import styles from './MoldLabPage.module.css'
  * - 왼쪽 세로 휠 = 속성 고르기(고른 줄이 맨 위, 이름 밑에 값).
  * - 아래 눈금 섬 = 값 바꾸기. 값은 여기서만 바뀐다.
  * - 글자 판 = 묶음의 고정 격자를 보는 창. 한 손 밀기 = 옆 열 · 아래 행 넘기기(빨리 밀면 여러 칸, 놓으면 칸에 앉음, 격자 끝에서 멈춤),
- *   톡 = 한 단계 확대(4 → 1열), 두 손 오므리기 = 축소, 오른쪽 아래 단추 = 한 손 축소.
+ *   톡 = 그 글자를 아래 섬으로 고르기(`island`이 있을 때. 하니무스 2026-12-03 23:38 — 확대는 단추와 두 손 벌리기), 두 손 = 확대 · 축소, 오른쪽 아래 단추 = 한 손 확대 · 축소.
+ * - 아래 섬 = 평소엔 눈금, 글자를 고르면 그 글자의 이음 옮기기. 왼쪽 휠에서 속성을 누르면 눈금으로 돌아온다.
  * - 묶음 바꾸기 = 위 좌우 단추, 또는 좌우 끝에서 더 당겼다 놓기.
  * 글자는 빚기 엔진 그대로(`renderGlyph` = MoldLabPage의 MoldGlyph).
  */
@@ -46,7 +47,7 @@ const RubCell = memo(function RubCell({ char, render }: { char: string; render: 
   return <>{render(char, GLYPH)}</>
 })
 
-export function MoldRubPlate({ look, home, setLook, onBegin, renderGlyph, locks, note, picked, onPick, typed: typedProp, onTyped }: {
+export function MoldRubPlate({ look, home, setLook, onBegin, renderGlyph, locks, note, picked, onPick, typed: typedProp, onTyped, island, sameAs }: {
   look: Look
   home: Look
   setLook: (next: Look) => void
@@ -61,8 +62,17 @@ export function MoldRubPlate({ look, home, setLook, onBegin, renderGlyph, locks,
   /** 「직접 입력」에 쓴 글. 판 밖(빚기 화면)이 들고 있으면 다른 단계에 다녀와도 남는다(하니무스 2026-12-03). 안 주면 판 안에서만. */
   typed?: string
   onTyped?: (text: string) => void
+  /** 아래 섬에 눈금 대신 놓을 것(톡 누른 글자의 이음 옮기기). `close`를 부르면 눈금으로 돌아간다. */
+  island?: (char: string, close: () => void) => ReactNode
+  /** 두 글자가 같은 짜임인가 — 섬이 열린 동안 판에서 같은 짜임 글자에 테두리. */
+  sameAs?: (a: string, b: string) => boolean
 }) {
   const [sel, setSel] = useState(0)
+  // 아래 섬이 이음 옮기기인가(글자를 톡 누르면 켜지고, 휠에서 속성을 누르면 꺼진다).
+  const [seamOn, setSeamOn] = useState(false)
+  const closeSeam = useCallback(() => setSeamOn(false), [])
+  const pickSel = useCallback((next: number) => { setSel(next); setSeamOn(false) }, [])
+  const seamChar = island && seamOn && picked && picked.trim() ? picked : null
   const key = RUB_KEYS[sel]
   const [batchAt, setBatchAt] = useState(0)
   // 맨 앞 「직접 입력」(쓴 글자가 카드로, 하니무스 2026-12-02 첫 화면에 바로 보이게) + 짜임 여섯 묶음. 처음엔 비어 있다(「예시문장은 없는게 기본」).
@@ -176,6 +186,8 @@ export function MoldRubPlate({ look, home, setLook, onBegin, renderGlyph, locks,
     if (!g.moved) {
       const at = cellAt(event), char = batch.rows[at.r]?.[at.c]
       if (char && char.trim()) onPick?.(char)
+      // 섬이 있으면 톡 = 고르기(확대는 단추 · 두 손). 없으면 예전처럼 한 단계 확대.
+      if (island) { if (char && char.trim()) setSeamOn(true); return }
       const next = tapZoom(cam.zoom, cam, at, cols, rows, size.w, size.h)
       if (next) setCam({ zoom: next.zoom, ...next.cam })
       return
@@ -240,7 +252,7 @@ export function MoldRubPlate({ look, home, setLook, onBegin, renderGlyph, locks,
 
   return <section className={styles.rub} aria-label="글자 문지르기" data-testid="mold-rub" data-render-ms={lastMs ?? undefined}>
     <div className={styles.rubWheel}>
-      <MemoWheelPicker items={wheelItems} value={sel} onValueChange={setSel} aria-label="속성 고르기" data-testid="rub-wheel" />
+      <MemoWheelPicker items={wheelItems} value={sel} onValueChange={pickSel} aria-label="속성 고르기" data-testid="rub-wheel" />
     </div>
     <div className={styles.rubMain} data-typed={isTyped || undefined}>
       <PagerBar index={batchAt} count={batches.length} label={batch.name} onPrev={() => goBatch(batchAt - 1, -1)} onNext={() => goBatch(batchAt + 1, 1)} data-testid="rub-pager" />
@@ -264,7 +276,7 @@ export function MoldRubPlate({ look, home, setLook, onBegin, renderGlyph, locks,
         data-batch={batch.id}
       >
         <div ref={layerRef} className={styles.rubLayer} style={{ width: cols * BASE, height: rows * BASE }}>
-          {batch.rows.map((row, r) => row.map((char, c) => <div key={`${batch.id}-${r}-${c}`} className={styles.rubCell} style={{ left: c * BASE + GAP / 2, top: r * BASE + GAP / 2, width: BASE - GAP, height: BASE - GAP }} data-testid={`rub-cell-${r}-${c}`} data-char={char} data-picked={picked === char || undefined}>
+          {batch.rows.map((row, r) => row.map((char, c) => <div key={`${batch.id}-${r}-${c}`} className={styles.rubCell} style={{ left: c * BASE + GAP / 2, top: r * BASE + GAP / 2, width: BASE - GAP, height: BASE - GAP }} data-testid={`rub-cell-${r}-${c}`} data-char={char} data-same={seamChar && sameAs && char !== seamChar && sameAs(char, seamChar) ? true : undefined} data-picked={picked === char || undefined}>
             {near(c, r) ? <RubCell char={char} render={renderGlyph} /> : null}
           </div>))}
         </div>
@@ -272,10 +284,11 @@ export function MoldRubPlate({ look, home, setLook, onBegin, renderGlyph, locks,
         {edgeTo && <span className={styles.rubEdge} data-side={edge > 0 ? 'right' : 'left'} data-go={Math.abs(edge) >= EDGE_PULL || undefined} data-testid="rub-edge">
           {Math.abs(edge) >= EDGE_PULL ? '놓으면 ' : '더 당기면 '}{edgeTo.name}
         </span>}
+        {island && cam.zoom > ZOOM_MIN && <Button variant="outline" size="icon" className={styles.rubZoomIn} onPointerDown={(event) => event.stopPropagation()} onClick={() => zoomBy(-1)} aria-label="크게 보기" data-testid="rub-zoom-in"><ZoomIn aria-hidden="true" /></Button>}
         {cam.zoom < ZOOM_MAX && <Button variant="outline" size="icon" className={styles.rubZoomOut} onPointerDown={(event) => event.stopPropagation()} onClick={() => zoomBy(1)} aria-label="작게 보기" data-testid="rub-zoom-out"><ZoomOut aria-hidden="true" /></Button>}
       </div>
     </div>
-    <div className={styles.rubTapeRow}>
+    {seamChar && island ? <div className={styles.rubTapeRow} data-seam>{island(seamChar, closeSeam)}</div> : <div className={styles.rubTapeRow}>
       <div className={styles.rubRead}>
         <strong data-testid="rub-name">{RUB_NAMES[key]}</strong>
         <span className={styles.rubEnds}>{RUB_ENDS[key][0]} ↔ {RUB_ENDS[key][1]}{lock !== undefined && value >= lock && lock < RUB_ROWS ? ' · 더 가면 획이 붙어요' : ''}</span>
@@ -287,7 +300,7 @@ export function MoldRubPlate({ look, home, setLook, onBegin, renderGlyph, locks,
       {RUB_STEPS[key] ? <ChoiceGroup variant="segment" className={styles.rubSteps} aria-label={`${RUB_NAMES[key]} 값`} data-testid="rub-steps">
         {RUB_STEPS[key]!.map((k, i, all) => <ChoiceItem key={k} checked={value === k} onClick={() => { if (value !== k) { onBegin(); change(k) } }} data-testid={`rub-step-${k}`}>{all.length === 2 ? RUB_ENDS[key][i] : k}</ChoiceItem>)}
       </ChoiceGroup> : <MemoTickTape value={value} max={RUB_ROWS} lock={lock} onValueChange={change} onBegin={onBegin} label={`${RUB_NAMES[key]} 값`} valueText={`${RUB_NAMES[key]} ${value}`} data-testid="rub-tape" />}
-    </div>
+    </div>}
     {stickerOpen && <StickerSheet initial={typed} renderGlyph={renderGlyph} onClose={(text) => { typeText(text.replace(/\s*\n\s*/g, ' ')); setStickerOpen(false) }} />}
   </section>
 }

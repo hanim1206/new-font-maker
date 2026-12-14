@@ -469,6 +469,17 @@ function cutBarBeforeSide(st: StackStroke[], thick: StackThick, G: number): Stac
     if (lowY <= end || end <= by + bar.s.thickness * thick.h / 2) continue
     out[k] = { ...s, points: s.points.map((p) => (p.y === lowY ? { ...p, y: end } : p)), anchors: s.anchors.map((p) => (Math.abs(p.y - lowY) < 1e-9 ? { ...p, y: end } : p)) }
   }
+  // 보를 ㅜ 짧은기둥 바깥선(`floor`)까지만 끊을 수 있어 곁줄기 왼끝과 고른 틈이 안 남으면, 보 높이에 선 곁줄기 왼끝을 그만큼 물린다.
+  // 안 물리면 보와 곁줄기가 한 줄로 이어져 곁줄기가 안 보인다(다람쥐 검수 2026-12-04: 굵기 15 「줙」을 왼쪽 위로 끌면 「쥑」처럼 읽힘).
+  const reachOf = (t: number) => t / 2 * Math.max(0, thick.v - thick.h)
+  for (const [k, s] of out.entries()) {
+    if (off('armCut') || s.part !== 'JU_V' || !flat(s)) continue
+    const left = Math.min(s.points[0].x, s.points[1].x), right = Math.max(s.points[0].x, s.points[1].x)
+    if (Math.abs(s.points[0].y - by) >= (bar.s.thickness + s.thickness) * thick.h / 2 + G - 1e-9) continue
+    const to = Math.min(right, Math.min(cut, bRight) + G + reachOf(bar.s.thickness) + reachOf(s.thickness))
+    if (to <= left + 1e-9) continue
+    out[k] = { ...s, points: s.points.map((p) => (p.x === left ? { ...p, x: to } : p)), anchors: s.anchors.map((p) => (Math.abs(p.x - left) < 1e-9 ? { ...p, x: to } : p)) }
+  }
   if (cut >= bRight - 1e-9) return out
   out[bar.i] = { ...bar.s, points: bar.s.points.map((p) => (p.x === bRight ? { ...p, x: cut } : p)), anchors: bar.s.anchors.map((p) => (Math.abs(p.x - bRight) < 1e-9 ? { ...p, x: cut } : p)) }
   return out
@@ -579,6 +590,12 @@ function keepCounters(st: StackStroke[], st0: readonly StackStroke[], G: number,
   for (let i = 0; i < runs0.length; i++) for (let j = i + 1; j < runs0.length; j++) {
     if (runDist(runs0[i], runs0[j]) < 0.5 * Math.min(st0[runs0[i].s].thickness, st0[runs0[j].s].thickness)) joined.add(`${i}|${j}`)
   }
+  // 옮긴 뒤 한 줄로 이어 붙은 쌍(ㅞ · ㅝ의 ㅜ 보와 곁줄기 — `cutBarBeforeSide`가 곁줄기를 보 높이로 올린다)도 이어진 것이다.
+  // 마주 선 속으로 세면 틈이 늘 모자라, 그 자소뿐 아니라 다른 자소 가로획까지 바닥으로 가늘어졌다(하니무스 2026-12-04 「뷁에서 ㅜ가 너무 얇다」).
+  const runsNow = runsOf(st)
+  for (let i = 0; i < runsNow.length; i++) for (let j = i + 1; j < runsNow.length; j++) {
+    if (runsNow[i].s !== runsNow[j].s && runDist(runsNow[i], runsNow[j]) < 0.5 * Math.min(st[runsNow[i].s].thickness, st[runsNow[j].s].thickness)) joined.add(`${i}|${j}`)
+  }
   const box0 = inkBox(st, thick), width0 = box0.x1 - box0.x0, cx = (box0.x0 + box0.x1) / 2
   const shortOf = (s: StackStroke[], y: Yield) => facesOf(s, runsOf(s), thick, y, joined, G, inner0, apart).filter((f) => f.white < f.want - 1e-6)
   const center = (s: StackStroke[]) => { const b = inkBox(s, thick), d = cx - (b.x0 + b.x1) / 2; return s.map((x) => mapStroke(x, (p) => ({ x: p.x + d, y: p.y }))) }
@@ -635,7 +652,8 @@ function keepCounters(st: StackStroke[], st0: readonly StackStroke[], G: number,
     if (!short.length) break
     const runs = runsOf(out), groups = new Set(short.flatMap((f) => [runs[f.a].group, runs[f.b].group]))
     for (const g of groups) {
-      const ok = (q: number) => { const y = { ...yieldV, [g]: q }; return !shortOf(widen ? fit(y) : reclaim(st, y), y).length }
+      // 이 자소가 낀 쌍만 본다. 다른 자소끼리의 모자란 쌍까지 보면, 못 채우는 쌍 하나 때문에 상관없는 자소까지 바닥으로 가늘어진다(「갛」 ㅎ 받침 탓에 ㄱ · ㅏ 가로획까지, 2026-12-04 전수 점검).
+      const ok = (q: number) => { const y = { ...yieldV, [g]: q }, s2 = widen ? fit(y) : reclaim(st, y), r2 = runsOf(s2); return !shortOf(s2, y).some((f) => r2[f.a].group === g || r2[f.b].group === g) }
       let lo = THIN_FLOOR, hi = yieldV[g] ?? 1
       if (ok(hi)) continue
       if (!ok(lo)) { yieldV = { ...yieldV, [g]: lo }; continue }
