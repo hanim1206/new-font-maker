@@ -363,6 +363,9 @@ export type LegacyStrokeData = StrokeData
 // ===== 획 끝 모양 (Linecap) =====
 export type StrokeLinecap = 'round' | 'butt' | 'square'
 
+/** 가로 잉크 한계에서 자소 끝에 비워 두는 양의 잡는 법(`ResolveGlyphInkInput.horizontalInkEnds`). */
+export type HorizontalInkEnds = 'stroke-max' | 'ink' | 'butt-flat'
+
 // ===== 획 꺾임 모양 (Linejoin) =====
 export type StrokeLinejoin = 'miter' | 'round' | 'bevel'
 
@@ -542,6 +545,13 @@ export interface ResolveGlyphInkInput {
   globalLinecap?: StrokeLinecap
   globalLinejoin?: StrokeLinejoin
   horizontalInkBounds?: Readonly<{ min: number; max: number }>
+  /**
+   * 가로 잉크 한계에서 자소 양끝에 비워 두는 양을 어떻게 잡나(#91, 기본 = 'ink' 안 나, `DEFAULT_HORIZONTAL_INK_ENDS`).
+   * - 'stroke-max': 양끝 모두 그 자소에서 가장 굵은 획 두께의 반(옛 동작).
+   * - 'ink': 끝마다 실제로 가운데선 밖으로 나가는 잉크만큼(안 나). butt 가로 끝은 0, 세로 획 · 둥근 끝은 두께 반, 빗금은 그 사이.
+   * - 'butt-flat': butt 가로 끝만 0, 나머지는 가장 굵은 획 두께의 반(안 다).
+   */
+  horizontalInkEnds?: HorizontalInkEnds
   /**
    * 속공간 지키기(굵기 자동 보정). 주면 굵기 400 초과에서 자소별로 획 두께를 덜 굵게 한다(`counterKeep.ts`).
    * `stemScale`: 실효 스타일의 세로줄기 배율(네모꼴 자동 보정) — 틈을 잴 때 쓴다.

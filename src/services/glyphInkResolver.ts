@@ -12,13 +12,14 @@ import type {
   MedialFamily,
 } from '../types'
 import { resolveSyllableContextualInkSafety } from '../utils/contextualInkSafety'
-import { getJamoRenderBox } from '../utils/jamoGeometry'
+import { DEFAULT_HORIZONTAL_INK_ENDS, getJamoRenderBox } from '../utils/jamoGeometry'
 import { calculateBoxes } from '../utils/layoutCalculator'
 import { familyOfSyllable, hasFamilyStrokes, strokesForFamily } from '../utils/jamoContextStrokes'
 import { easeBendForFamily } from '../utils/giyeokBendEase'
 import { counterKeepStrokeFactors, jamoOfPart } from './counterKeep'
 import { placeStemStroke } from './stemBend'
 import { alignOpenEnds } from './openEndAlign'
+import { inkInsideShiftOf } from './inkBoundShift'
 
 const DEFAULT_HORIZONTAL_INK_BOUNDS = { min: 0, max: 1 } as const
 
@@ -170,6 +171,7 @@ function resolvePartPrimitives(
     rawBox,
     input.weightMultiplier,
     input.horizontalInkBounds ?? DEFAULT_HORIZONTAL_INK_BOUNDS,
+    { mode: input.horizontalInkEnds, globalLinecap: input.globalLinecap },
   )
 
   return selected.sources.map(({ stroke: stored, channel }) => {
@@ -194,6 +196,30 @@ function resolvePartPrimitives(
       effectiveLinecap: stroke.linecap ?? input.globalLinecap ?? 'round',
       effectiveLinejoin: stroke.linejoin ?? input.globalLinejoin ?? 'round',
     }
+  })
+}
+
+/**
+ * 안 「나」(#91) 마무리: 자소마다 실제로 그릴 잉크(끝 맞추기 · 속공간 지키기 뒤, 그릴 스타일로)의 가로 끝을 재고,
+ * 가로 잉크 한계 밖이면 그 자소를 통째로 안으로 옮긴다. 가운데선에서 셈한 비움(`jamoInkEndReserve`)이
+ * 못 담는 것(곡선을 편 마지막 토막 방향, 뾰족 꺾임, 붓 모양)만 메운다. 폭은 바꾸지 않는다.
+ */
+function keepInkInsideBounds(
+  primitives: ResolvedCenterlinePrimitive<ResolvedStrokeInkSource>[],
+  input: ResolveGlyphInkInput,
+): ResolvedCenterlinePrimitive<ResolvedStrokeInkSource>[] {
+  const bounds = input.horizontalInkBounds ?? DEFAULT_HORIZONTAL_INK_BOUNDS
+  // 스타일이 없으면 둥근 붓촉(각진 끝 · 꺾임은 일자 stroker)으로 잰다.
+  const style = input.strokeStyle
+  const shiftOf = new Map<Part, number>()
+  for (const part of new Set(primitives.map((primitive) => primitive.source.part))) {
+    const shift = inkInsideShiftOf(primitives.filter((primitive) => primitive.source.part === part), bounds, style)
+    if (shift !== 0) shiftOf.set(part, shift)
+  }
+  if (shiftOf.size === 0) return primitives
+  return primitives.map((primitive) => {
+    const shift = shiftOf.get(primitive.source.part)
+    return shift === undefined ? primitive : { ...primitive, box: { ...primitive.box, x: primitive.box.x + shift } }
   })
 }
 
@@ -233,6 +259,8 @@ export function resolveGlyphInkPrimitives(
       primitives = align ? alignOpenEnds(thinned, input.strokeStyle) : thinned
     }
   }
+
+  if ((input.horizontalInkEnds ?? DEFAULT_HORIZONTAL_INK_ENDS) === 'ink') primitives = keepInkInsideBounds(primitives, input)
 
   return {
     boxes,

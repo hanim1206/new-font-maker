@@ -99,7 +99,7 @@ export function renderComponentPart(part: ComponentFitPart, faces?: ComponentFac
   // 사용자 네모꼴이면 네 변을 먼저 옮기고 그 안에서 맞춘다(`fitPartStrokes`의 `body`와 같은 순서) — 자소 사이 틈이 두께만큼 더 먹히지 않는다.
   const fit = fitOn(body ? mapFacesToDesignBody(target, body) : target)
   if (!fit.ok) return { faceErrors: [], message: fit.message }
-  const drawnBox = body ? glyphCellBoxOf(fit.fit.box, part.jamo, fit.fit.primitives.map((primitive) => primitive.stroke as StrokeDataV2), style?.weightMultiplier) : null
+  const drawnBox = body ? glyphCellBoxOf(fit.fit.box, part.jamo, fit.fit.primitives.map((primitive) => primitive.stroke as StrokeDataV2), style?.weightMultiplier, style?.linecap) : null
   const ink = inkOfComponentFit(drawnBox ? { ...fit.fit, primitives: fit.fit.primitives.map((primitive) => ({ ...primitive, box: { ...drawnBox } })) } : fit.fit, style)
   if (!ink.ok) return { faceErrors: [], message: ink.message }
   const rendered: RenderedComponentPart = { path: finalGlyphInkToSvgPath({ regions: ink.regions }, 1), faces: { ...target }, faceErrors: [] }
