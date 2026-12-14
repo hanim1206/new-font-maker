@@ -1,5 +1,6 @@
 import { CHOSEONG_LIST, JONGSEONG_LIST, JUNGSEONG_LIST } from '../data/Hangul'
-import { adoptFamilyStrokes, familyOfSyllable, wholeJamoStrokes } from '../utils/jamoContextStrokes'
+import { adoptFamilyStrokes, familyOfSyllable, hasFamilyStrokes, wholeJamoStrokes } from '../utils/jamoContextStrokes'
+import { easeBendForFamily } from '../utils/giyeokBendEase'
 import type {
   BoxConfig,
   DecomposedSyllable,
@@ -291,12 +292,37 @@ export function getRenderedStrokeTargets(
   syllable: DecomposedSyllable,
   boxes: Partial<Record<Part, BoxConfig>>
 ): RenderedStrokeTarget[] {
+  return strokeTargets(syllable, boxes, false)
+}
+
+/**
+ * 그리기(`resolveGlyphInkPrimitives`)가 실제로 긋는 획 · 칸으로 펼친다. 틈 셈 · 안전 셈이 쓴다 — 잉크 사이 거리는 그린 잉크로 재야 해서.
+ * 겨냥 · 편집은 이것을 쓰지 않는다(저장 획을 고쳐야 하니 `getRenderedStrokeTargets`). 다른 점은 하나: 계열 변형이 없는 첫닿자 ㄱ 무리는
+ * 그리기처럼 굽힘을 줄인 획(`easeBendForFamily`, 기본 세기)이다. 획 id는 저장 획과 같다.
+ */
+export function getDrawnStrokeTargets(
+  syllable: DecomposedSyllable,
+  boxes: Partial<Record<Part, BoxConfig>>
+): RenderedStrokeTarget[] {
+  return strokeTargets(syllable, boxes, true)
+}
+
+function strokeTargets(
+  syllable: DecomposedSyllable,
+  boxes: Partial<Record<Part, BoxConfig>>,
+  drawn: boolean,
+): RenderedStrokeTarget[] {
   // 닿자는 이 문맥 계열의 획 변형을 겨냥하고, 편집은 그 변형을 기본 획으로 올린 자모에 적용한다.
   const family = familyOfSyllable(syllable)
   const cho = syllable.choseong ? adoptFamilyStrokes(syllable.choseong, family) : null
   const jong = syllable.jongseong ? adoptFamilyStrokes(syllable.jongseong, family) : null
+  const choStrokes = cho ? wholeJamoStrokes(cho) : undefined
+  // 그리기(`easedChoseong`)와 같은 조건: 이 계열의 가른 벌이 없을 때만 굽힘을 줄인다.
+  const choDrawn = drawn && cho && choStrokes && syllable.choseong && !hasFamilyStrokes(syllable.choseong, family)
+    ? easeBendForFamily(cho.char, choStrokes, family)
+    : choStrokes
   const result = [
-    ...targets('CH', 'CH', cho, cho ? wholeJamoStrokes(cho) : undefined, boxes.CH),
+    ...targets('CH', 'CH', cho, choDrawn, boxes.CH),
     ...targets('JO', 'JO', jong, jong ? wholeJamoStrokes(jong) : undefined, boxes.JO),
   ]
   // 통째 상자(섞임홀자가 아님). ㅒ · ㅖ처럼 획을 세로부 칸에만 둔 홀자도 겨냥한다.
