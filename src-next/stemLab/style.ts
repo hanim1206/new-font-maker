@@ -183,7 +183,8 @@ function stackSplit(stems: Stem[], isUp: (s: Stem) => boolean, isDown: (s: Stem)
   }))
   const grow = b2 > b
   // t = 나눔 줄을 끈 만큼 중 얼마나 쓰나(1 = 다)
-  const stretch = (s: Stem, t: number) => { const c = b + (b2 - b) * t; return grow ? mapPts(s, ([x, y]) => [x, lo + (y - lo) * (c - lo) / ((b - lo) || 1)]) : mapPts(s, ([x, y]) => [x, hi - (hi - y) * (hi - c) / ((hi - b) || 1)]) }
+  // 커지는 쪽은 나눔 줄 양쪽을 따로 늘이고 줄임(나눔 줄 너머로 뻗은 줄기 — 퀴 ㅟ 기둥 — 가 칸 밖으로 나가지 않게)
+  const stretch = (s: Stem, t: number) => { const c = b + (b2 - b) * t; return mapPts(s, ([x, y]) => [x, slide(y, lo, b, hi, c)]) }
   const squash = (s: Stem, k: number) => grow ? mapPts(s, ([x, y]) => [x, hi - (hi - y) * k]) : mapPts(s, ([x, y]) => [x, lo + (y - lo) * k])
   const bigs = grow ? ups : downs, smalls = grow ? downs : ups
   const fits = (k: number, t: number) => {
@@ -235,7 +236,10 @@ function split(input: readonly Stem[], st: GlyphStyle): Stem[] {
         if (roomy(top.x0, b, top.x1)) stems = stems.map((s) => isJO(s) ? s : mapPts(s, ([x, y]) => [slide(x, top.x0, b, top.x1, b2), y]))
       } else {
         const b = (ch.y1 + Math.max(ch.y1, ju.y0)) / 2, b2 = b + st.splitX * SPLIT * (top.y1 - top.y0)
-        if (roomy(top.y0, b, top.y1)) stems = stackSplit(stems, isCH, isJU, top.y0, b, top.y1, b2)
+        // 섞임 홀자(퀴 과)는 가로 쪽만 닿자 아래 「받침처럼」 위아래로 나눔, 세로 쪽(기둥)은 그대로(하니무스 12-15)
+        const mixed = stems.some((s) => s.tag.startsWith('JU_H')) && stems.some((s) => s.tag.startsWith('JU_V'))
+        const low = mixed ? (s: Stem) => s.tag.startsWith('JU_H') : isJU
+        if (roomy(top.y0, b, top.y1)) stems = stackSplit(stems, isCH, low, top.y0, b, top.y1, b2)
       }
     }
   }
@@ -256,7 +260,17 @@ function balance(input: readonly Stem[], st: GlyphStyle): Stem[] {
   const sizeFloor = (pick: (s: Stem) => boolean) => { const g = stems.filter(pick); return Math.max(parFloor(g, 0), parFloor(g, 1)) }
   if (st.cho !== 1 || st.choX || st.choY) around(isCH, st.cho < 1 ? Math.max(st.cho, sizeFloor(isCH)) : st.cho, st.choX / U, st.choY / U)
   if (st.jong !== 1 || st.jongX || st.jongY) around(isJO, st.jong < 1 ? Math.max(st.jong, sizeFloor(isJO)) : st.jong, st.jongX / U, st.jongY / U)
-  if (st.ju !== 1) around(isJU, Math.max(st.ju, pillarFloor(stems)))
+  if (st.ju < 1) around(isJU, Math.max(st.ju, pillarFloor(stems)))
+  else if (st.ju > 1) {
+    // 홀자를 키울 때 글자 칸 위아래는 안 넘게(하니무스 12-15 「퀴: 홀자를 옆으로 키우니 높이가 올라가 칸을 뚫음」):
+    // 가로는 그대로 키우고, 세로는 칸 키 안에서만 · 넘치면 칸 안으로 밀어 넣음. 세로 홀자 · 섞임은 키가 이미 칸만 해서 옆으로만 커짐
+    const all = boxOf(stems), b = boxOf(stems.filter(isJU))
+    if (all && b) {
+      const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2, ky = Math.max(1, Math.min(st.ju, (all.y1 - all.y0) / ((b.y1 - b.y0) || 1)))
+      const y0 = cy + (b.y0 - cy) * ky, y1 = cy + (b.y1 - cy) * ky, dy = y0 < all.y0 ? all.y0 - y0 : y1 > all.y1 ? all.y1 - y1 : 0
+      stems = stems.map((s) => isJU(s) ? mapPts(s, ([x, y]) => [cx + (x - cx) * st.ju, cy + (y - cy) * ky + dy]) : s)
+    }
+  }
   // 홀자 자리는 세로 쪽 · 가로 쪽 따로(하니무스 12-15): 섞임은 JU_V · JU_H 꼬리표로, 홑 홀자는 가장 긴 줄기 방향으로 가름
   if (st.juX || st.juY || st.juHX || st.juHY) {
     const ju = stems.filter(isJU)
@@ -777,14 +791,19 @@ export function nibEnds(ink: MultiPolygon, stems: readonly Stem[], nib: number, 
       k = Math.max(-1.5 * h, Math.min(1.5 * h, k))
       // 굴림(촉 모양): 끝 꼴의 두 귀를 제 반 두께 × corner로(줄기마다 제 두께 기준, 1 = 반원) — 비스듬한 끝도 같이 굴림
       const r = Math.min(1, corner) * h * 0.98
-      const m = Math.abs(k) + r + 0.004
-      const at = (a: number, b: number): Vec => [E[0] + d[0] * a + n[0] * b, E[1] + d[1] * a + n[1] * b]
+      // 기울인 끝은 원래 끝보다 길게 나가지 않음(하니무스 12-15 「촉 각도를 바꿔도 닿자가 홀자를 침범하지 않게」 · 맺 ㅐ 기둥 끝이 ㅈ을 끊음):
+      // 먼 귀가 원래 끝 자리, 가까운 귀는 그만큼 안쪽
+      const sh = Math.abs(k)
+      const m = 2 * Math.abs(k) + r + 0.004
+      const at = (a: number, b: number): Vec => [E[0] + d[0] * (a - sh) + n[0] * b, E[1] + d[1] * (a - sh) + n[1] * b]
       const H = h * 1.02
-      const box: MultiPolygon = [[[at(-m, -H), at(m + 0.004, -H), at(m + 0.004, H), at(-m, H), at(-m, -H)]]]
+      const box: MultiPolygon = [[[at(-m + sh, -H), at(m + 0.004, -H), at(m + 0.004, H), at(-m + sh, H), at(-m + sh, -H)]]]
       const others = stems.filter((y) => y !== s)
       const piece = others.length ? intersection(drawStems(others, { joins: true }).ink, box) : []
-      // 다른 줄기와 겹친 끝(ㄱ 모서리처럼 따로 그은 두 획이 만나는 곳)은 건드리지 않음
-      if (mpArea(piece) > 0.15 * h * h) continue
+      // 다른 줄기와 겹친 끝(ㄱ 모서리처럼 따로 그은 두 획이 만나는 곳)은 건드리지 않음 — 이 줄기 잉크와 실제로 겹친 만큼만 셈
+      // (하니무스 12-15 「틈 0%면 둥글던 줄기 끝이 일자」: 옆 자소 잉크가 네모 안에 들어오기만 해도 건너뛰었음)
+      const touching = piece.length ? intersection(piece, drawStems([s], { joins: false }).ink) : []
+      if (mpArea(touching) > 0.15 * h * h) continue
       cut.push(box[0])
       if (piece.length) keep.push(piece)
       const back = m + 1.5 * h
