@@ -116,3 +116,6 @@
 .infoShot[data-on] { border-color: rgb(var(--color-foreground)); color: rgb(var(--color-foreground)); }
 /* 휠 줄 글자는 한 줄(넘치면 …) */
 .rail [role=option] > span { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.penTiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.penTiles .endTile { padding: 6px 2px; gap: 2px; font-size: var(--font-11); }
+.penTiles .endTile svg { height: 26px; }

@@ -33,10 +33,12 @@ export interface GlyphStyle {
   serif: SerifKind
   /** 납작 붓 촉 0~0.8(0 = 둥근 촉, 방향 상관없이 같은 두께) */
   nib: number
+  /** 뾰족한 펜의 뾰족함 0~1(끝 가늘어지는 길이 · 끝 두께) */
+  sharp: number
   /** 붓 촉 각도(도, 가로에서 시계 반대로 +). 줄기가 이 방향으로 가면 가늘고, 직각으로 가면 굵다 */
   nibAngle: number
 }
-export const PLAIN_STYLE: GlyphStyle = { end: 'flat', slant: 0, width: 1, contrast: 0, rough: 0, bleed: 0, beam: 0, pillar: 0, double: 0, serif: 'none', nib: 0, nibAngle: 30 }
+export const PLAIN_STYLE: GlyphStyle = { end: 'flat', slant: 0, width: 1, contrast: 0, rough: 0, bleed: 0, beam: 0, pillar: 0, double: 0, serif: 'none', nib: 0, nibAngle: 30, sharp: 0.5 }
 
 type Vec = [number, number]
 const U = 1000
@@ -152,14 +154,15 @@ export function styleBase(input: readonly Stem[], st: GlyphStyle): Stem[] {
 }
 
 /** ① 날카로운 끝: 열린 끝 쪽 30%를 15%까지 가늘게(이어진 끝은 그대로) */
-export function sharpenEnds(stems: readonly Stem[]): Stem[] {
+export function sharpenEnds(stems: readonly Stem[], sharp = 0.5): Stem[] {
+  const frac = 0.15 + 0.35 * sharp, tip = 0.45 - 0.4 * sharp
   return stems.map((s): Stem => {
     if (s.closed || (s.rel.head !== null && s.rel.tail !== null)) return s
     const P = s.points as Vec[]
     const arc = [0]
     for (let i = 1; i < P.length; i++) arc.push(arc[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]))
     const L = arc[arc.length - 1] || 1
-    const ease = (x: number) => { const t = Math.max(0, Math.min(1, x / 0.3)); return 0.15 + 0.85 * Math.sin((t * Math.PI) / 2) }
+    const ease = (x: number) => { const t = Math.max(0, Math.min(1, x / frac)); return tip + (1 - tip) * Math.sin((t * Math.PI) / 2) }
     const widths = P.map((_, i) => {
       const f = arc[i] / L
       let k = 1
