@@ -290,10 +290,9 @@ function makeGlyph(avg: Stem[], bends: DrawnBends, thick: number, gap: number, m
 
 /**
  * 펜 하나(하니무스 12-15 「다 하자」): 이어지는 값 넷 = 촉 모양(네모 0 ~ 둥근 1) · 납작함 · 촉 각도(+따라 돎) · 압력.
- * 네모 · 둥근 · 뾰족 · 납작 = 프리셋(누르면 그 값으로 막대가 바뀜). 뾰족 = 끝으로 갈수록 압력이 빠짐. 값 모두 [임시]
+ * 프리셋 단추는 뺌(하니무스 12-15), 뾰족은 압력 끝을 줄여 만든다. 값 모두 [임시]
  */
-type Pen = 'square' | 'round' | 'pointed' | 'nib'
-const TAPER_PTS: PressPt[] = [{ t: 0, k: 1 }, { t: 0.55, k: 1 }, { t: 1, k: 0.3 }]
+const sameVal = (a: unknown, b: unknown) => Array.isArray(a) && Array.isArray(b) ? a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) < 1e-3) : a === b
 /**
  * 굵기마다 압력이 넘지 못하는 두께 몫(하니무스 12-15 「각 두께별로 min max 두께가 있어야」) [임시]:
  * 평균 글자 줄기 두께(u) 한 굵기 아래의 가장 얇은 줄기 ~ 한 굵기 위의 가장 두꺼운 줄기를 이 굵기 가운데값으로 나눈 몫.
@@ -307,17 +306,6 @@ const pressBounds = (w: number): [number, number] => {
   const hi = w < 900 ? STEM_T[w + 100][2] : STEM_T[900][2] * 1.1
   return [Math.round(lo / mid * 100) / 100, Math.round(hi / mid * 100) / 100]
 }
-/** 뾰족 = 가로 · 세로 압력이 끝으로 빠짐(taper), 다른 펜은 압력 그대로 */
-const PEN_PRESETS: { id: Pen; label: string; path: string; patch: Partial<GlyphStyle>; taper?: boolean }[] = [
-  { id: 'square', label: '네모', path: 'M0 14H62V34H0Z', patch: { end: 'flat', corner: 0, nib: 0 } },
-  { id: 'round', label: '둥근', path: 'M0 14H52A10 10 0 0 1 52 34H0Z', patch: { end: 'round', corner: 1, nib: 0 } },
-  { id: 'pointed', label: '뾰족', path: 'M0 14H34C50 14 62 21 76 24C62 27 50 34 34 34H0Z', patch: { end: 'flat', corner: 0, nib: 0 }, taper: true },
-  { id: 'nib', label: '납작', path: 'M0 14H46L62 34H0Z', patch: { end: 'flat', corner: 0, nib: 0.6, nibAngle: 30, nibFollow: 0.2, contrast: 0 } },
-]
-const sameVal = (a: unknown, b: unknown) => Array.isArray(a) && Array.isArray(b) ? a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) < 1e-3) : a === b
-const samePts = (a: readonly PressPt[], b: readonly PressPt[]) => a.length === b.length && a.every((p, i) => Math.abs(p.t - b[i].t) < 1e-3 && Math.abs(p.k - b[i].k) < 1e-3)
-const penOf = (st: GlyphStyle, pts: Record<PressKind, PressPt[]>): Pen | null => PEN_PRESETS.find((p) => (Object.keys(p.patch) as (keyof GlyphStyle)[]).every((k) => sameVal(st[k], p.patch[k]))
-  && samePts(pts.press, p.taper ? TAPER_PTS : FLAT_PTS) && samePts(pts.pressV, p.taper ? TAPER_PTS : FLAT_PTS) && samePts(pts.pressO, FLAT_PTS))?.id ?? null
 /** 꼴 바꾸기 단추 여섯: 고른 하나의 막대만 아래 한 줄에(높이가 안 바뀌게) */
 const KNOBS: { id: keyof GlyphStyle; stage: 'tool' | 'form'; label: string; hint: string; tid: string; min: number; max: number; step: number; scale: number; show: (v: number) => string; marks?: number[]; info?: string; sample?: string }[] = [
   { id: 'end', stage: 'tool', label: '맺음', hint: '맺음 · 획 끝', tid: 'end', min: 0, max: 0, step: 1, scale: 1, show: String },
@@ -505,7 +493,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
   const [seed, setSeed] = useState(0)
   // 붓 스펙트럼 0 곧게 · 1 살짝 휨 · 2 물결 · 3 흔들림(사이 값은 섞음), 주사위 = seed+1(같은 자리 다른 파장 · 세기)
   const [spec, setSpec] = useState(0)
-  const [lastNib, setLastNib] = useState(0.6)
+  const lastNib = 0.6
   // 압력 점토 판 영향 범위(반폭, 획 길이 몫)
   const [pressKind, setPressKind] = useState<PressKind>('press')
   // 압력 동그라미(줄기 셋마다) → st.press* 표본. 굵기가 바뀌면 그 굵기 한도로 다시 맞춤
@@ -718,22 +706,8 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
           </Field>
         </div>}
       </>
-      case 'pen': {
-        // 펜 촉: 프리셋 넷(누르면 아래 막대 값이 바뀜) + 이어지는 값(촉 모양 · 납작함) + 획 대비
-        const pen = penOf(st, pressPts)
-        return <>
-          <div className={styles.penTiles} role="radiogroup" aria-label="펜 프리셋">
-            {PEN_PRESETS.map((x) => <Pressable key={x.id} role="radio" aria-checked={pen === x.id} className={styles.endTile} data-on={pen === x.id || undefined}
-              onClick={() => { if (st.nib) setLastNib(st.nib); const lane = x.taper ? TAPER_PTS : FLAT_PTS; setPressPts({ press: lane, pressV: lane, pressO: FLAT_PTS }, { ...st, ...x.patch }) }} data-testid={`stem-pen-${x.id}`}>
-              <svg viewBox="0 0 80 48" aria-hidden="true"><path d={x.path} fill="currentColor" /></svg>
-              <span>{x.label}</span>
-            </Pressable>)}
-          </div>
-          {knobRange('corner')}
-          {knobRange('nib')}
-          {knobRange('contrast')}
-        </>
-      }
+      // 펜 촉: 막대만(하니무스 12-15 「프리셋 단추 없애고 촉 모양 · 납작함 · 획 대비만」). 뾰족(끝 가늘게)은 같은 무리 「압력」에서 끝 동그라미를 줄여 만든다
+      case 'pen': return <>{knobRange('corner')}{knobRange('nib')}{knobRange('contrast')}</>
       case 'angle': return <>{knobRange('nibAngle')}{knobRange('nibFollow')}</>
       case 'press': return <>
         {/* 가로 · 세로 · 동그라미 따로(하니무스 12-15 「가로 세로 다르게, ㅇ ㅎ는?」): 동그라미는 꼭대기에서 왼쪽으로 한 바퀴를 편 띠 */}

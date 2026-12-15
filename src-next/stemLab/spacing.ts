@@ -33,8 +33,8 @@ export function jamoGroups(stems: readonly Stem[]): Stem[][] {
  */
 export type JamoKind = 'cho' | 'vowelH' | 'vowelV' | 'jong'
 export const FRONT_RULES: { front: JamoKind; back: JamoKind; why: string }[] = [
-  // 하니무스 12-15: 닿자와 가로 홀자(ㅗ ㅛ ㅜ ㅠ ㅡ, 섞임 홀자의 가로 쪽 포함)가 만나면 가로 홀자가 위
-  { front: 'vowelH', back: 'cho', why: '닿자 · 가로 홀자 → 가로 홀자가 앞' },
+  // 하니무스 12-15(「가로 홀자가 위」를 뒤집음, 도 · 토를 보고): 닿자와 가로 홀자(ㅗ ㅛ ㅜ ㅠ ㅡ, 섞임 홀자의 가로 쪽 포함)가 만나면 닿자가 앞, 가로 홀자가 깎임
+  { front: 'cho', back: 'vowelH', why: '닿자 · 가로 홀자 → 닿자가 앞' },
 ]
 const lenOfPts = (P: readonly Vec[]) => { let L = 0; for (let i = 1; i < P.length; i++) L += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); return L }
 /** 자소 묶음이 무엇인지(여럿일 수 있음: 섞임 홀자 = 가로 · 세로 둘 다) */
