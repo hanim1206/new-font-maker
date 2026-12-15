@@ -128,8 +128,8 @@ const shift = (mp: MultiPolygon, dx: number, dy: number): MultiPolygon =>
 
 /** 이만큼(em) 안이면 닿은 것으로 본다 */
 const TOUCH_TOL = 0.002
-/** 흰 선 폭 = 틈의 절반: 화의 ㅗ 짧은기둥처럼 짧은 획이 통째로 지워지지 않게 [임시] */
-const LINE_K = 0.5
+/** 흰 선 폭 = 틈 그대로(하니무스 12-15: 자소 사이 흰 선 = 한 자소 안 최소 틈) */
+const LINE_K = 1
 const PUSH_MAX = 0.08
 const PUSH_STEP = 0.002
 

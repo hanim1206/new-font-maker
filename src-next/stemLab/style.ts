@@ -63,6 +63,9 @@ export interface GlyphStyle {
   /** 홀자 · 받침 자리 옮김(u): 가로 + 오른쪽 · 세로 + 아래 */
   juX: number
   juY: number
+  /** 가로 홀자(보) 자리 — juX · juY는 세로 홀자(기둥) 자리. 섞임 홀자는 두 쪽을 따로 옮김 */
+  juHX: number
+  juHY: number
   jongX: number
   jongY: number
   /** 촉이 획 방향을 따라 도는 몫 0~1(0 = 늘 같은 각, 1 = 획 방향만큼 돎) */
@@ -82,7 +85,7 @@ export interface GlyphStyle {
 /** 압력 표본 수(처음 · 끝 포함) */
 export const PRESS_N = 21
 export const FLAT_PRESS: number[] = Array.from({ length: PRESS_N }, () => 1)
-export const PLAIN_STYLE: GlyphStyle = { end: 'flat', slant: 0, width: 1, contrast: 0, rough: 0, bleed: 0, beam: 0, beam2: 0, beamGap: 0, pillar: 0, double: 0, serifHead: 'none', serifTail: 'none', serifSize: 0.5, serifLen: 0.5, juX: 0, juY: 0, jongX: 0, jongY: 0, nibFollow: 0, press: FLAT_PRESS, pressV: FLAT_PRESS, pressO: FLAT_PRESS, nib: 0, nibAngle: 30, sharp: 0.5, cho: 1, jong: 1, splitX: 0, splitY: 0, ju: 1, choX: 0, choY: 0, corner: 0, pillarAlign: 0, waist: 0 }
+export const PLAIN_STYLE: GlyphStyle = { end: 'flat', slant: 0, width: 1, contrast: 0, rough: 0, bleed: 0, beam: 0, beam2: 0, beamGap: 0, pillar: 0, double: 0, serifHead: 'none', serifTail: 'none', serifSize: 0.5, serifLen: 0.5, juX: 0, juY: 0, juHX: 0, juHY: 0, jongX: 0, jongY: 0, nibFollow: 0, press: FLAT_PRESS, pressV: FLAT_PRESS, pressO: FLAT_PRESS, nib: 0, nibAngle: 30, sharp: 0.5, cho: 1, jong: 1, splitX: 0, splitY: 0, ju: 1, choX: 0, choY: 0, corner: 0, pillarAlign: 0, waist: 0 }
 
 type Vec = [number, number]
 const U = 1000
@@ -167,7 +170,44 @@ function balance(input: readonly Stem[], st: GlyphStyle): Stem[] {
   // 자리 패드는 화면 방향 그대로(하니무스 12-15: 축을 맞바꾸니 「조」에서 끈 쪽과 반대로 감)
   if (st.cho !== 1 || st.choX || st.choY) around(isCH, st.cho, st.choX / U, st.choY / U)
   if (st.jong !== 1 || st.jongX || st.jongY) around(isJO, st.jong, st.jongX / U, st.jongY / U)
-  if (st.ju !== 1 || st.juX || st.juY) around(isJU, st.ju, st.juX / U, st.juY / U)
+  if (st.ju !== 1) around(isJU, st.ju)
+  // 홀자 자리는 세로 쪽 · 가로 쪽 따로(하니무스 12-15): 섞임은 JU_V · JU_H 꼬리표로, 홑 홀자는 가장 긴 줄기 방향으로 가름
+  if (st.juX || st.juY || st.juHX || st.juHY) {
+    const ju = stems.filter(isJU)
+    const tagged = ju.some((s) => s.tag.startsWith('JU_H') || s.tag.startsWith('JU_V'))
+    let wide = false
+    if (!tagged) {
+      let hx = 0, vy = 0
+      for (const s of ju) {
+        if (s.closed) continue
+        const P = s.points, a = P[0], b = P[P.length - 1], L = Math.hypot(b[0] - a[0], b[1] - a[1])
+        if (Math.abs(b[0] - a[0]) >= Math.abs(b[1] - a[1])) hx = Math.max(hx, L); else vy = Math.max(vy, L)
+      }
+      wide = hx > vy
+    }
+    const isH = (s: Stem) => tagged ? s.tag.startsWith('JU_H') : wide
+    const half = (s: Stem) => (typeof s.thickness === 'number' ? s.thickness : Math.max(...s.thickness)) / 2
+    const lowOf = (ss: Stem[]) => Math.max(...ss.flatMap((s) => s.points.map((p) => p[1] + half(s))))
+    const topOf = (ss: Stem[]) => Math.min(...ss.flatMap((s) => s.points.map((p) => p[1] - half(s))))
+    const flat = (s: Stem) => { const P = s.points, a = P[0], b = P[P.length - 1]; return !s.closed && Math.abs(b[0] - a[0]) >= Math.abs(b[1] - a[1]) }
+    const cho = stems.filter(isCH), bo = ju.filter((s) => isH(s) && flat(s))
+    const choLow0 = cho.length ? lowOf(cho) : 0, boTop0 = bo.length ? topOf(bo) : 0
+    stems = stems.map((s) => {
+      if (!isJU(s)) return s
+      const dx = (isH(s) ? st.juHX : st.juX) / U, dy = (isH(s) ? st.juHY : st.juY) / U
+      return dx || dy ? mapPts(s, ([x, y]) => [x + dx, y + dy]) : s
+    })
+    // 보를 올려도 닿자가 보 아래로 삐져나오지 않게(하니무스 12-15): 보가 닿자 밑에 있으면 닿자 아래 끝이
+    // 원래 사이(겹쳐 있었으면 그만큼)를 지켜 보 위에서 멈추도록 닿자를 위 끝 기준으로 세로로 줄임
+    if (cho.length && bo.length && boTop0 >= (topOf(cho) + choLow0) / 2) {
+      const boTop = topOf(stems.filter((s) => isJU(s) && isH(s) && flat(s))), keep = boTop0 - choLow0
+      const choNow = stems.filter(isCH), top = topOf(choNow), low = lowOf(choNow), want = boTop - keep
+      if (low > want && want > top + 0.05) {
+        const k = (want - top) / (low - top)
+        stems = stems.map((s) => isCH(s) ? mapPts(s, ([x, y]) => [x, top + (y - top) * k]) : s)
+      }
+    }
+  }
   return stems
 }
 

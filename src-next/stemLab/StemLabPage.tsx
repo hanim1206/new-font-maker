@@ -327,6 +327,8 @@ const KNOBS: { id: keyof GlyphStyle; stage: 'tool' | 'form'; label: string; hint
   { id: 'choX', stage: 'form', label: '닿자 가로', hint: '닿자 가로 자리', tid: 'cho-x', min: -60, max: 60, step: 1, scale: 1, show: (v) => `${Math.round(v) > 0 ? '+' : ''}${Math.round(v)}u`, info: '닿자를 왼쪽(−) · 오른쪽(+)으로 옮겨요.', sample: '가' },
   { id: 'juX', stage: 'form', label: '홀자 가로', hint: '홀자 가로 자리', tid: 'ju-x', min: -60, max: 60, step: 1, scale: 1, show: (v) => `${Math.round(v)}u` },
   { id: 'juY', stage: 'form', label: '홀자 세로', hint: '홀자 세로 자리', tid: 'ju-y', min: -60, max: 60, step: 1, scale: 1, show: (v) => `${Math.round(v)}u` },
+  { id: 'juHX', stage: 'form', label: '가로 홀자 가로', hint: '가로 홀자 가로 자리', tid: 'juh-x', min: -60, max: 60, step: 1, scale: 1, show: (v) => `${Math.round(v)}u` },
+  { id: 'juHY', stage: 'form', label: '가로 홀자 세로', hint: '가로 홀자 세로 자리', tid: 'juh-y', min: -60, max: 60, step: 1, scale: 1, show: (v) => `${Math.round(v)}u` },
   { id: 'jongX', stage: 'form', label: '받침 가로', hint: '받침 가로 자리', tid: 'jong-x', min: -60, max: 60, step: 1, scale: 1, show: (v) => `${Math.round(v)}u` },
   { id: 'jongY', stage: 'form', label: '받침 세로', hint: '받침 세로 자리', tid: 'jong-y', min: -60, max: 60, step: 1, scale: 1, show: (v) => `${Math.round(v)}u` },
   { id: 'choY', stage: 'form', label: '닿자 세로', hint: '닿자 세로 자리', tid: 'cho-y', min: -60, max: 60, step: 1, scale: 1, show: (v) => `${Math.round(v) > 0 ? '+' : ''}${Math.round(v)}u`, info: '닿자를 위(−) · 아래(+)로 옮겨요.', sample: '가' },
@@ -359,7 +361,7 @@ const ITEMS: ItemDef[] = [
   { id: 'waist', group: 'form', label: '무게 중심', keys: ['waist'], sample: { char: '가', patch: { waist: 60 } } },
   { id: 'twin', group: 'form', label: '쌍닿자', keys: ['double'], sample: { char: '까', patch: { double: 0.3 } } },
   // 자소 자리 = 패드 하나 + 닿자 · 홀자 · 받침 탭
-  { id: 'pos', group: 'form', label: '자소 자리', keys: ['choX', 'choY', 'juX', 'juY', 'jongX', 'jongY'], sample: { char: '각', patch: { choY: 50, jongX: 60 } } },
+  { id: 'pos', group: 'form', label: '자소 자리', keys: ['choX', 'choY', 'juX', 'juY', 'juHX', 'juHY', 'jongX', 'jongY'], sample: { char: '각', patch: { choY: 50, jongX: 60 } } },
   { id: 'beam', group: 'form', label: '홀자 보', keys: ['beam', 'beam2', 'beamGap'], sample: { char: '가', patch: { beam: -70 } } },
   { id: 'pillar', group: 'form', label: '짧은 기둥', keys: ['pillar', 'pillarAlign'], sample: { char: '개', patch: { pillar: 0.35 } } },
   // 도구 첫 줄 = 펜(촉 · 각도 · 압력 · 부리), 둘째 줄 = 휨 · 질감 · 틈 · 그리드(맨 끝)
@@ -394,8 +396,8 @@ const MIDS: Mid[] = [
 ]
 const STEM_MID: Mid = { id: 'stem', group: 'form', label: '줄기', items: ['stem'] }
 const midOf = (it: Item) => MIDS.find((m) => m.items.includes(it)) ?? STEM_MID
-type PosKind = 'cho' | 'ju' | 'jong'
-const POS_KINDS: { id: PosKind; label: string }[] = [{ id: 'cho', label: '닿자' }, { id: 'ju', label: '홀자' }, { id: 'jong', label: '받침' }]
+type PosKind = 'cho' | 'ju' | 'juH' | 'jong'
+const POS_KINDS: { id: PosKind; label: string }[] = [{ id: 'cho', label: '닿자' }, { id: 'ju', label: '세로 홀자' }, { id: 'juH', label: '가로 홀자' }, { id: 'jong', label: '받침' }]
 const SERIF_MODES: { id: SerifMode; label: string }[] = [{ id: 'none', label: '끔' }, { id: 'add', label: '얹기' }, { id: 'twist', label: '틀기' }]
 /** 막대가 아닌 칸 설명(글자 그림 없이 한 줄) */
 const NOTE_INFO: Record<string, { label: string; info: string }> = {
@@ -745,7 +747,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
       </>
       case 'pos': {
         // 자소 자리 하나(닿자 · 홀자 · 받침 탭 + 가로 · 세로 패드)
-        const kx = `${posKind}X` as 'choX' | 'juX' | 'jongX', ky = `${posKind}Y` as 'choY' | 'juY' | 'jongY'
+        const kx = `${posKind}X` as 'choX' | 'juX' | 'juHX' | 'jongX', ky = `${posKind}Y` as 'choY' | 'juY' | 'juHY' | 'jongY'
         return <>
           <ChoiceGroup variant="segment" aria-label="옮길 자소">
             {POS_KINDS.map((k) => <ChoiceItem key={k.id} checked={posKind === k.id} onClick={() => setPosKind(k.id)} data-testid={`stem-pos-${k.id}`}>{k.label}</ChoiceItem>)}
