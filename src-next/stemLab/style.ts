@@ -462,8 +462,8 @@ export function nibStems(stems: readonly Stem[], nib: number, angleDeg: number, 
 export function roundCorners(ink: MultiPolygon, stems: readonly Stem[], corner: number): MultiPolygon {
   if (corner <= 0 || !ink.length) return ink
   const thin = Math.min(...stems.map((s) => s.closed ? Math.min(...s.thickness, s.ring?.tx ?? 1, s.ring?.ty ?? 1) : Math.min(s.thickness, ...(s.widths ?? []))))
-  // 처음 구간이 확 바뀌지 않게 완만한 곡선(하니무스 12-15 「촉 모양 변화가 너무 극적」) [임시]
-  const r = Math.pow(corner, 1.8) * 0.45 * (Number.isFinite(thin) ? thin : 0.06)
+  // 모서리 굴림은 고르게(끝 굴림은 roundEnds가 줄기마다 따로) — 하니무스 12-15 「촉 모양 변화」
+  const r = corner * 0.45 * (Number.isFinite(thin) ? thin : 0.06)
   if (r <= 0) return ink
   const paths = ink.flatMap((poly) => poly.map((ring) => ring.slice(0, -1).map(([x, y]) => ({ x, y }))))
   // 먼저 아주 조금 부풀려 둥근 끝 원과 몸통 사이 실금을 메운다: 안 메우면 줄였다 늘릴 때 실금이 턱 · 끊김으로 커졌다
@@ -516,12 +516,65 @@ export function nibEnds(ink: MultiPolygon, stems: readonly Stem[], nib: number, 
       const at = (a: number, b: number): Vec => [E[0] + d[0] * a + n[0] * b, E[1] + d[1] * a + n[1] * b]
       const H = h * 1.02
       const box: MultiPolygon = [[[at(-m, -H), at(m + 0.004, -H), at(m + 0.004, H), at(-m, H), at(-m, -H)]]]
-      cut.push(box[0])
       const others = stems.filter((y) => y !== s)
-      if (others.length) keep.push(intersection(drawStems(others, { joins: true }).ink, box))
+      const piece = others.length ? intersection(drawStems(others, { joins: true }).ink, box) : []
+      // 다른 줄기와 겹친 끝(ㄱ 모서리처럼 따로 그은 두 획이 만나는 곳)은 건드리지 않음
+      if (mpArea(piece) > 0.15 * h * h) continue
+      cut.push(box[0])
+      if (piece.length) keep.push(piece)
       add.push([[at(-m, -h), at(-k, -h), at(k, h), at(-m, h), at(-m, -h)]])
     }
   }
   if (!cut.length) return ink
   return union(difference(ink, union(cut[0], ...cut.slice(1))), ...add, ...keep.filter((k) => k.length))
+}
+
+/**
+ * 획 끝 굴림(하니무스 12-15 「0~89는 거의 네모인데 100에서 확 둥글어짐」): 열린 끝마다 제 반 두께 × corner 반지름으로 귀를 굴림.
+ * corner 1 = 반원 끝. 줄기마다 제 두께 기준이라 굵은 줄기도 같은 몫만큼 둥글어짐. 모서리 · 다른 줄기가 와 닿는 끝은 그대로
+ */
+export function roundEnds(ink: MultiPolygon, stems: readonly Stem[], corner: number, skipHead: boolean, skipTail: boolean): MultiPolygon {
+  if (corner <= 0 || !ink.length) return ink
+  const cut: MultiPolygon = [], add: MultiPolygon = [], keep: MultiPolygon[] = []
+  for (const s of stems) {
+    if (s.closed || s.points.length < 2) continue
+    const P = s.points as Vec[]
+    for (const [end, idx, ref] of [['head', 0, 1], ['tail', P.length - 1, P.length - 2]] as const) {
+      if ((end === 'head' ? skipHead : skipTail) || s.rel[end] !== null) continue
+      const p = P[idx], h = (s.widths?.[idx] ?? s.thickness) / 2
+      if (stems.some((y) => y !== s && !y.closed && (['head', 'tail'] as const).some((e2) => {
+        if (y.rel[e2] !== s.n) return false
+        const q = y.points[e2 === 'head' ? 0 : y.points.length - 1] as Vec
+        return Math.hypot(q[0] - p[0], q[1] - p[1]) <= h + y.thickness / 2 + 0.01
+      }))) continue
+      const L = Math.hypot(p[0] - P[ref][0], p[1] - P[ref][1]) || 1
+      const d: Vec = [(p[0] - P[ref][0]) / L, (p[1] - P[ref][1]) / L], n: Vec = [-d[1], d[0]]
+      const c = s.cap[end === 'head' ? 0 : 1]
+      const E: Vec = [p[0] + d[0] * c, p[1] + d[1] * c]
+      const r = Math.min(1, corner) * h
+      const at = (a: number, b: number): Vec => [E[0] + d[0] * a + n[0] * b, E[1] + d[1] * a + n[1] * b]
+      const m = r + 0.003, H = h * 1.02
+      const box: MultiPolygon = [[[at(-m, -H), at(0.006, -H), at(0.006, H), at(-m, H), at(-m, -H)]]]
+      const others = stems.filter((y) => y !== s)
+      const piece = others.length ? intersection(drawStems(others, { joins: true }).ink, box) : []
+      if (mpArea(piece) > 0.15 * h * h) continue
+      cut.push(box[0])
+      if (piece.length) keep.push(piece)
+      // 끝 모양: 네모 끝의 두 귀를 반지름 r로 굴린 꼴
+      const ring: Vec[] = [at(-m, -h), at(-r, -h)]
+      const N = 10
+      for (let i = 1; i <= N; i++) { const t = (Math.PI / 2) * (i / N); ring.push(at(-r + r * Math.sin(t), -(h - r) - r * Math.cos(t))) }
+      for (let i = 0; i <= N; i++) { const t = (Math.PI / 2) * (i / N); ring.push(at(-r + r * Math.cos(t), (h - r) + r * Math.sin(t))) }
+      ring.push(at(-m, h), at(-m, -h))
+      add.push([ring])
+    }
+  }
+  if (!cut.length) return ink
+  return union(difference(ink, union(cut[0], ...cut.slice(1))), ...add, ...keep.filter((k) => k.length))
+}
+
+function mpArea(mp: MultiPolygon): number {
+  let A = 0
+  for (const poly of mp) poly.forEach((ring, i) => { let a = 0; for (let j = 0; j < ring.length - 1; j++) a += ring[j][0] * ring[j + 1][1] - ring[j + 1][0] * ring[j][1]; A += (i === 0 ? 1 : -1) * Math.abs(a / 2) })
+  return A
 }

@@ -25,7 +25,7 @@ import { loadAvg, WEIGHTS, type Weight } from './data'
 import { closeLoop } from './closeLoop'
 import { applyEdits, type StemEdit, type StemEdits } from './editStems'
 import { choOf, familyOf, reaches, spreadEdits, type Scope } from './family'
-import { FLAT_PRESS, nibEnds, nibStems, PLAIN_STYLE, pressStems, roundCorners, serifs, styleBase, textureInk, type GlyphStyle, type SerifMode } from './style'
+import { FLAT_PRESS, nibEnds, nibStems, roundEnds, PLAIN_STYLE, pressStems, roundCorners, serifs, styleBase, textureInk, type GlyphStyle, type SerifMode } from './style'
 import { ClayPad } from './ClayPad'
 import { FLAT_PTS, ptsToPress, type PressPt } from './pressPts'
 import { union } from '../../src/services/polygonBoolean'
@@ -115,7 +115,7 @@ function finishInk(stems: Stem[], cuts: Cut[] | undefined, gap: number | undefin
   if (look?.nib && look.end !== 'round') ink = nibEnds(ink, stems, look.nib, look.nibAngle, look.nibFollow, look.serifHead !== 'none', look.serifTail !== 'none')
   const sf = look ? serifs(stems, look.serifHead, look.serifTail, look.serifSize, look.serifLen) : []
   if (sf.length && ink.length) ink = union(ink, sf)
-  if (look?.corner) ink = roundCorners(ink, stems, look.corner)
+  if (look?.corner) ink = roundCorners(roundEnds(ink, stems, look.corner, look.serifHead !== 'none', look.serifTail !== 'none'), stems, look.corner)
   return look && (look.rough || look.bleed) ? textureInk(ink, look.rough, look.bleed) : ink
 }
 /**
@@ -318,7 +318,7 @@ const KNOBS: { id: keyof GlyphStyle; stage: 'tool' | 'form'; label: string; hint
   { id: 'serifSize', stage: 'tool', label: '세기', hint: '부리 세기', tid: 'serif-size', min: 0, max: 100, step: 5, scale: 100, show: (v) => `${Math.round(v * 100)}%`, info: '얹기는 판 너비, 틀기는 솟는 높이예요.', sample: '한' },
   { id: 'serifLen', stage: 'tool', label: '길이', hint: '부리 길이', tid: 'serif-len', min: 0, max: 100, step: 5, scale: 100, show: (v) => `${Math.round(v * 100)}%`, info: '얹기는 판 두께와 이음 길이, 틀기는 꺾이기 시작하는 자리예요.', sample: '한' },
   { id: 'nibAngle', stage: 'tool', label: '촉 각도', hint: '촉 각도(이 방향 줄기가 가늚)', tid: 'nib-angle', min: -45, max: 90, step: 5, scale: 1, marks: [0, 45, 90], show: (v) => `${Math.round(v)}°`, info: '납작한 촉을 쥔 각도예요. 이 각도로 가는 줄기는 가늘고, 직각으로 가는 줄기는 굵어요. 굽은 줄기는 굽이마다 두께가 바뀌어요.', sample: '한' },
-  { id: 'corner', stage: 'tool', label: '촉 모양', hint: '촉 모양(네모 ~ 둥근)', tid: 'corner', min: 0, max: 100, step: 5, scale: 100, marks: [100, 50], show: (v) => v <= 0.02 ? '네모' : v >= 0.98 ? '둥근' : `${Math.round(v * 100)}%`, info: '0은 네모 촉(모서리 · 끝이 각짐), 100은 둥근 촉(끝 · 꺾이는 모서리가 둥긂)이에요. 모서리가 조금씩 둥글어지고, 끝까지 올리면 획 끝도 둥글어져요.', sample: '글' },
+  { id: 'corner', stage: 'tool', label: '촉 모양', hint: '촉 모양(네모 ~ 둥근)', tid: 'corner', min: 0, max: 100, step: 5, scale: 100, marks: [100, 50], show: (v) => v <= 0.02 ? '네모' : v >= 0.98 ? '둥근' : `${Math.round(v * 100)}%`, info: '0은 네모 촉(모서리 · 끝이 각짐), 100은 둥근 촉(끝 · 꺾이는 모서리가 둥긂)이에요. 모서리와 획 끝이 함께 조금씩 둥글어져요.', sample: '글' },
   { id: 'rough', stage: 'tool', label: '거칠기', hint: '거칠기', tid: 'rough', min: 0, max: 12, step: 1, scale: 1, show: (v) => `${Math.round(v)}u`, info: '테두리를 잘게 흔들어 마른 붓으로 쓴 느낌을 내요.', sample: '한' },
   { id: 'bleed', stage: 'tool', label: '번짐', hint: '잉크 번짐', tid: 'bleed', min: 0, max: 30, step: 1, scale: 1, show: (v) => `${Math.round(v)}u`, info: '잉크가 종이에 번진 듯 모서리가 뭉근해지고 조금 두꺼워져요.', sample: '한' },
   { id: 'cho', stage: 'form', label: '닿자 크기', hint: '닿자 크기', tid: 'cho', min: 80, max: 120, step: 1, scale: 100, show: (v) => `${Math.round(v * 100)}%`, info: '닿자를 제 가운데 기준으로 키우거나 줄여요. 자리는 그대로이고, 옮기는 건 아래 가로 · 세로 막대로 해요.', sample: '가' },
@@ -608,7 +608,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
   const noteLabel = (id: string) => <span className={styles.knobLabel}>{NOTE_INFO[id].label}<Button variant="ghost" size="icon-md" className={styles.infoBtn} aria-label={`${NOTE_INFO[id].label} 설명`} onClick={() => setInfo(id)} data-testid={`stem-info-${id}`}><Info aria-hidden="true" /></Button></span>
   /** 막대 값 넣기: 촉 모양은 반을 넘으면 끝도 둥글게, 촉 각도 · 따라 돎은 납작함이 0이면 납작함을 같이 켬(안 그러면 안 보임) */
   const withKnob = (base: GlyphStyle, id: keyof GlyphStyle, v: number): GlyphStyle =>
-    id === 'corner' ? { ...base, corner: v, end: v >= 0.98 ? 'round' : 'flat' }
+    id === 'corner' ? { ...base, corner: v, end: 'flat' }
       : (id === 'nibAngle' || id === 'nibFollow') && !base.nib ? { ...base, [id]: v, nib: lastNib }
         : { ...base, [id]: v }
   const infoShots = useMemo(() => {
