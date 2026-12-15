@@ -184,3 +184,8 @@
 .board { grid-template-rows: minmax(0, 1fr) auto; }
 .dock { height: 352px; grid-template-rows: auto minmax(0, 1fr); }
 .dock > .weights { grid-column: 1 / -1; }
+/* 굵기 줄: 미리보기와 조작 판 사이, 낮게(하니무스 12-15 「높이가 높다」) */
+.board { grid-template-rows: minmax(0, 1fr) auto auto; gap: 6px; }
+.dock { height: 300px; grid-template-rows: none; }
+.weights { padding: 2px; }
+.weights > * { min-height: 28px; height: 28px; font-size: var(--font-12); }

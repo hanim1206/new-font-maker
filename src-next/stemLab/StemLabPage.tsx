@@ -694,11 +694,11 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
       {!opened && missing > 0 && <span className={styles.previewNote}>흐린 {missing}자는 아직 못 그려요</span>}
     </div>
     </div>
+    {/* 굵기는 미리보기와 아래 조작 판 사이에 따로, 낮게(하니무스 12-15) */}
+    <ChoiceGroup variant="segment" aria-label="평균 글자 굵기" className={styles.weights} data-testid="stem-viewbar">
+      {WEIGHTS.map((w) => <ChoiceItem key={w} checked={weight === w} onClick={() => setWeight(w)} data-testid={`stem-weight-${w}`}>{w}</ChoiceItem>)}
+    </ChoiceGroup>
     <div className={styles.dock}>
-      {/* 굵기는 자주 바꾸니 아래 조작 판 맨 위에 늘 보이게(하니무스 12-15) */}
-      <ChoiceGroup variant="segment" aria-label="평균 글자 굵기" className={styles.weights} data-testid="stem-viewbar">
-        {WEIGHTS.map((w) => <ChoiceItem key={w} checked={weight === w} onClick={() => setWeight(w)} data-testid={`stem-weight-${w}`}>{w}</ChoiceItem>)}
-      </ChoiceGroup>
       <div className={styles.railCol}>
         <span className={styles.stageName} data-testid="stem-stage">{stage === 'tool' ? '도구' : '형태'}</span>
         <WheelPicker className={styles.rail} aria-label="분류" data-testid="stem-rail"
