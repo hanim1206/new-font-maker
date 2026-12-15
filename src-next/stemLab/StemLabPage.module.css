@@ -193,3 +193,12 @@
 .paneFoot { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
 .paneFoot > button:first-child:not(:last-child) { margin-right: auto; }
 .paneFoot .reset { align-self: auto; }
+/* 자소 칸: 나눔 패드 | 닿자 자리 패드 나란히 */
+.padRow { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: start; }
+.padCell { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.padCap { text-align: center; font-size: var(--text-xs, 12px); color: rgb(var(--color-text-3)); }
+/* 넘칠 때만 판 안에서 굴림(쪽 전체는 안 굴림), 자소 칸은 촘촘히 */
+.paneBody { overflow-y: auto; overscroll-behavior: contain; }
+.paneBody[data-tight] { gap: 6px; }
+.paneBody[data-tight] .padCell svg { max-height: 60px; }
+.paneBody[data-tight] :global([data-slot=field]) { gap: 0; }

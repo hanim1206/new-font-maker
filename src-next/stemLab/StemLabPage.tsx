@@ -12,7 +12,7 @@ import { Pressable } from '../components/ui/pressable'
 import { WheelPicker } from '../components/ui/wheel-picker'
 import { Field } from '../components/ui/range'
 import { LabRange } from './LabRange'
-import { BalancePad, OffsetPad } from './BalancePad'
+import { BalancePad, OffsetPad, VowelPad } from './BalancePad'
 import { EDIT_COLOR } from '../editColors'
 import { drawnStem, STEMS, type DrawnStem, type StemKind } from '../strokeLab'
 import { bendStems, densify, type DrawnBends } from '../stemEngine/bend'
@@ -123,6 +123,12 @@ function extentOf(inks: readonly (MultiPolygon | undefined)[]): Ext {
   }
   return { x0, y0, x1, y1 }
 }
+/** 판 테두리: 여유 둔 em 네모(−70~1070u)를 너비 · 기울기로 옮긴 바깥 상자 */
+function boardExt(width: number, slant: number): Ext {
+  const k = Math.tan((slant * Math.PI) / 180), m = 70
+  const xs = [-m, VIEW + m].flatMap((x) => [-m, VIEW + m].map((y) => VIEW / 2 + (x - VIEW / 2) * width + (VIEW / 2 - y) * k))
+  return { x0: Math.min(...xs), x1: Math.max(...xs), y0: -m, y1: VIEW + m }
+}
 function squareBox(e: Ext): string {
   const side = Math.max(e.x1 - e.x0, e.y1 - e.y0)
   const cx = (e.x0 + e.x1) / 2, cy = (e.y0 + e.y1) / 2
@@ -133,8 +139,33 @@ const fitBox = (ink: MultiPolygon) => {
   return squareBox({ x0: e.x0 - m, x1: e.x1 + m, y0: e.y0 - m, y1: e.y1 + m })
 }
 
-function Glyph({ ink, box, width, height, testId, dots, char }: { ink: MultiPolygon | undefined; box: string; width: number; height: number; testId?: string; dots?: number; char?: string }) {
+type GridKind = 'square' | 'circle'
+const GRIDS: { id: GridKind; label: string }[] = [{ id: 'square', label: '네모' }, { id: 'circle', label: '동그라미' }]
+/** 잉크 안 점인지(짝홀 규칙, 모든 고리) */
+function insideInk(ink: MultiPolygon, x: number, y: number): boolean {
+  let inside = false
+  for (const polygon of ink) for (const ring of polygon) {
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const [xi, yi] = ring[i], [xj, yj] = ring[j]
+      if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside
+    }
+  }
+  return inside
+}
+/** 격자 칸(u, 0에서 시작) 가운데 중 잉크가 반 넘게 덮은 칸(3×3 표본 5개 이상) [임시] */
+function gridCells(ink: MultiPolygon, stepU: number): [number, number][] {
+  const e = extentOf([ink]), out: [number, number][] = []
+  for (let i = Math.floor(e.x0 / stepU); i * stepU < e.x1; i++) for (let j = Math.floor(e.y0 / stepU); j * stepU < e.y1; j++) {
+    let n = 0
+    for (const a of [1, 3, 5]) for (const b of [1, 3, 5]) if (insideInk(ink, (i * stepU + a * stepU / 6) / VIEW, (j * stepU + b * stepU / 6) / VIEW)) n++
+    if (n >= 5) out.push([(i + 0.5) * stepU, (j + 0.5) * stepU])
+  }
+  return out
+}
+
+function Glyph({ ink, box, width, height, testId, dots, char, grid }: { ink: MultiPolygon | undefined; box: string; width: number; height: number; testId?: string; dots?: number; char?: string; grid?: { kind: GridKind; k: number } }) {
   const d = useMemo(() => ink ? inkD(ink) : '', [ink])
+  const cells = useMemo(() => ink && dots && grid && grid.k > 0 ? gridCells(ink, dots) : [], [ink, dots, grid])
   const pid = useId()
   const [bx, by, bw, bh] = box.split(' ').map(Number)
   return <svg viewBox={box} width={width} height={height} className={styles.glyph} data-testid={testId} data-empty={!ink || undefined} overflow="visible">
@@ -143,7 +174,14 @@ function Glyph({ ink, box, width, height, testId, dots, char }: { ink: MultiPoly
       <defs><pattern id={pid} width={dots} height={dots} patternUnits="userSpaceOnUse"><circle cx={0} cy={0} r={Math.max(3, dots * 0.07)} fill={EDIT_COLOR.editGuide} /><circle cx={dots} cy={0} r={Math.max(3, dots * 0.07)} fill={EDIT_COLOR.editGuide} /><circle cx={0} cy={dots} r={Math.max(3, dots * 0.07)} fill={EDIT_COLOR.editGuide} /><circle cx={dots} cy={dots} r={Math.max(3, dots * 0.07)} fill={EDIT_COLOR.editGuide} /></pattern></defs>
       <rect x={bx} y={by} width={bw} height={bh} fill={`url(#${pid})`} data-testid="stem-dots" />
     </> : null}
-    {ink ? <path d={d} fill={EDIT_COLOR.foreground} fillRule="evenodd" /> : <text x={500} y={780} textAnchor="middle" fontSize={800} fill={EDIT_COLOR.editGuide}>{char}</text>}
+    {ink && grid && cells.length ? <>
+      {grid.k < 1 && <path d={d} fill={EDIT_COLOR.foreground} fillOpacity={1 - grid.k} fillRule="evenodd" />}
+      <g fill={EDIT_COLOR.foreground} fillOpacity={grid.k} data-testid="stem-grid-ink">
+        {cells.map(([cx, cy]) => grid.kind === 'circle'
+          ? <circle key={`${cx},${cy}`} cx={cx} cy={cy} r={dots! / 2} />
+          : <rect key={`${cx},${cy}`} x={cx - dots! / 2} y={cy - dots! / 2} width={dots} height={dots} />)}
+      </g>
+    </> : ink ? <path d={d} fill={EDIT_COLOR.foreground} fillRule="evenodd" /> : <text x={500} y={780} textAnchor="middle" fontSize={800} fill={EDIT_COLOR.editGuide}>{char}</text>}
   </svg>
 }
 
@@ -275,11 +313,11 @@ const KNOBS: { id: keyof GlyphStyle; stage: 'tool' | 'form'; label: string; hint
   { id: 'pillarAlign', stage: 'form', label: '기둥 맞춤', hint: '짧은 기둥 맞춤', tid: 'pillar-align', min: -100, max: 100, step: 5, scale: 100, marks: [-100, 100], show: (v) => v <= -0.96 ? '위' : v >= 0.96 ? '아래' : Math.abs(v) < 0.04 ? '가운데' : `${Math.round(v * 100)}`, info: '짧아진 왼 기둥을 위(−100) · 가운데(0) · 아래(100) 중 어디에 맞출지예요. 두 기둥 대비가 0이면 바뀌지 않아요.', sample: '개' },
   { id: 'double', stage: 'form', label: '쌍닿자', hint: '쌍닿자 크기 · ㄲ ㄸ ㅃ ㅆ ㅉ(+ 앞이 큼 · − 뒤가 큼)', tid: 'double', min: -30, max: 30, step: 1, scale: 100, show: (v) => `${Math.round(v * 100) > 0 ? '+' : ''}${Math.round(v * 100)}%`, info: 'ㄲ ㄸ ㅃ ㅆ ㅉ에서 앞(+) · 뒤(−) 닿자 크기 몫을 바꿔요. 묶음 전체 자리는 그대로예요.', sample: '깨' },
 ]
-type Cat = 'pen' | 'brush' | 'split' | 'jong' | 'twin' | 'contrast' | 'texture' | 'whole' | 'vowel' | 'cons' | 'ends' | 'cut' | 'set' | 'bg' | 'stem'
+type Cat = 'pen' | 'brush' | 'split' | 'jong' | 'contrast' | 'texture' | 'whole' | 'vowel' | 'cut' | 'set' | 'stem'
 /** 아래 판 왼쪽 세로 분류(하니무스 18:56 「세로로 분류 뎁스, 안으로 그 분류 막대」). 도구 = 붓에 딸린 것, 형태 = 글자 모양 */
 const CATS: { id: Cat; stage: 'tool' | 'form'; label: string; keys?: (keyof GlyphStyle)[] }[] = [
   // 도구는 쓰는 순서대로(하니무스 12-15 「의미 있는 순서로」): 펜을 고르고 → 손이 어떻게 움직이나 → 얼마나 눕혀 쓰나 → 굵기 대비 → 종이 · 잉크
-  { id: 'pen', stage: 'tool', label: '펜', keys: ['end', 'nib', 'nibAngle', 'sharp', 'corner'] },
+  { id: 'pen', stage: 'tool', label: '펜', keys: ['end', 'nib', 'nibAngle', 'sharp', 'corner', 'serif'] },
   { id: 'brush', stage: 'tool', label: '휨' },
   { id: 'contrast', stage: 'tool', label: '획 대비', keys: ['contrast'] },
   { id: 'texture', stage: 'tool', label: '질감', keys: ['rough', 'bleed'] },
@@ -287,17 +325,13 @@ const CATS: { id: Cat; stage: 'tool' | 'form'; label: string; keys?: (keyof Glyp
   { id: 'cut', stage: 'tool', label: '깎기' },
   // 형태는 자리별로 묶음(하니무스 12-15 「묶을 수 있는 애들은 더 묶어서」): 글자 전체 · 홀자 · 닿자 · 줄기 끝 · 조판
   // 글자 전체 → 닿자 → 홀자 → 받침 → 부리 → 글줄(글자를 읽는 차례, 12-15 안)
-  { id: 'whole', stage: 'form', label: '전체', keys: ['width', 'slant', 'waist'] },
+  { id: 'whole', stage: 'form', label: '전체', keys: ['width', 'slant'] },
   // 자소 나눔 네모 패드(하니무스 12-15 「엮인 네모 하나」): 가로 닿자↔홀자 · 세로 위↔받침
-  { id: 'split', stage: 'form', label: '자소 나눔', keys: ['splitX', 'splitY', 'cho', 'ju', 'jong'] },
-  { id: 'cons', stage: 'form', label: '닿자 자리', keys: ['choX', 'choY'] },
+  { id: 'split', stage: 'form', label: '자소', keys: ['splitX', 'splitY', 'cho', 'ju', 'jong', 'choX', 'choY', 'waist', 'double'] },
   // 막대 넷은 한 판에 안 들어가 쌍닿자는 따로(판 높이 고정)
-  { id: 'twin', stage: 'form', label: '쌍닿자', keys: ['double'] },
   { id: 'vowel', stage: 'form', label: '홀자', keys: ['beam', 'pillar', 'pillarAlign'] },
-  { id: 'ends', stage: 'form', label: '부리', keys: ['serif'] },
-  { id: 'set', stage: 'form', label: '글줄' },
+  { id: 'set', stage: 'form', label: '보기' },
   // 바탕 점 격자(하니무스 12-15 「배경 도트부터」). 나중에 동그라미 · 사선 바탕 + 붙기 세기 막대
-  { id: 'bg', stage: 'form', label: '바탕' },
   // 글자를 눌렀을 때만 맨 끝에(앞 분류 자리가 밀리지 않게)
   { id: 'stem', stage: 'form', label: '줄기' },
 ]
@@ -377,8 +411,14 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
   // 바탕 점 격자: 0 = 없음, 아니면 점 사이 u
   const [dots, setDots] = useState(0)
   const [dotStep, setDotStep] = useState(50)
+  // 그리드 입히기(하니무스 12-15): 그려진 글자를 뒤 격자 칸에 입혀 네모(픽셀) · 동그라미 꼴로. 세기 0 원래 ~ 1 격자 꼴
+  const [gridKind, setGridKind] = useState<GridKind>('square')
+  const [snap, setSnap] = useState(1)
+  const gridLook = useMemo(() => ({ kind: gridKind, k: snap }), [gridKind, snap])
   const [splitLock, setSplitLock] = useState(true)
   const [text, setText] = useState(SAMPLE)
+  // 글에 쌍닿자(ㄲ ㄸ ㅃ ㅆ ㅉ) 글자가 있을 때만 쌍닿자 막대
+  const hasTwin = useMemo(() => [...text].some((c) => { const k = c.charCodeAt(0) - 0xac00; return k >= 0 && k < 11172 && [1, 4, 8, 10, 13].includes(Math.floor(k / 588)) }), [text])
   const [weight, setWeight] = useState<Weight>(400)
   const mine = Object.keys(bends).length > 0
   // 처음은 곧은 기본 붓(하니무스 12-15 「기본은 내 획 말고 곧은 획」)
@@ -446,7 +486,9 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
     return m
   }, [avg, glyphs, gap, look])
   // 판 전체가 한 테두리(한 글자만 넘쳐도 그 글자만 작아 보이지 않게)
-  const extNow = useMemo(() => extentOf([...inkOfGlyph.values()]), [inkOfGlyph])
+  // 판 테두리는 잉크로 재지 않고 너비 · 기울기로만 정함(하니무스 12-15 「닿자 자리 옮기면 글자 크기 바뀜」 — 나눔 · 자리 · 크기 · 무게 중심 · 굵기 어느 막대로도 판 크기가 출렁이지 않게).
+  // 조금 넘치는 잉크는 칸 밖으로 보이게 둠(overflow visible)
+  const extNow = useMemo(() => boardExt(st.width, st.slant), [st.width, st.slant])
   const held = useRef({ ext: extNow, adv: 1000 * st.width + track, w: st.width })
   if (!busy) held.current = { ext: extNow, adv: 1000 * st.width + track, w: st.width }
   const ext = held.current.ext
@@ -517,16 +559,12 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
       case 'brush': return source === 'mine' ? '내 획' : spectrumLabel(spec)
       case 'pen': return PENS.find((x) => x.id === penOf(st))?.label ?? ''
       case 'texture': return st.rough || st.bleed ? `${Math.round(st.rough)} · ${Math.round(st.bleed)}` : '없음'
-      case 'whole': return st.slant || st.waist ? '바뀜' : knob('width')
+      case 'whole': return st.slant ? '바뀜' : knob('width')
       case 'vowel': return st.beam || st.pillar ? '바뀜' : '그대로'
-      case 'cons': return st.choX || st.choY ? '바뀜' : '그대로'
-      case 'twin': return knob('double')
       case 'jong': return knob('jong')
-      case 'split': return st.splitX || st.splitY || st.cho !== 1 || st.ju !== 1 || st.jong !== 1 ? '바뀜' : '그대로'
-      case 'ends': return SERIFS.find((e) => e.id === st.serif)?.label ?? ''
+      case 'split': return st.splitX || st.splitY || st.cho !== 1 || st.ju !== 1 || st.jong !== 1 || st.choX || st.choY || st.waist || st.double ? '바뀜' : '그대로'
       case 'cut': return mode === 'cut' ? `${Math.round(gapU)}u` : '안 함'
-      case 'set': return `${Math.round(track) > 0 ? '+' : ''}${Math.round(track)}u`
-      case 'bg': return dots ? `점 ${dots}u` : '없음'
+      case 'set': return dots ? `${GRIDS.find((g) => g.id === gridKind)?.label} ${Math.round(dots)}u` : track || lead !== 1.3 ? '바뀜' : '그대로'
       case 'stem': return opened ? `「${opened.char}」` : ''
       default: return knob(id as keyof GlyphStyle)
     }
@@ -536,15 +574,13 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
   const isDefault = (): boolean => {
     if (cat === 'brush') return source === 'preset' && spec === 0 && seed === 0 && mineK === 1
     if (cat === 'cut') return mode === 'keep' && gapU === 20
-    if (cat === 'set') return track === 0 && lead === 1.3
-    if (cat === 'bg') return dots === 0 && dotStep === 50
+    if (cat === 'set') return track === 0 && lead === 1.3 && dots === 0 && dotStep === 50
     if (cat === 'stem') return Object.keys(ownEdits).length === 0
     return (catInfo?.keys ?? []).every((k) => st[k] === PLAIN_STYLE[k])
   }
   const resetCat = () => {
     if (cat === 'brush') { setSource('preset'); setSpec(0); setSeed(0); setMineK(1); return }
-    if (cat === 'bg') { setDots(0); setDotStep(50); return }
-    if (cat === 'set') { setTrack(0); setLead(1.3); return }
+    if (cat === 'set') { setTrack(0); setLead(1.3); setDots(0); setDotStep(50); setGridKind('square'); setSnap(1); return }
     if (cat === 'stem') { clearCurEdits(); setSel(null); return }
     const next = { ...st }
     for (const k of catInfo?.keys ?? []) (next as Record<string, unknown>)[k] = PLAIN_STYLE[k]
@@ -593,31 +629,37 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
         {penOf(st) === 'pointed' && knobRange('sharp')}
         {penOf(st) === 'nib' && <>{knobRange('nib')}{knobRange('nibAngle')}</>}
         {penOf(st) !== 'nib' && knobRange('corner')}
+        <Field label="부리">
+          <ChoiceGroup variant="segment" aria-label="부리">
+            {SERIFS.map((e) => <ChoiceItem key={e.id} checked={st.serif === e.id} onClick={() => setSt({ ...st, serif: e.id })} data-testid={`stem-serif-${e.id}`}>{e.label}</ChoiceItem>)}
+          </ChoiceGroup>
+        </Field>
       </>
       case 'texture': return <>{knobRange('rough')}{knobRange('bleed')}</>
       case 'contrast': return knobRange(cat)
-      case 'whole': return <>{knobRange('width')}{knobRange('slant')}{knobRange('waist')}</>
+      case 'whole': return <>{knobRange('width')}{knobRange('slant')}</>
       case 'jong': return knobRange('jong')
       case 'split': return <>
-        {/* 자물쇠: 잠금 = 엮인 나눔(한쪽이 커지면 다른 쪽이 작아짐), 풀면 세 자소 크기를 따로(하니무스 12-15) */}
-        {splitLock ? <>
-        <BalancePad x={st.splitX} y={st.splitY} onActive={setBusy} onChange={(x, y) => setSt({ ...st, splitX: x, splitY: y })} />
-        </> : <>{knobRange('cho')}{knobRange('ju')}{knobRange('jong')}</>}
-      </>
-      case 'vowel': return <>{knobRange('beam')}{knobRange('pillar')}{knobRange('pillarAlign')}</>
-      case 'cons': return <>
-        <OffsetPad x={st.choX} y={st.choY} max={60} onActive={setBusy} onChange={(x, y) => setSt({ ...st, choX: x, choY: y })} />
-        <p className={styles.paneNote}>{st.choX || st.choY ? `가로 ${st.choX > 0 ? '+' : ''}${st.choX}u · 세로 ${st.choY > 0 ? '+' : ''}${st.choY}u` : '처음 자리'}</p>
-      </>
-      case 'twin': return knobRange('double')
-      case 'ends': return <>
-        <div className={styles.penTiles} role="radiogroup" aria-label="부리">
-          {SERIFS.map((e) => <Pressable key={e.id} role="radio" aria-checked={st.serif === e.id} className={styles.endTile} data-on={st.serif === e.id || undefined}
-            onClick={() => setSt({ ...st, serif: e.id })} data-testid={`stem-serif-${e.id}`}>
-            <svg viewBox="0 0 72 48" aria-hidden="true"><path d={e.path} fill="currentColor" /></svg>
-            <span>{e.label}</span>
-          </Pressable>)}
+        {/* 자소 한 칸(하니무스 12-15 「쌍닿자 · 닿자 자리를 휠에 따로 둘 필요 없음」): 나눔 | 닿자 자리, 쌍닿자 글자가 있을 때만 쌍닿자 막대 */}
+        <div className={styles.padRow}>
+          <div className={styles.padCell}>
+            {splitLock
+              ? <BalancePad x={st.splitX} y={st.splitY} onActive={setBusy} onChange={(x, y) => setSt({ ...st, splitX: x, splitY: y })} />
+              : <>{knobRange('cho')}{knobRange('ju')}{knobRange('jong')}</>}
+            <span className={styles.padCap}>나눔</span>
+          </div>
+          <div className={styles.padCell}>
+            <OffsetPad x={st.choX} y={st.choY} max={60} onActive={setBusy} onChange={(x, y) => setSt({ ...st, choX: x, choY: y })} />
+            <span className={styles.padCap}>닿자 자리</span>
+          </div>
         </div>
+        {knobRange('waist')}
+        {hasTwin && knobRange('double')}
+      </>
+      case 'vowel': return <>
+        <VowelPad beam={st.beam} pillar={st.pillar} align={st.pillarAlign} pMax={0.35} onActive={setBusy}
+          onChange={(v) => setSt({ ...st, beam: v.beam, pillar: v.pillar, pillarAlign: v.align })} />
+        <p className={styles.paneNote}>{st.beam || st.pillar ? `보 ${st.beam > 0 ? '+' : ''}${st.beam}u · 기둥 대비 ${Math.round(st.pillar * 100)}%` : '처음 꼴'}</p>
       </>
       case 'cut': return <>
         <Field label="획이 만날 때">
@@ -629,23 +671,28 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
           <LabRange onActive={setBusy} min={0} max={60} value={gapU} detents={[20]} onValue={setGapU} aria-label="획 사이 틈" data-testid="stem-gap" />
         </Field>}
       </>
-      case 'bg': return <>
-        <ChoiceGroup variant="segment" aria-label="바탕">
-          <ChoiceItem checked={!dots} onClick={() => setDots(0)} data-testid="stem-bg-none">없음</ChoiceItem>
-          <ChoiceItem checked={!!dots} onClick={() => setDots(dotStep)} data-testid="stem-bg-dots">점 격자</ChoiceItem>
-        </ChoiceGroup>
-        <Field as="div" label="점 사이" value={`${Math.round(dotStep)}u`}>
-          <LabRange onActive={setBusy} min={20} max={125} value={dotStep} detents={[50, 25, 100, 125]} onValue={(x) => { setDotStep(x); if (dots) setDots(x) }} aria-label="점 사이" data-testid="stem-dot-step" />
-        </Field>
-      </>
       case 'set': return <>
-        <Field as="div" label={noteLabel('track')} value={`${Math.round(track) > 0 ? '+' : ''}${Math.round(track)}u`}>
+        {/* 자간 · 줄 높이는 문장 보기에서만 먹으니 그때만(칸 보기에선 그리드만) */}
+        {view === 'line' && <><Field as="div" label={noteLabel('track')} value={`${Math.round(track) > 0 ? '+' : ''}${Math.round(track)}u`}>
           <LabRange onActive={setBusy} min={-100} max={200} value={track} detents={[0]} onValue={setTrack} aria-label="자간" data-testid="stem-track" />
         </Field>
         <Field as="div" label={noteLabel('lead')} value={`${Math.round(lead * 100)}%`}>
           <LabRange onActive={setBusy} min={100} max={200} value={lead * 100} detents={[130, 100, 150, 200]} onValue={(x) => setLead(x / 100)} aria-label="줄 높이" data-testid="stem-lead" />
+        </Field></>}
+        <Field label="그리드">
+          <ChoiceGroup variant="segment" aria-label="그리드">
+            <ChoiceItem checked={!dots} onClick={() => setDots(0)} data-testid="stem-bg-none">없음</ChoiceItem>
+            {GRIDS.map((g) => <ChoiceItem key={g.id} checked={!!dots && gridKind === g.id} onClick={() => { setGridKind(g.id); setDots(dotStep) }} data-testid={`stem-grid-${g.id}`}>{g.label}</ChoiceItem>)}
+          </ChoiceGroup>
         </Field>
-        {view === 'cells' && <p className={styles.paneNote}>위 「문장」 보기에서 보여요</p>}
+        {!!dots && <>
+          <Field as="div" label="칸 크기" value={`${Math.round(dotStep)}u`}>
+            <LabRange onActive={setBusy} min={20} max={125} value={dotStep} detents={[50, 25, 100, 125]} onValue={(x) => { setDotStep(x); setDots(x) }} aria-label="칸 크기" data-testid="stem-dot-step" />
+          </Field>
+          <Field as="div" label="세기" value={`${Math.round(snap * 100)}%`}>
+            <LabRange onActive={setBusy} min={0} max={100} value={snap * 100} detents={[0, 50, 100]} onValue={(x) => setSnap(x / 100)} aria-label="그리드 세기" data-testid="stem-snap" />
+          </Field>
+        </>}
       </>
       case 'stem': return <>
         {openCho && <Field label="닿자 줄기 범위">
@@ -687,7 +734,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
         : view === 'cells'
           ? <div className={styles.grid} data-testid="stem-board" aria-busy={!avg}>
             {cells.map((g, at) => <Pressable key={`${g.char}-${at}`} className={styles.cell} disabled={!g.made} onClick={() => openGlyph(g.char)} aria-label={`「${g.char}」 고치기`}>
-              <Glyph ink={inkOfGlyph.get(g.char)} box={gridBox} width={96} height={96} testId={`stem-glyph-${at}`} dots={dots} char={g.char} />
+              <Glyph ink={inkOfGlyph.get(g.char)} box={gridBox} width={96} height={96} testId={`stem-glyph-${at}`} dots={dots} grid={gridLook} char={g.char} />
               {avg && Object.keys(effOf(g.char)).length > 0 && <span className={styles.editedDot} aria-label="고침" />}
             </Pressable>)}
           </div>
@@ -695,7 +742,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
             {glyphs.map((g, at) => 'space' in g
               ? <span key={`s-${at}`} className={styles.lineSpace} />
               : <Pressable key={`${g.char}-${at}`} className={styles.lineGlyph} disabled={!g.made} onClick={() => openGlyph(g.char)} aria-label={g.char}>
-                <Glyph ink={inkOfGlyph.get(g.char)} box={`${(500 - adv / 2).toFixed(1)} ${ext.y0.toFixed(1)} ${adv.toFixed(1)} ${lineH.toFixed(1)}`} width={Math.max(4, LINE * adv / lineH)} height={LINE} dots={dots} char={g.char} />
+                <Glyph ink={inkOfGlyph.get(g.char)} box={`${(500 - adv / 2).toFixed(1)} ${ext.y0.toFixed(1)} ${adv.toFixed(1)} ${lineH.toFixed(1)}`} width={Math.max(4, LINE * adv / lineH)} height={LINE} dots={dots} grid={gridLook} char={g.char} />
               </Pressable>)}
           </div>}
       {!opened && missing > 0 && <span className={styles.previewNote}>흐린 {missing}자는 아직 못 그려요</span>}
@@ -713,7 +760,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
           value={Math.max(0, cats.findIndex((c) => c.id === cat))} onValueChange={(i) => setCat(cats[i].id)} />
       </div>
       <div className={styles.pane} data-testid={`stem-pane-${cat}`}>
-        <div className={styles.paneBody} data-top={cat === 'pen' || cat === 'brush' || cat === 'ends' || cat === 'cut' || cat === 'cons' || (cat === 'split' && splitLock) || undefined}>{pane()}</div>
+        <div className={styles.paneBody} data-top={cat === 'pen' || cat === 'brush' || cat === 'cut' || cat === 'split' || cat === 'vowel' || undefined} data-tight={cat === 'split' || undefined}>{pane()}</div>
         <div className={styles.paneFoot}>
           {cat === 'split' && <Button variant="ghost" size="sm" onClick={() => setSplitLock((v) => !v)} aria-pressed={!splitLock} data-testid="stem-split-lock">{splitLock ? <Lock aria-hidden="true" /> : <LockOpen aria-hidden="true" />}{splitLock ? '엮어서 나눔' : '따로 크기'}</Button>}
           <Button variant="ghost" size="sm" className={styles.reset} disabled={isDefault()} onClick={resetCat} data-testid="stem-cat-reset"><RotateCcw aria-hidden="true" />{catInfo?.label ?? ''} 처음으로</Button>

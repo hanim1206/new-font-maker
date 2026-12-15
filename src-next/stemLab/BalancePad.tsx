@@ -97,3 +97,77 @@ export function OffsetPad({ x, y, max, onChange, onActive }: { x: number; y: num
     <circle cx={px + 22} cy={py + 18} r={7} fill={EDIT_COLOR.foreground} stroke={EDIT_COLOR.surface} strokeWidth={3} />
   </svg>
 }
+
+/**
+ * 홀자 패드(하니무스 12-15 「보 높이 · 두 기둥 대비 · 기둥 맞춤 막대 셋 말고 홀자를 직접 만지는 것 하나」).
+ * ㅐ 꼴 그림: 보 점을 위아래로 끌면 보 높이, 왼(짧은) 기둥 위 끝 · 아래 끝을 끌면 두 기둥 대비와 맞춤.
+ * 위 끝만 내리면 아래 맞춤(+1), 아래 끝만 올리면 위 맞춤(−1), 둘 다면 그 몫만큼 가운데 쪽.
+ * pillar = 위 몫 + 아래 몫(0~pMax), align = (위 − 아래) / pillar.
+ */
+const VW = 160, VH = 140, VT = 16, VB = 124, VL = 62, VR = 106, BEAM_MAX = 80
+export function VowelPad({ beam, pillar, align, pMax, onChange, onActive }: { beam: number; pillar: number; align: number; pMax: number; onChange: (v: { beam: number; pillar: number; align: number }) => void; onActive?: (on: boolean) => void }) {
+  const ref = useRef<SVGSVGElement>(null)
+  const grab = useRef<'beam' | 'top' | 'bot' | null>(null)
+  const len = VB - VT
+  const top = pillar * (1 + align) / 2, bot = pillar * (1 - align) / 2
+  const yTop = VT + top * len, yBot = VB - bot * len
+  const yBeam = (VT + VB) / 2 + (beam / BEAM_MAX) * len * 0.32
+  const put = (t: number, b: number, bm = beam) => {
+    t = Math.max(0, Math.min(pMax, t)); b = Math.max(0, Math.min(pMax, b))
+    if (t + b > pMax) { const k = pMax / (t + b); t *= k; b *= k }
+    const p = t + b
+    onChange({ beam: Math.round(bm), pillar: Math.round(p * 100) / 100, align: p > 0.005 ? Math.round((t - b) / p * 100) / 100 : align })
+  }
+  const pos = (event: ReactPointerEvent<SVGSVGElement>) => {
+    const r = ref.current?.getBoundingClientRect()
+    return r ? [(event.clientX - r.left) * VW / r.width, (event.clientY - r.top) * VH / r.height] : [0, 0]
+  }
+  const move = (event: ReactPointerEvent<SVGSVGElement>) => {
+    const [, sy] = pos(event)
+    if (grab.current === 'beam') {
+      let v = ((sy - (VT + VB) / 2) / (len * 0.32)) * BEAM_MAX
+      if (Math.abs(v) < BEAM_MAX * SNAP) v = 0
+      put(top, bot, Math.max(-BEAM_MAX, Math.min(BEAM_MAX, v)))
+    } else if (grab.current === 'top') {
+      const t = (sy - VT) / len
+      put(t < 0.02 ? 0 : t, bot)
+    } else if (grab.current === 'bot') {
+      const b = (VB - sy) / len
+      put(top, b < 0.02 ? 0 : b)
+    }
+  }
+  const down = (event: ReactPointerEvent<SVGSVGElement>) => {
+    const [sx, sy] = pos(event)
+    const d = (x: number, y: number) => Math.hypot(sx - x, sy - y)
+    const c = [['beam', d((VL + VR) / 2, yBeam)], ['top', d(VL, yTop)], ['bot', d(VL, yBot)]] as const
+    grab.current = [...c].sort((a, b) => a[1] - b[1])[0][0]
+    event.currentTarget.setPointerCapture(event.pointerId)
+    onActive?.(true)
+  }
+  const up = () => { grab.current = null; onActive?.(false) }
+  const key = (event: KeyboardEvent<SVGSVGElement>) => {
+    const k: Record<string, () => void> = {
+      ArrowUp: () => put(top, bot, Math.max(-BEAM_MAX, beam - 5)), ArrowDown: () => put(top, bot, Math.min(BEAM_MAX, beam + 5)),
+      ArrowRight: () => put(top + 0.02, bot), ArrowLeft: () => put(Math.max(0, top - 0.02), bot),
+    }
+    const f = k[event.key]
+    if (!f) return
+    event.preventDefault(); f()
+  }
+  const hint = beam ? `보 ${beam > 0 ? '+' : ''}${beam}u` : '보 그대로'
+  return <svg ref={ref} viewBox={`0 0 ${VW} ${VH}`} className={styles.pad} role="slider" tabIndex={0} aria-label="홀자"
+    aria-valuetext={`${hint} · 기둥 대비 ${Math.round(pillar * 100)}%`} data-testid="stem-vowel-pad" data-beam={beam} data-pillar={pillar} data-align={align}
+    onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onKeyDown={key}>
+    <rect x={4} y={4} width={VW - 8} height={VH - 8} rx={8} fill={EDIT_COLOR.surface} stroke={EDIT_COLOR.editGuide} />
+    {/* 처음 꼴(점선) */}
+    <line x1={VL} x2={VL} y1={VT} y2={VB} stroke={EDIT_COLOR.editGuide} strokeDasharray="3 3" />
+    <line x1={VL} x2={VR} y1={(VT + VB) / 2} y2={(VT + VB) / 2} stroke={EDIT_COLOR.editGuide} strokeDasharray="3 3" />
+    {/* 지금 꼴 */}
+    <line x1={VR} x2={VR} y1={VT} y2={VB} stroke={EDIT_COLOR.foreground} strokeWidth={10} />
+    <line x1={VL} x2={VL} y1={yTop} y2={yBot} stroke={EDIT_COLOR.foreground} strokeWidth={10} />
+    <line x1={VL} x2={VR} y1={yBeam} y2={yBeam} stroke={EDIT_COLOR.foreground} strokeWidth={8} />
+    <circle cx={(VL + VR) / 2} cy={yBeam} r={8} fill={EDIT_COLOR.foreground} stroke={EDIT_COLOR.surface} strokeWidth={3} />
+    <circle cx={VL} cy={yTop} r={7} fill={EDIT_COLOR.foreground} stroke={EDIT_COLOR.surface} strokeWidth={3} />
+    <circle cx={VL} cy={yBot} r={7} fill={EDIT_COLOR.foreground} stroke={EDIT_COLOR.surface} strokeWidth={3} />
+  </svg>
+}
