@@ -168,7 +168,6 @@ function makeGlyph(avg: Stem[], bends: DrawnBends, thick: number, gap: number, m
 const TOUCH: { mode: TouchMode; label: string }[] = [
   { mode: 'keep', label: '그대로' },
   { mode: 'cut', label: '흰 선으로 깎기' },
-  { mode: 'shorten', label: '획 짧게' },
 ]
 
 function SourceCard({ label, path, selected, disabled, onClick, testId }: { label: string; path: string; selected: boolean; disabled?: boolean; onClick: () => void; testId: string }) {
@@ -185,7 +184,7 @@ function Board({ bends, onBack }: { bends: DrawnBends; onBack: () => void }) {
   const [weight, setWeight] = useState<Weight>(400)
   const mine = Object.keys(bends).length > 0
   const [source, setSource] = useState<Source>(mine ? 'mine' : 'bow')
-  const [thick, setThick] = useState(100)
+  const thick = 100
   const [gapU, setGapU] = useState(20)
   const [mode, setMode] = useState<TouchMode>('keep')
   const [avg, setAvg] = useState<Map<string, Stem[]> | null>(null)
@@ -204,7 +203,7 @@ function Board({ bends, onBack }: { bends: DrawnBends; onBack: () => void }) {
 
   return <section className={styles.panel} aria-label="판">
     <Input value={text} onChange={(event) => setText(event.target.value)} aria-label="글자 넣기" data-testid="stem-text" />
-    <Field as="div" label="① 평균 글자 굵기" value={weight} className={styles.firstField}>
+    <Field as="div" label="굵기" value={weight} className={styles.firstField}>
       <ChoiceGroup variant="segment" aria-label="평균 글자 굵기">
         {WEIGHTS.map((w) => <ChoiceItem key={w} checked={weight === w} onClick={() => setWeight(w)} data-testid={`stem-weight-${w}`}>{w}</ChoiceItem>)}
       </ChoiceGroup>
@@ -213,15 +212,12 @@ function Board({ bends, onBack }: { bends: DrawnBends; onBack: () => void }) {
       <SourceCard label="내가 그은" path={previewPath(bends, 40, 60)} selected={source === 'mine'} disabled={!mine} onClick={() => setSource('mine')} testId="stem-source-mine" />
       {PRESETS.map((p) => <SourceCard key={p.id} label={p.label} path={previewPath(p.bends, 40, 60)} selected={source === p.id} onClick={() => setSource(p.id)} testId={`stem-source-${p.id}`} />)}
     </div>
-    <Field label="② 붓 두께 (① 위에 곱하기)" value={`×${(thick / 100).toFixed(2)}`}>
-      <RangeBar min={60} max={160} step={5} value={thick} onChange={(event) => setThick(Number(event.target.value))} aria-label="붓 두께" data-testid="stem-thick" />
-    </Field>
-    <Field label="획 사이 틈" value={`${gapU}u`}>
-      <RangeBar min={0} max={60} step={2} value={gapU} onChange={(event) => setGapU(Number(event.target.value))} aria-label="획 사이 틈" data-testid="stem-gap" />
-    </Field>
     <ChoiceGroup variant="segment" aria-label="획이 만날 때">
       {TOUCH.map((t) => <ChoiceItem key={t.mode} checked={mode === t.mode} onClick={() => setMode(t.mode)} data-testid={`stem-touch-${t.mode}`}>{t.label}</ChoiceItem>)}
     </ChoiceGroup>
+    {mode === 'cut' && <Field label="획 사이 틈" value={`${gapU}u`}>
+      <RangeBar min={0} max={60} step={2} value={gapU} onChange={(event) => setGapU(Number(event.target.value))} aria-label="획 사이 틈" data-testid="stem-gap" />
+    </Field>}
     <div className={styles.grid} data-testid="stem-board" aria-busy={!avg}>
       {glyphs.map((g, at) => <div key={`${g.char}-${at}`} className={styles.cell}>
         <Glyph stems={avg ? g.made?.stems : undefined} cuts={g.made?.cuts} gap={gapU / 1000} size={96} testId={`stem-glyph-${at}`} />
