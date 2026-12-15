@@ -41,6 +41,8 @@ export interface GlyphStyle {
   /** 자소 나눔 패드(하니무스 12-15 「엮인 네모 패드」): 닿자↔홀자 나눔 −1~1(+ = 닿자 몫 큼) · 위↔받침 나눔 −1~1(+ = 받침 몫 큼) */
   splitX: number
   splitY: number
+  /** 홀자 크기 1 = 그대로, 제 가운데 기준(자소 나눔 자물쇠를 풀었을 때) */
+  ju: number
   /** 닿자 자리 옮김(u): 가로 + 오른쪽 · 세로 + 아래 */
   choX: number
   choY: number
@@ -55,7 +57,7 @@ export interface GlyphStyle {
   /** 붓 촉 각도(도, 가로에서 시계 반대로 +). 줄기가 이 방향으로 가면 가늘고, 직각으로 가면 굵다 */
   nibAngle: number
 }
-export const PLAIN_STYLE: GlyphStyle = { end: 'flat', slant: 0, width: 1, contrast: 0, rough: 0, bleed: 0, beam: 0, pillar: 0, double: 0, serif: 'none', nib: 0, nibAngle: 30, sharp: 0.5, cho: 1, jong: 1, splitX: 0, splitY: 0, choX: 0, choY: 0, corner: 0, pillarAlign: 0, waist: 0 }
+export const PLAIN_STYLE: GlyphStyle = { end: 'flat', slant: 0, width: 1, contrast: 0, rough: 0, bleed: 0, beam: 0, pillar: 0, double: 0, serif: 'none', nib: 0, nibAngle: 30, sharp: 0.5, cho: 1, jong: 1, splitX: 0, splitY: 0, ju: 1, choX: 0, choY: 0, corner: 0, pillarAlign: 0, waist: 0 }
 
 type Vec = [number, number]
 const U = 1000
@@ -89,8 +91,9 @@ const mapPts = (s: Stem, f: (p: Vec) => Vec): Stem => ({ ...s, points: s.points.
  * 닿자 자리는 따로 옮김. 묶음마다 같은 옮김이라 한 자소 안 닿음은 그대로, 자소 사이 틈은 뒤의 규칙(keepApart)이 지킴.
  */
 /** 경계 b를 b2로 옮기며 [lo, b] · [b, hi]를 늘이고 줄이는 한 축 조각 선형 옮김 */
-const slide = (v: number, lo: number, b: number, hi: number, b2: number, first: boolean) =>
-  first ? lo + (v - lo) * (b2 - lo) / (b - lo) : b2 + (v - b) * (hi - b2) / (hi - b)
+// 어느 자소인지 말고 자리로만 나눈다(한 줄 위 고른 늘임): 경계 너머로 삐친 줄기(ㅟ 기둥 위 끝 등)도 밖으로 튀지 않게
+const slide = (v: number, lo: number, b: number, hi: number, b2: number) =>
+  v <= b ? lo + (v - lo) * (b2 - lo) / (b - lo) : b2 + (v - b) * (hi - b2) / (hi - b)
 /** 경계 양쪽이 모두 넉넉할 때만 옮긴다(한쪽이 거의 없으면 나눌 것이 없음 — 값이 튀지 않게) */
 const roomy = (lo: number, b: number, hi: number) => b - lo > 0.12 && hi - b > 0.12
 /** 나눔 몫: 경계가 움직이는 최대 거리 = 글자 폭(높이)의 15% [임시] */
@@ -108,7 +111,7 @@ function split(input: readonly Stem[], st: GlyphStyle): Stem[] {
     const top = boxOf(stems.filter((s) => !isJO(s))), jo = boxOf(stems.filter(isJO))
     if (top && jo && roomy(all.y0, (top.y1 + jo.y0) / 2, all.y1)) {
       const b = (top.y1 + jo.y0) / 2, b2 = b - st.splitY * SPLIT * (all.y1 - all.y0)
-      stems = stems.map((s) => mapPts(s, ([x, y]) => [x, slide(y, all.y0, b, all.y1, b2, !isJO(s))]))
+      stems = stems.map((s) => mapPts(s, ([x, y]) => [x, slide(y, all.y0, b, all.y1, b2)]))
     }
   }
   if (st.splitX) {
@@ -117,10 +120,10 @@ function split(input: readonly Stem[], st: GlyphStyle): Stem[] {
       const dx = (ju.x0 + ju.x1) / 2 - (ch.x0 + ch.x1) / 2, dy = (ju.y0 + ju.y1) / 2 - (ch.y0 + ch.y1) / 2
       if (dx >= dy) {
         const b = (ch.x1 + Math.max(ch.x1, ju.x0)) / 2, b2 = b + st.splitX * SPLIT * (all.x1 - all.x0)
-        if (roomy(top.x0, b, top.x1)) stems = stems.map((s) => isJO(s) ? s : mapPts(s, ([x, y]) => [slide(x, top.x0, b, top.x1, b2, isCH(s)), y]))
+        if (roomy(top.x0, b, top.x1)) stems = stems.map((s) => isJO(s) ? s : mapPts(s, ([x, y]) => [slide(x, top.x0, b, top.x1, b2), y]))
       } else {
         const b = (ch.y1 + Math.max(ch.y1, ju.y0)) / 2, b2 = b + st.splitX * SPLIT * (top.y1 - top.y0)
-        if (roomy(top.y0, b, top.y1)) stems = stems.map((s) => isJO(s) ? s : mapPts(s, ([x, y]) => [x, slide(y, top.y0, b, top.y1, b2, isCH(s))]))
+        if (roomy(top.y0, b, top.y1)) stems = stems.map((s) => isJO(s) ? s : mapPts(s, ([x, y]) => [x, slide(y, top.y0, b, top.y1, b2)]))
       }
     }
   }
@@ -138,6 +141,7 @@ function balance(input: readonly Stem[], st: GlyphStyle): Stem[] {
   }
   if (st.cho !== 1 || st.choX || st.choY) around(isCH, st.cho, st.choX / U, st.choY / U)
   if (st.jong !== 1) around(isJO, st.jong)
+  if (st.ju !== 1) around(isJU, st.ju)
   return stems
 }
 

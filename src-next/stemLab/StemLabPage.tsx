@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
-import { AlignLeft, Check, Dices, Info, LayoutGrid, PenLine, RotateCcw, Type } from 'lucide-react'
+import { AlignLeft, Check, Dices, Info, LayoutGrid, Lock, LockOpen, PenLine, RotateCcw, Type } from 'lucide-react'
 import type { PenPoint } from '../../src/services/penStrokeFit'
 import type { MultiPolygon } from '../../src/services/polygonBoolean'
 import { pointsToSvgD } from '../../src/utils/pathUtils'
@@ -115,7 +115,8 @@ const inkOf = (stems: Stem[], cuts: Cut[] | undefined, gap: number | undefined, 
 interface Ext { x0: number; y0: number; x1: number; y1: number }
 /** 보통 칸(−20~1040)에 잉크가 넘치면 넘친 만큼 넓힌 테두리(u). 여러 글자를 같이 넣으면 판 전체가 한 테두리 — 한 글자만 커져도 다른 글자는 그대로 */
 function extentOf(inks: readonly (MultiPolygon | undefined)[]): Ext {
-  let x0 = -20, y0 = -20, x1 = 1040, y1 = 1040
+  // 여유 45u: 굵은 글자 · 자소 나눔처럼 조금 넘치는 일로 판 전체 크기가 출렁이지 않게(하니무스 12-15)
+  let x0 = -45, y0 = -45, x1 = 1065, y1 = 1065
   for (const ink of inks) if (ink) for (const poly of ink) for (const [x, y] of poly[0] ?? []) {
     x0 = Math.min(x0, x * VIEW - 20); x1 = Math.max(x1, x * VIEW + 20)
     y0 = Math.min(y0, y * VIEW - 20); y1 = Math.max(y1, y * VIEW + 20)
@@ -265,6 +266,7 @@ const KNOBS: { id: keyof GlyphStyle; stage: 'tool' | 'form'; label: string; hint
   { id: 'bleed', stage: 'tool', label: '번짐', hint: '잉크 번짐', tid: 'bleed', min: 0, max: 30, step: 1, scale: 1, show: (v) => `${Math.round(v)}u`, info: '잉크가 종이에 번진 듯 모서리가 뭉근해지고 조금 두꺼워져요.', sample: '한' },
   { id: 'serif', stage: 'form', label: '부리', hint: '부리', tid: 'serif', min: 0, max: 0, step: 1, scale: 1, show: String },
   { id: 'cho', stage: 'form', label: '닿자 크기', hint: '닿자 크기', tid: 'cho', min: 80, max: 120, step: 1, scale: 100, show: (v) => `${Math.round(v * 100)}%`, info: '닿자를 제 가운데 기준으로 키우거나 줄여요. 자리는 그대로이고, 옮기는 건 아래 가로 · 세로 막대로 해요.', sample: '가' },
+  { id: 'ju', stage: 'form', label: '홀자 크기', hint: '홀자 크기', tid: 'ju', min: 80, max: 120, step: 1, scale: 100, show: (v) => `${Math.round(v * 100)}%`, info: '홀자를 제 가운데 기준으로 키우거나 줄여요. 닿자 · 받침은 그대로예요.', sample: '한' },
   { id: 'jong', stage: 'form', label: '받침 크기', hint: '받침 크기', tid: 'jong', min: 80, max: 120, step: 1, scale: 100, show: (v) => `${Math.round(v * 100)}%`, info: '받침을 제 가운데 기준으로 키우거나 줄여요. 받침 없는 글자는 그대로예요.', sample: '한' },
   { id: 'choX', stage: 'form', label: '닿자 가로', hint: '닿자 가로 자리', tid: 'cho-x', min: -60, max: 60, step: 1, scale: 1, show: (v) => `${Math.round(v) > 0 ? '+' : ''}${Math.round(v)}u`, info: '닿자를 왼쪽(−) · 오른쪽(+)으로 옮겨요.', sample: '가' },
   { id: 'choY', stage: 'form', label: '닿자 세로', hint: '닿자 세로 자리', tid: 'cho-y', min: -60, max: 60, step: 1, scale: 1, show: (v) => `${Math.round(v) > 0 ? '+' : ''}${Math.round(v)}u`, info: '닿자를 위(−) · 아래(+)로 옮겨요.', sample: '가' },
@@ -287,12 +289,11 @@ const CATS: { id: Cat; stage: 'tool' | 'form'; label: string; keys?: (keyof Glyp
   // 글자 전체 → 닿자 → 홀자 → 받침 → 부리 → 글줄(글자를 읽는 차례, 12-15 안)
   { id: 'whole', stage: 'form', label: '전체', keys: ['width', 'slant', 'waist'] },
   // 자소 나눔 네모 패드(하니무스 12-15 「엮인 네모 하나」): 가로 닿자↔홀자 · 세로 위↔받침
-  { id: 'split', stage: 'form', label: '자소 나눔', keys: ['splitX', 'splitY'] },
-  { id: 'cons', stage: 'form', label: '닿자', keys: ['cho', 'choX', 'choY'] },
+  { id: 'split', stage: 'form', label: '자소 나눔', keys: ['splitX', 'splitY', 'cho', 'ju', 'jong'] },
+  { id: 'cons', stage: 'form', label: '닿자 자리', keys: ['choX', 'choY'] },
   // 막대 넷은 한 판에 안 들어가 쌍닿자는 따로(판 높이 고정)
   { id: 'twin', stage: 'form', label: '쌍닿자', keys: ['double'] },
   { id: 'vowel', stage: 'form', label: '홀자', keys: ['beam', 'pillar', 'pillarAlign'] },
-  { id: 'jong', stage: 'form', label: '받침', keys: ['jong'] },
   { id: 'ends', stage: 'form', label: '부리', keys: ['serif'] },
   { id: 'set', stage: 'form', label: '글줄' },
   // 바탕 점 격자(하니무스 12-15 「배경 도트부터」). 나중에 동그라미 · 사선 바탕 + 붙기 세기 막대
@@ -376,6 +377,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
   // 바탕 점 격자: 0 = 없음, 아니면 점 사이 u
   const [dots, setDots] = useState(0)
   const [dotStep, setDotStep] = useState(50)
+  const [splitLock, setSplitLock] = useState(true)
   const [text, setText] = useState(SAMPLE)
   const [weight, setWeight] = useState<Weight>(400)
   const mine = Object.keys(bends).length > 0
@@ -450,7 +452,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
   const ext = held.current.ext
   // 너비를 바꿔도 글자 크기는 그대로(하니무스 12-15): 칸 크기는 높이로만 정하고 옆으로 넘친 잉크는 칸 밖으로
   // 칸 보기: 너비 · 기울기로 넓어진 잉크도 칸 안에 다 들게(하니무스 12-15 「카드 밖으로 삐쳐 나옴」). 넘칠 때만 작아지고, 끄는 동안에도 바로 맞춤
-  const gridBox = squareBox(extNow)
+  const gridBox = squareBox(busy ? ext : extNow)
   const LINE = 44
   const lineH = ext.y1 - ext.y0
   const adv = held.current.adv
@@ -517,10 +519,10 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
       case 'texture': return st.rough || st.bleed ? `${Math.round(st.rough)} · ${Math.round(st.bleed)}` : '없음'
       case 'whole': return st.slant || st.waist ? '바뀜' : knob('width')
       case 'vowel': return st.beam || st.pillar ? '바뀜' : '그대로'
-      case 'cons': return st.cho !== 1 || st.choX || st.choY ? '바뀜' : '그대로'
+      case 'cons': return st.choX || st.choY ? '바뀜' : '그대로'
       case 'twin': return knob('double')
       case 'jong': return knob('jong')
-      case 'split': return st.splitX || st.splitY ? `${Math.round(st.splitX * 100)} · ${Math.round(st.splitY * 100)}` : '그대로'
+      case 'split': return st.splitX || st.splitY || st.cho !== 1 || st.ju !== 1 || st.jong !== 1 ? '바뀜' : '그대로'
       case 'ends': return SERIFS.find((e) => e.id === st.serif)?.label ?? ''
       case 'cut': return mode === 'cut' ? `${Math.round(gapU)}u` : '안 함'
       case 'set': return `${Math.round(track) > 0 ? '+' : ''}${Math.round(track)}u`
@@ -597,11 +599,14 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
       case 'whole': return <>{knobRange('width')}{knobRange('slant')}{knobRange('waist')}</>
       case 'jong': return knobRange('jong')
       case 'split': return <>
+        {/* 자물쇠: 잠금 = 엮인 나눔(한쪽이 커지면 다른 쪽이 작아짐), 풀면 세 자소 크기를 따로(하니무스 12-15) */}
+        {splitLock ? <>
         <BalancePad x={st.splitX} y={st.splitY} onActive={setBusy} onChange={(x, y) => setSt({ ...st, splitX: x, splitY: y })} />
         <p className={styles.paneNote}>옆 = 닿자 · 홀자 몫, 위아래 = 받침 몫</p>
+        </> : <>{knobRange('cho')}{knobRange('ju')}{knobRange('jong')}</>}
       </>
       case 'vowel': return <>{knobRange('beam')}{knobRange('pillar')}{knobRange('pillarAlign')}</>
-      case 'cons': return <>{knobRange('cho')}{knobRange('choX')}{knobRange('choY')}</>
+      case 'cons': return <>{knobRange('choX')}{knobRange('choY')}</>
       case 'twin': return knobRange('double')
       case 'ends': return <>
         <div className={styles.penTiles} role="radiogroup" aria-label="부리">
@@ -706,8 +711,11 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
           value={Math.max(0, cats.findIndex((c) => c.id === cat))} onValueChange={(i) => setCat(cats[i].id)} />
       </div>
       <div className={styles.pane} data-testid={`stem-pane-${cat}`}>
-        <div className={styles.paneBody} data-top={cat === 'pen' || cat === 'brush' || cat === 'ends' || cat === 'cut' || undefined}>{pane()}</div>
-        <Button variant="ghost" size="sm" className={styles.reset} disabled={isDefault()} onClick={resetCat} data-testid="stem-cat-reset"><RotateCcw aria-hidden="true" />{catInfo?.label ?? ''} 처음으로</Button>
+        <div className={styles.paneBody} data-top={cat === 'pen' || cat === 'brush' || cat === 'ends' || cat === 'cut' || (cat === 'split' && splitLock) || undefined}>{pane()}</div>
+        <div className={styles.paneFoot}>
+          {cat === 'split' && <Button variant="ghost" size="sm" onClick={() => setSplitLock((v) => !v)} aria-pressed={!splitLock} data-testid="stem-split-lock">{splitLock ? <Lock aria-hidden="true" /> : <LockOpen aria-hidden="true" />}{splitLock ? '엮어서 나눔' : '따로 크기'}</Button>}
+          <Button variant="ghost" size="sm" className={styles.reset} disabled={isDefault()} onClick={resetCat} data-testid="stem-cat-reset"><RotateCcw aria-hidden="true" />{catInfo?.label ?? ''} 처음으로</Button>
+        </div>
       </div>
     </div>
     {/* 직접 긋기: 줄기 여섯 판을 한 창에(하니무스 12-15 「1단계 긋기를 빼고 도구 안에서 팝업」) */}

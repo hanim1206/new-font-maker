@@ -189,3 +189,7 @@
 .dock { height: 300px; grid-template-rows: none; }
 .weights { padding: 2px; }
 .weights > * { min-height: 28px; height: 28px; font-size: var(--font-12); }
+/* 판 아래 줄: 왼쪽 자물쇠(자소 나눔) · 오른쪽 처음으로 */
+.paneFoot { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
+.paneFoot > button:first-child:not(:last-child) { margin-right: auto; }
+.paneFoot .reset { align-self: auto; }
