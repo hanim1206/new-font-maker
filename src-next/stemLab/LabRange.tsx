@@ -34,7 +34,7 @@ export function LabRange({ value, min, max, onValue, detents: all = [], onActive
     last.current = hit
     onValue(v)
   }
-  return <span className={styles.wrap}>
+  return <span className={styles.wrap} data-lab-range>
     <input type="range" className={styles.range} value={value} min={min} max={max} step="any" style={{ ['--p' as string]: `${p}%` }}
       onChange={(event) => input(Number(event.target.value))}
       onPointerDown={() => onActive?.(true)} onPointerUp={() => onActive?.(false)} onPointerCancel={() => onActive?.(false)} onBlur={() => onActive?.(false)} {...props} />

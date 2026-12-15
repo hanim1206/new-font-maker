@@ -272,3 +272,27 @@
 .previewWrap[data-cols='2'] .preview { padding-right: 88px; }
 .sideRail[data-cols='3'] > .viewTools > .textInput { right: 122px; }
 .previewWrap[data-cols='3'] .preview { padding-right: 128px; }
+
+/* 묶음 트리(하니무스 12-16): 늘 세 줄 — 큰 분류 줄 · 무리 휠 · 손잡이 판. 아래 랜덤 줄은 왼쪽 두 줄 폭 */
+.dock { grid-template-columns: 136px minmax(0, 1fr); gap: 6px; }
+.navCol { display: grid; grid-template-columns: 50px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: 4px; min-height: 0; }
+.bigCol { display: flex; flex-direction: column; gap: 4px; min-height: 0; }
+.bigBtn { position: relative; min-height: 44px; padding-inline: 0; font-size: var(--font-12); letter-spacing: -0.04em; }
+.navCol .randRow { grid-column: 1 / -1; grid-template-columns: 1fr 1fr 36px; }
+.navCol .randAll { min-height: 40px; gap: 2px; padding-inline: 2px; font-size: var(--font-12); }
+.navCol .randAll svg { width: 12px; height: 12px; }
+.dimGroup { display: flex; flex-direction: column; gap: 14px; transition: opacity 0.15s; }
+.dimGroup[data-dim] { opacity: 0.45; }
+.paneHead strong { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* 한 무리 = 한 화면: 막대 이름 줄을 막대 닿는 면(44px) 위쪽 빈 자리에 겹쳐 막대 넷이 판 키에 들게. 닿는 면은 그대로 */
+.paneBody { gap: 6px; overflow: hidden; }
+.paneBody :global([data-slot=field]) { gap: 0; padding: 0; }
+.paneBody :global([data-slot=field]) > :global([data-lab-range]) { margin-top: -8px; }
+/* 겹친 자리에서도 ⓘ 단추는 눌리고, 이름 글은 막대 끌기를 막지 않게 */
+.paneBody :global([data-slot=field]) > span:first-child { position: relative; z-index: 1; pointer-events: none; }
+.paneBody :global([data-slot=field]) > span:first-child button { pointer-events: auto; }
+.dimGroup { gap: 6px; }
+.segRow { display: grid; grid-template-columns: 52px minmax(0, 1fr); align-items: center; gap: 6px; font-size: var(--font-13); color: rgb(var(--color-text-3)); }
+.paneBody :global([data-slot=field]) > span:first-child { height: 20px; align-items: center; line-height: 20px; }
+.paneBody :global([data-slot=field]) > span:first-child output { font-size: var(--font-14); line-height: 20px; }
+.paneBody .infoBtn { height: 20px; min-height: 0; }
