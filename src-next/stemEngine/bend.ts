@@ -1,4 +1,4 @@
-import type { RingStem, Stem } from './types'
+import type { OpenStem, RingStem, Stem } from './types'
 
 /**
  * 그은 줄기 여섯의 휨을 뼈대 줄기에 입힌다(줄기 시험판, 엔진 2).
@@ -95,7 +95,11 @@ function bendAt(line: Vec[], t: number): number {
   return r - r1 * t
 }
 
-function bendOpen(points: Vec[], shape: RelPoint[], mirror: boolean): Vec[] {
+/** 이어진 끝 가까이에서 휨을 0으로 부드럽게 줄이는 길이(줄기 길이에 견준 몫) */
+const JOIN_RAMP = 0.25
+const ease = (x: number) => (x >= 1 ? 1 : x <= 0 ? 0 : x * x * (3 - 2 * x))
+
+function bendOpen(points: Vec[], shape: RelPoint[], mirror: boolean, joined: [boolean, boolean] = [false, false]): Vec[] {
   const a = points[0], b = points[points.length - 1]
   const dx = b[0] - a[0], dy = b[1] - a[1]
   const len = Math.hypot(dx, dy)
@@ -107,7 +111,10 @@ function bendOpen(points: Vec[], shape: RelPoint[], mirror: boolean): Vec[] {
   const sign = mirror ? -1 : 1
   return points.map((p) => {
     const t = ((p[0] - a[0]) * ax[0] + (p[1] - a[1]) * ax[1]) / len
-    const off = sign * bendAt(line, Math.min(1, Math.max(0, t))) * len
+    const tc = Math.min(1, Math.max(0, t))
+    // 다른 줄기와 이어진 끝은 끝 방향을 뼈대 그대로 두어 꺾임 · 이음이 꺾이지 않게(휨은 가운데에만)
+    const w = (joined[0] ? ease(tc / JOIN_RAMP) : 1) * (joined[1] ? ease((1 - tc) / JOIN_RAMP) : 1)
+    const off = sign * bendAt(line, tc) * len * w
     return [p[0] + nx[0] * off, p[1] + nx[1] * off]
   })
 }
@@ -194,6 +201,24 @@ export function bendStems(stems: readonly Stem[], drawn: DrawnBends): Stem[] {
   })
 }
 
+/** 끝이 다른 줄기와 이어져 있나(제가 닿거나, 다른 줄기 끝이 제 끝 바로 옆에 와서 닿은 모서리) */
+function joinedEnds(stem: OpenStem, stems: readonly Stem[]): [boolean, boolean] {
+  const P = stem.points
+  const out: [boolean, boolean] = [stem.rel.head != null, stem.rel.tail != null]
+  const h = stem.thickness / 2
+  for (const y of stems) {
+    if (y === stem || y.closed) continue
+    for (const [e, i] of [['head', 0], ['tail', y.points.length - 1]] as const) {
+      if (y.rel[e] !== stem.n) continue
+      const q = y.points[i]
+      const reach = h + y.thickness / 2 + 0.01
+      if (Math.hypot(q[0] - P[0][0], q[1] - P[0][1]) <= reach) out[0] = true
+      if (Math.hypot(q[0] - P[P.length - 1][0], q[1] - P[P.length - 1][1]) <= reach) out[1] = true
+    }
+  }
+  return out
+}
+
 function bendOwn(stems: readonly Stem[], drawn: DrawnBends): Stem[] {
   return stems.map((stem) => {
     const how = kindOf(stem)
@@ -206,7 +231,30 @@ function bendOwn(stems: readonly Stem[], drawn: DrawnBends): Stem[] {
     const horizontal = how.kind === 'horizontal' || how.kind === 'longHorizontal'
     const flip = horizontal ? b[0] < a[0] : b[1] < a[1]
     const pts = flip ? [...stem.points].reverse() : stem.points
-    const bent = bendOpen(pts, bend.shape, how.mirror === true)
+    const j = joinedEnds(stem, stems)
+    const bent = bendOpen(pts, bend.shape, how.mirror === true, flip ? [j[1], j[0]] : j)
     return { ...stem, points: flip ? bent.reverse() : bent }
+  })
+}
+
+/** 휨을 촘촘히 받게 열린 줄기 중심선을 고른 간격 점으로 다시 찍는다(꼴은 그대로). 고리는 그대로 */
+export function densify(stems: readonly Stem[], step = 0.02): Stem[] {
+  return stems.map((stem) => {
+    if (stem.closed || stem.points.length < 2) return stem
+    const P = stem.points
+    const arc = [0]
+    for (let i = 1; i < P.length; i++) arc.push(arc[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]))
+    const total = arc[arc.length - 1]
+    const n = Math.max(P.length, Math.ceil(total / step) + 1)
+    if (n === P.length || total <= 0) return stem
+    const out: Vec[] = []
+    let j = 0
+    for (let k = 0; k < n; k++) {
+      const s = (k / (n - 1)) * total
+      while (j < P.length - 2 && arc[j + 1] < s) j++
+      const f = arc[j + 1] > arc[j] ? (s - arc[j]) / (arc[j + 1] - arc[j]) : 0
+      out.push([P[j][0] + (P[j + 1][0] - P[j][0]) * f, P[j][1] + (P[j + 1][1] - P[j][1]) * f])
+    }
+    return { ...stem, points: out }
   })
 }

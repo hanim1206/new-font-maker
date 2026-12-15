@@ -20,9 +20,8 @@
   border-radius: var(--radius-lg);
   background: rgb(var(--color-surface));
 }
-.stems { display: flex; gap: 6px; overflow-x: auto; margin-inline: -12px; padding-inline: 12px; scrollbar-width: none; }
-.stems::-webkit-scrollbar { display: none; }
-.stems > button { flex: none; }
+.stems { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.stems > button { min-width: 0; justify-content: center; }
 .stems > button[data-done]:not([aria-selected='true']) { color: rgb(var(--color-success)); }
 .stemNo { font-variant-numeric: tabular-nums; opacity: .6; }
 .pad {
@@ -46,3 +45,8 @@
 .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
 .cell { display: grid; place-items: center; aspect-ratio: 1; border: 1px solid rgb(var(--color-border)); border-radius: var(--radius-sm); background: rgb(var(--color-background)); }
 .glyph { width: 100%; height: auto; }
+/* 붓 고르기: 다섯 칸 한 줄, 스크롤 없음. 칸마다 세로 줄기 미리보기 */
+.sources { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.source { height: auto; min-width: 0; flex-direction: column; gap: 2px; padding-block: 6px; }
+.source[aria-pressed='true'] { border-color: rgb(var(--color-foreground)); }
+.sourcePreview { width: 24px; height: 36px; }

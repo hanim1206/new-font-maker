@@ -7,12 +7,16 @@ import { pointsToSvgD } from '../../src/utils/pathUtils'
 import { Button } from '../components/ui/button'
 import { ChoiceGroup, ChoiceItem } from '../components/ui/choice-group'
 import { Input } from '../components/ui/input'
+import { Field, RangeBar } from '../components/ui/range'
 import { EDIT_COLOR } from '../editColors'
 import { drawnStem, STEMS, stemInfo, type DrawnStem, type StemKind } from '../strokeLab'
-import { bendStems, type DrawnBends } from '../stemEngine/bend'
+import { bendStems, densify, type DrawnBends } from '../stemEngine/bend'
+import { keepApart } from '../stemEngine/rules'
 import { drawStems } from '../stemEngine/draw'
 import type { Stem } from '../stemEngine/types'
 import { loadAvg, WEIGHTS, type Weight } from './data'
+import { closeLoop } from './closeLoop'
+import { PRESETS, previewPath, type PresetId } from './presets'
 import styles from './StemLabPage.module.css'
 
 /**
@@ -75,7 +79,7 @@ function inkD(ink: MultiPolygon): string {
 }
 
 function Glyph({ stems, size, testId }: { stems: Stem[] | undefined; size: number; testId?: string }) {
-  const d = useMemo(() => stems ? inkD(drawStems(stems).ink) : '', [stems])
+  const d = useMemo(() => stems ? inkD(drawStems(stems, { joins: true }).ink) : '', [stems])
   return <svg viewBox="-20 -20 1040 1040" width={size} height={size} className={styles.glyph} data-testid={testId} data-empty={!stems || undefined}>
     {stems ? <path d={d} fill={EDIT_COLOR.foreground} fillRule="evenodd" /> : <text x={500} y={560} textAnchor="middle" fontSize={140} fill={EDIT_COLOR.editGuide}>없음</text>}
   </svg>
@@ -144,10 +148,37 @@ function DrawStep({ raws, setRaws, stems, onDone }: { raws: Raws; setRaws: (upda
   </section>
 }
 
+type Source = 'mine' | PresetId
+
+/** 굵기 몫을 모든 줄기 두께에 곱한다 */
+function thicken(stems: Stem[], k: number): Stem[] {
+  if (k === 1) return stems
+  return stems.map((s) => s.closed
+    ? { ...s, thickness: s.thickness.map((t) => t * k), ring: s.ring && { tx: s.ring.tx * k, ty: s.ring.ty * k } }
+    : { ...s, thickness: s.thickness * k })
+}
+
+/** 뼈대 → 굵기 → 휨 → 기본 규칙(닿자 · 홀자 안 넘기, 안 이어진 줄기 안 넘기) */
+function makeGlyph(avg: Stem[], bends: DrawnBends, thick: number): Stem[] {
+  const base = thicken(densify(avg), thick)
+  return keepApart(base, bendStems(base, bends)).stems
+}
+
+function SourceCard({ label, path, selected, disabled, onClick, testId }: { label: string; path: string; selected: boolean; disabled?: boolean; onClick: () => void; testId: string }) {
+  return <Button variant="chip" size="chip" className={styles.source} aria-pressed={selected} disabled={disabled} onClick={onClick} data-testid={testId}>
+    <svg viewBox="0 0 40 60" className={styles.sourcePreview} aria-hidden="true">
+      {path && <path d={path} fill="none" stroke="currentColor" strokeWidth={5} strokeLinecap="round" />}
+    </svg>
+    <span>{label}</span>
+  </Button>
+}
+
 function Board({ bends, onBack }: { bends: DrawnBends; onBack: () => void }) {
   const [text, setText] = useState(SAMPLE)
   const [weight, setWeight] = useState<Weight>(400)
-  const [bent, setBent] = useState(true)
+  const mine = Object.keys(bends).length > 0
+  const [source, setSource] = useState<Source>(mine ? 'mine' : 'bow')
+  const [thick, setThick] = useState(100)
   const [avg, setAvg] = useState<Map<string, Stem[]> | null>(null)
   useEffect(() => {
     let live = true
@@ -155,10 +186,11 @@ function Board({ bends, onBack }: { bends: DrawnBends; onBack: () => void }) {
     void loadAvg(weight).then((map) => { if (live) setAvg(map) })
     return () => { live = false }
   }, [weight])
+  const used = source === 'mine' ? bends : PRESETS.find((p) => p.id === source)!.bends
   const glyphs = useMemo(() => [...text].filter((char) => char.trim()).map((char) => {
     const base = avg?.get(char)
-    return { char, stems: base && bent ? bendStems(base, bends) : base }
-  }), [avg, text, bends, bent])
+    return { char, stems: base && makeGlyph(base, used, thick / 100) }
+  }), [avg, text, used, thick])
   const missing = avg ? glyphs.filter((g) => !g.stems).length : 0
 
   return <section className={styles.panel} aria-label="판">
@@ -166,10 +198,13 @@ function Board({ bends, onBack }: { bends: DrawnBends; onBack: () => void }) {
     <ChoiceGroup variant="segment" aria-label="굵기">
       {WEIGHTS.map((w) => <ChoiceItem key={w} checked={weight === w} onClick={() => setWeight(w)} data-testid={`stem-weight-${w}`}>{w}</ChoiceItem>)}
     </ChoiceGroup>
-    <ChoiceGroup variant="segment" aria-label="그은 휨">
-      <ChoiceItem checked={bent} onClick={() => setBent(true)} data-testid="stem-bent-on">그은 휨 입힘</ChoiceItem>
-      <ChoiceItem checked={!bent} onClick={() => setBent(false)} data-testid="stem-bent-off">평균 그대로</ChoiceItem>
-    </ChoiceGroup>
+    <div className={styles.sources} role="group" aria-label="붓">
+      <SourceCard label="내가 그은" path={previewPath(bends, 40, 60)} selected={source === 'mine'} disabled={!mine} onClick={() => setSource('mine')} testId="stem-source-mine" />
+      {PRESETS.map((p) => <SourceCard key={p.id} label={p.label} path={previewPath(p.bends, 40, 60)} selected={source === p.id} onClick={() => setSource(p.id)} testId={`stem-source-${p.id}`} />)}
+    </div>
+    <Field label="두께" value={`${thick}%`}>
+      <RangeBar min={60} max={160} step={5} value={thick} onChange={(event) => setThick(Number(event.target.value))} aria-label="두께" data-testid="stem-thick" />
+    </Field>
     <div className={styles.grid} data-testid="stem-board" aria-busy={!avg}>
       {glyphs.map((g, at) => <div key={`${g.char}-${at}`} className={styles.cell}>
         <Glyph stems={avg ? g.stems : undefined} size={96} testId={`stem-glyph-${at}`} />
@@ -190,7 +225,7 @@ export function StemLabPage() {
   })
   const stems = useMemo(() => {
     const out: Partial<Record<StemKind, DrawnStem>> = {}
-    for (const info of STEMS) { const raw = raws[info.kind]; if (raw) out[info.kind] = drawnStem(raw, info.kind) }
+    for (const info of STEMS) { const raw = raws[info.kind]; if (raw) out[info.kind] = drawnStem(info.kind === 'circle' ? closeLoop(raw) : raw, info.kind) }
     return out
   }, [raws])
   const bends = useMemo(() => bendsOf(stems), [stems])

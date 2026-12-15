@@ -82,7 +82,7 @@ function openBody(points: Vec[], h: number): MultiPolygon {
   return union(pieces[0], ...pieces.slice(1))
 }
 
-function openStem(s: OpenStem, all: Stem[], half: Map<number, number>): MultiPolygon {
+function openStem(s: OpenStem, all: Stem[], half: Map<number, number>, skip: ReadonlySet<string>, joins = false): MultiPolygon {
   const P = s.points as Vec[]
   const h = s.thickness / 2
   const parts: Polygon[] = []
@@ -92,6 +92,7 @@ function openStem(s: OpenStem, all: Stem[], half: Map<number, number>): MultiPol
     ['tail', P.length - 1, P.length - 2, s.cap[1]],
   ]
   for (const [end, idx, ref, ce] of ends) {
+    if (skip.has(`${s.n}:${end}`)) continue
     const p = P[idx]
     const u0 = unit(sub(p, P[ref]))
     const v: Vec = [-u0[1], u0[0]]
@@ -116,6 +117,12 @@ function openStem(s: OpenStem, all: Stem[], half: Map<number, number>): MultiPol
       // 붙은 끝: 상대 줄기 반 두께만큼(제 반 두께를 넘지 않게) 내밀어 모서리를 채움
       const th = half.get(target)
       ext = th === undefined ? h : Math.min(h, th)
+      const y = joins ? all.find((x) => x.n === target) : undefined
+      if (y && !y.closed) {
+        // 닿는 줄기 중심선까지만 내민다: 휜 줄기에 닿아도 건너편으로 삐져나오지 않게
+        const reach = rayToLine(p, u0, y.points as Vec[], h + (th ?? h))
+        if (reach !== null) ext = Math.max(0, Math.min(ext + h, reach))
+      }
     }
     if (ext < 1e-3 * h) continue
     const a: Vec = [p[0] + v[0] * h, p[1] + v[1] * h]
@@ -123,6 +130,23 @@ function openStem(s: OpenStem, all: Stem[], half: Map<number, number>): MultiPol
     parts.push([closeRing([a, [a[0] + u0[0] * ext, a[1] + u0[1] * ext], [b[0] + u0[0] * ext, b[1] + u0[1] * ext], b])])
   }
   return parts.length ? union(body, ...parts) : body
+}
+
+/** p에서 u 방향 반직선이 꺾은선과 처음 만나는 거리(뒤로 back까지 봄). 못 만나면 null */
+function rayToLine(p: Vec, u: Vec, line: Vec[], back: number): number | null {
+  let best: number | null = null
+  for (let i = 0; i < line.length - 1; i++) {
+    const a = line[i], b = line[i + 1]
+    const e: Vec = [b[0] - a[0], b[1] - a[1]]
+    const det = u[0] * -e[1] + e[0] * u[1]
+    if (Math.abs(det) < 1e-12) continue
+    const d: Vec = [a[0] - p[0], a[1] - p[1]]
+    const s = (d[0] * -e[1] + e[0] * d[1]) / det
+    const r = (u[0] * d[1] - u[1] * d[0]) / det
+    if (r < -1e-9 || r > 1 + 1e-9 || s < -back) continue
+    if (best === null || Math.abs(s) < Math.abs(best)) best = s
+  }
+  return best
 }
 
 /** 고리를 그릴 때 늘리는 점 수(P1 그리기 p16_fig.py toS와 같음) */
@@ -213,8 +237,74 @@ function ringStem(s: RingStem): MultiPolygon {
   return xor(union([closeRing(A)]), union([closeRing(B)]))
 }
 
+function hull(pts: Vec[]): Vec[] {
+  const p = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1])
+  if (p.length < 3) return p
+  const cross = (o: Vec, a: Vec, b: Vec) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+  const lower: Vec[] = [], upper: Vec[] = []
+  for (const q of p) { while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], q) <= 0) lower.pop(); lower.push(q) }
+  for (const q of [...p].reverse()) { while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], q) <= 0) upper.pop(); upper.push(q) }
+  return [...lower.slice(0, -1), ...upper.slice(0, -1)]
+}
+
+/** 줄기 끝 하나: 끝점 · 바깥 방향 · 반 두께 */
+function endOf(s: OpenStem, end: 'head' | 'tail'): { p: Vec; u: Vec; h: number } {
+  const P = s.points as Vec[]
+  const [i, j] = end === 'head' ? [0, 1] : [P.length - 1, P.length - 2]
+  return { p: P[i], u: unit(sub(P[i], P[j])), h: s.thickness / 2 }
+}
+
+/**
+ * 모서리 이음(ㅁ ㄷ ㄹ 꺾임): 한 줄기 끝이 닿는 줄기의 「끝」 바로 옆이면 두 끝 네모를 따로 내밀지 않고
+ * 두 줄기 띠가 겹치는 평행사변형 + 두 끝 단면을 하나로 감싼다 → 휜 줄기라도 꼭지점이 뾰족하게 튀지 않는다.
+ */
+function cornerJoins(stems: Stem[]): { skip: Set<string>; patches: Polygon[] } {
+  const skip = new Set<string>()
+  const patches: Polygon[] = []
+  const byN = new Map(stems.map((s) => [s.n, s]))
+  for (const s of stems) {
+    if (s.closed || s.points.length < 2) continue
+    for (const end of ['head', 'tail'] as const) {
+      const t = s.rel[end] == null ? undefined : byN.get(s.rel[end]!)
+      if (!t || t.closed || t.points.length < 2) continue
+      const a = endOf(s, end)
+      const near = (['head', 'tail'] as const).map((e) => ({ e, ...endOf(t, e) }))
+        .filter((b) => Math.hypot(b.p[0] - a.p[0], b.p[1] - a.p[1]) <= a.h + b.h + CORNER_SLACK)
+        .sort((x, y) => Math.hypot(x.p[0] - a.p[0], x.p[1] - a.p[1]) - Math.hypot(y.p[0] - a.p[0], y.p[1] - a.p[1]))[0]
+      if (!near) continue
+      skip.add(`${s.n}:${end}`)
+      skip.add(`${t.n}:${near.e}`)
+      const va: Vec = [-a.u[1], a.u[0]], vb: Vec = [-near.u[1], near.u[0]]
+      const pts: Vec[] = [
+        [a.p[0] + va[0] * a.h, a.p[1] + va[1] * a.h], [a.p[0] - va[0] * a.h, a.p[1] - va[1] * a.h],
+        [near.p[0] + vb[0] * near.h, near.p[1] + vb[1] * near.h], [near.p[0] - vb[0] * near.h, near.p[1] - vb[1] * near.h],
+      ]
+      const det = a.u[0] * near.u[1] - a.u[1] * near.u[0]
+      if (Math.abs(det) > 0.3) {
+        // 두 띠(끝 방향 직선 ± 반 두께)의 겹침 = 꼭지점 네 점
+        for (const sa of [-1, 1]) for (const sb of [-1, 1]) {
+          const o1: Vec = [a.p[0] + va[0] * a.h * sa, a.p[1] + va[1] * a.h * sa]
+          const o2: Vec = [near.p[0] + vb[0] * near.h * sb, near.p[1] + vb[1] * near.h * sb]
+          const k = ((o2[0] - o1[0]) * near.u[1] - (o2[1] - o1[1]) * near.u[0]) / det
+          const q: Vec = [o1[0] + a.u[0] * k, o1[1] + a.u[1] * k]
+          // 끝에서 멀리 떨어진 겹침은 버린다(두 줄기가 끝에서 비껴 만나는 꼴)
+          if (Math.hypot(q[0] - a.p[0], q[1] - a.p[1]) <= 2 * (a.h + near.h) + CORNER_SLACK) pts.push(q)
+        }
+      }
+      patches.push([closeRing(hull(pts))])
+    }
+  }
+  return { skip, patches }
+}
+
+export interface DrawOptions {
+  /** 모서리를 띠 겹침으로 잇는다(줄기 시험판). 끄면 P1 다시 그리기와 똑같다 */
+  joins?: boolean
+}
+
 /** 줄기 목록을 그린다. 입력은 고치지 않는다 */
-export function drawStems(stems: Stem[]): StemInk {
+export function drawStems(stems: Stem[], options: DrawOptions = {}): StemInk {
+  const { skip, patches } = options.joins ? cornerJoins(stems) : { skip: new Set<string>(), patches: [] }
   const half = new Map<number, number>()
   for (const s of stems) {
     if (s.closed) {
@@ -225,8 +315,8 @@ export function drawStems(stems: Stem[]): StemInk {
   const perStem = new Map<number, MultiPolygon>()
   for (const s of stems) {
     if (s.points.length < 2) continue
-    perStem.set(s.n, s.closed ? ringStem(s) : openStem(s, stems, half))
+    perStem.set(s.n, s.closed ? ringStem(s) : openStem(s, stems, half, skip, options.joins === true))
   }
-  const all = [...perStem.values()].filter((g) => g.length)
+  const all = [...perStem.values(), ...patches.map((p) => [p] as MultiPolygon)].filter((g) => g.length)
   return { ink: all.length ? union(all[0], ...all.slice(1)) : [], perStem }
 }
