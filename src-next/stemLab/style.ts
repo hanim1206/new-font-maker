@@ -659,11 +659,11 @@ const growMp = (mp: MultiPolygon, d: number): MultiPolygon => {
  */
 /**
  * 망점(하프톤, 하니무스 12-15 통화 「질감에 새 효과」): 기운 격자 점 가운데가 잉크 안이면 점 하나. 점 반지름은 min(크기, 테두리까지 거리)라
- * 점이 잉크 밖으로 안 나감 → 틈 · 속공간 · 흰 선은 그대로, 가장자리 점은 작아짐. 점끼리 안 겹침(크기 ≤ 간격 절반). [임시]
+ * 점이 잉크 밖으로 안 나감 → 틈 · 속공간 · 흰 선은 그대로, 가장자리 점은 작아짐. 크기 100% 넘으면 이웃 점과 겹쳐 합쳐짐(200%까지). [임시]
  */
 export function halftoneInk(ink: MultiPolygon, sizeK: number, stepU: number, angleDeg: number): MultiPolygon {
   if (!ink.length || stepU <= 0) return ink
-  const step = stepU / U, R = 0.5 * step * Math.max(0.05, Math.min(1, sizeK))
+  const step = stepU / U, R = 0.5 * step * Math.max(0.05, Math.min(2, sizeK))
   const edges: [number, number, number, number][] = []
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
   for (const poly of ink) for (const ring of poly) for (let i = 0; i + 1 < ring.length; i++) {
@@ -700,6 +700,12 @@ export function halftoneInk(ink: MultiPolygon, sizeK: number, stepU: number, ang
     const ring: Vec[] = []
     for (let k = 0; k <= SEG; k++) { const t = (k % SEG) * 2 * Math.PI / SEG; ring.push([x + r * Math.cos(t), y + r * Math.sin(t)]) }
     out.push([ring])
+  }
+  // 크기 100% 넘으면 이웃 점이 겹침 → 합쳐야 짝홀 칠하기에서 구멍이 안 남
+  if (sizeK > 1 && out.length > 1) {
+    let acc: MultiPolygon = []
+    for (let i = 0; i < out.length; i += 60) acc = union(acc, ...out.slice(i, i + 60))
+    return acc
   }
   return out
 }
