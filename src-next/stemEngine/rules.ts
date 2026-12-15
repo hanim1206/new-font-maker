@@ -58,7 +58,7 @@ function blend(base: Stem, bent: Stem, k: number): Stem {
 /**
  * base = 휨 전 뼈대, bent = bendStems 결과(같은 차례 · 같은 점 수). 고친 목록과 고친 줄기 번호를 낸다.
  */
-export function keepApart(base: readonly Stem[], bent: readonly Stem[]): { stems: Stem[]; fixed: number[] } {
+export function keepApart(base: readonly Stem[], bent: readonly Stem[], gapMin = GAP_MIN): { stems: Stem[]; fixed: number[] } {
   const keep = bent.map(() => 1)
   for (let i = 0; i < base.length; i++) for (let j = i + 1; j < base.length; j++) {
     const a0 = base[i], b0 = base[j]
@@ -66,7 +66,7 @@ export function keepApart(base: readonly Stem[], bent: readonly Stem[]): { stems
     if (linked(a0, b0)) continue
     const g0 = inkGap(a0, b0)
     if (g0 <= 0) continue
-    const need = Math.min(g0, GAP_MIN)
+    const need = Math.min(g0, gapMin)
     const ok = (k: number) => inkGap(blend(a0, bent[i], Math.min(keep[i], k)), blend(b0, bent[j], Math.min(keep[j], k))) >= need - 1e-9
     if (ok(1)) continue
     let lo = 0, hi = 1

@@ -50,3 +50,4 @@
 .source { height: auto; min-width: 0; flex-direction: column; gap: 2px; padding-block: 6px; }
 .source[aria-pressed='true'] { border-color: rgb(var(--color-foreground)); }
 .sourcePreview { width: 24px; height: 36px; }
+.firstField { padding-top: 4px; }

@@ -12,6 +12,7 @@ import { EDIT_COLOR } from '../editColors'
 import { drawnStem, STEMS, stemInfo, type DrawnStem, type StemKind } from '../strokeLab'
 import { bendStems, densify, type DrawnBends } from '../stemEngine/bend'
 import { keepApart } from '../stemEngine/rules'
+import { resolveTouches, type Cut, type TouchMode } from '../stemEngine/touch'
 import { drawStems } from '../stemEngine/draw'
 import type { Stem } from '../stemEngine/types'
 import { loadAvg, WEIGHTS, type Weight } from './data'
@@ -78,8 +79,8 @@ function inkD(ink: MultiPolygon): string {
   return d
 }
 
-function Glyph({ stems, size, testId }: { stems: Stem[] | undefined; size: number; testId?: string }) {
-  const d = useMemo(() => stems ? inkD(drawStems(stems, { joins: true }).ink) : '', [stems])
+function Glyph({ stems, cuts, gap, size, testId }: { stems: Stem[] | undefined; cuts?: Cut[]; gap?: number; size: number; testId?: string }) {
+  const d = useMemo(() => stems ? inkD(drawStems(stems, { joins: true, cuts, gap }).ink) : '', [stems, cuts, gap])
   return <svg viewBox="-20 -20 1040 1040" width={size} height={size} className={styles.glyph} data-testid={testId} data-empty={!stems || undefined}>
     {stems ? <path d={d} fill={EDIT_COLOR.foreground} fillRule="evenodd" /> : <text x={500} y={560} textAnchor="middle" fontSize={140} fill={EDIT_COLOR.editGuide}>없음</text>}
   </svg>
@@ -158,11 +159,17 @@ function thicken(stems: Stem[], k: number): Stem[] {
     : { ...s, thickness: s.thickness * k })
 }
 
-/** 뼈대 → 굵기 → 휨 → 기본 규칙(닿자 · 홀자 안 넘기, 안 이어진 줄기 안 넘기) */
-function makeGlyph(avg: Stem[], bends: DrawnBends, thick: number): Stem[] {
+/** 뼈대 → 굵기 → 휨 → 기본 규칙(닿자 · 홀자 안 넘기, 안 이어진 줄기 안 넘기) → 만날 때 풀기 */
+function makeGlyph(avg: Stem[], bends: DrawnBends, thick: number, gap: number, mode: TouchMode): { stems: Stem[]; cuts: Cut[] } {
   const base = thicken(densify(avg), thick)
-  return keepApart(base, bendStems(base, bends)).stems
+  return resolveTouches(keepApart(base, bendStems(base, bends), gap).stems, gap, mode)
 }
+
+const TOUCH: { mode: TouchMode; label: string }[] = [
+  { mode: 'keep', label: '그대로' },
+  { mode: 'cut', label: '흰 선으로 깎기' },
+  { mode: 'shorten', label: '획 짧게' },
+]
 
 function SourceCard({ label, path, selected, disabled, onClick, testId }: { label: string; path: string; selected: boolean; disabled?: boolean; onClick: () => void; testId: string }) {
   return <Button variant="chip" size="chip" className={styles.source} aria-pressed={selected} disabled={disabled} onClick={onClick} data-testid={testId}>
@@ -179,6 +186,8 @@ function Board({ bends, onBack }: { bends: DrawnBends; onBack: () => void }) {
   const mine = Object.keys(bends).length > 0
   const [source, setSource] = useState<Source>(mine ? 'mine' : 'bow')
   const [thick, setThick] = useState(100)
+  const [gapU, setGapU] = useState(20)
+  const [mode, setMode] = useState<TouchMode>('keep')
   const [avg, setAvg] = useState<Map<string, Stem[]> | null>(null)
   useEffect(() => {
     let live = true
@@ -189,25 +198,33 @@ function Board({ bends, onBack }: { bends: DrawnBends; onBack: () => void }) {
   const used = source === 'mine' ? bends : PRESETS.find((p) => p.id === source)!.bends
   const glyphs = useMemo(() => [...text].filter((char) => char.trim()).map((char) => {
     const base = avg?.get(char)
-    return { char, stems: base && makeGlyph(base, used, thick / 100) }
-  }), [avg, text, used, thick])
-  const missing = avg ? glyphs.filter((g) => !g.stems).length : 0
+    return { char, made: base && makeGlyph(base, used, thick / 100, gapU / 1000, mode) }
+  }), [avg, text, used, thick, gapU, mode])
+  const missing = avg ? glyphs.filter((g) => !g.made).length : 0
 
   return <section className={styles.panel} aria-label="판">
     <Input value={text} onChange={(event) => setText(event.target.value)} aria-label="글자 넣기" data-testid="stem-text" />
-    <ChoiceGroup variant="segment" aria-label="굵기">
-      {WEIGHTS.map((w) => <ChoiceItem key={w} checked={weight === w} onClick={() => setWeight(w)} data-testid={`stem-weight-${w}`}>{w}</ChoiceItem>)}
-    </ChoiceGroup>
+    <Field as="div" label="① 평균 글자 굵기" value={weight} className={styles.firstField}>
+      <ChoiceGroup variant="segment" aria-label="평균 글자 굵기">
+        {WEIGHTS.map((w) => <ChoiceItem key={w} checked={weight === w} onClick={() => setWeight(w)} data-testid={`stem-weight-${w}`}>{w}</ChoiceItem>)}
+      </ChoiceGroup>
+    </Field>
     <div className={styles.sources} role="group" aria-label="붓">
       <SourceCard label="내가 그은" path={previewPath(bends, 40, 60)} selected={source === 'mine'} disabled={!mine} onClick={() => setSource('mine')} testId="stem-source-mine" />
       {PRESETS.map((p) => <SourceCard key={p.id} label={p.label} path={previewPath(p.bends, 40, 60)} selected={source === p.id} onClick={() => setSource(p.id)} testId={`stem-source-${p.id}`} />)}
     </div>
-    <Field label="두께" value={`${thick}%`}>
-      <RangeBar min={60} max={160} step={5} value={thick} onChange={(event) => setThick(Number(event.target.value))} aria-label="두께" data-testid="stem-thick" />
+    <Field label="② 붓 두께 (① 위에 곱하기)" value={`×${(thick / 100).toFixed(2)}`}>
+      <RangeBar min={60} max={160} step={5} value={thick} onChange={(event) => setThick(Number(event.target.value))} aria-label="붓 두께" data-testid="stem-thick" />
     </Field>
+    <Field label="획 사이 틈" value={`${gapU}u`}>
+      <RangeBar min={0} max={60} step={2} value={gapU} onChange={(event) => setGapU(Number(event.target.value))} aria-label="획 사이 틈" data-testid="stem-gap" />
+    </Field>
+    <ChoiceGroup variant="segment" aria-label="획이 만날 때">
+      {TOUCH.map((t) => <ChoiceItem key={t.mode} checked={mode === t.mode} onClick={() => setMode(t.mode)} data-testid={`stem-touch-${t.mode}`}>{t.label}</ChoiceItem>)}
+    </ChoiceGroup>
     <div className={styles.grid} data-testid="stem-board" aria-busy={!avg}>
       {glyphs.map((g, at) => <div key={`${g.char}-${at}`} className={styles.cell}>
-        <Glyph stems={avg ? g.stems : undefined} size={96} testId={`stem-glyph-${at}`} />
+        <Glyph stems={avg ? g.made?.stems : undefined} cuts={g.made?.cuts} gap={gapU / 1000} size={96} testId={`stem-glyph-${at}`} />
       </div>)}
     </div>
     <p className={styles.padNote}>{!avg ? '줄기 불러오는 중' : missing ? `「없음」 ${missing}자 = 통과 글자 823자 밖` : '평균 글자 줄기 · 통과 글자 823자'}</p>

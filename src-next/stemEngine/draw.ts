@@ -1,5 +1,5 @@
 import { EndType, JoinType, inflatePathsD } from 'clipper2-ts'
-import { union, xor } from '../../src/services/polygonBoolean'
+import { difference, union, xor } from '../../src/services/polygonBoolean'
 import type { MultiPolygon, Pair, Polygon, Ring } from '../../src/services/polygonBoolean'
 import type { OpenStem, RingStem, Stem } from './types'
 
@@ -300,6 +300,17 @@ function cornerJoins(stems: Stem[]): { skip: Set<string>; patches: Polygon[] } {
 export interface DrawOptions {
   /** 모서리를 띠 겹침으로 잇는다(줄기 시험판). 끄면 P1 다시 그리기와 똑같다 */
   joins?: boolean
+  /** [앞선 줄기, 깎이는 줄기]: 앞선 줄기 잉크를 gap만큼 부풀려 깎는다(만나는 자리 흰 선, touch.ts) */
+  cuts?: [number, number][]
+  gap?: number
+}
+
+/** 잉크를 d만큼 부풀린다(바깥 테두리만 — 고리 속공간은 안 봄) */
+function grow(ink: MultiPolygon, d: number): MultiPolygon {
+  const paths = ink.map((poly) => poly[0].slice(0, -1).map(([x, y]) => ({ x, y })))
+  const out = inflatePathsD(paths, d, JoinType.Round, EndType.Polygon, 2, 8, ARC_TOLERANCE)
+  const rings = out.map((path) => closeRing(path.map((q): Vec => [q.x, q.y]))).filter((r) => r.length >= 4)
+  return rings.length ? union(rings.map((r) => [r])) : []
 }
 
 /** 줄기 목록을 그린다. 입력은 고치지 않는다 */
@@ -316,6 +327,11 @@ export function drawStems(stems: Stem[], options: DrawOptions = {}): StemInk {
   for (const s of stems) {
     if (s.points.length < 2) continue
     perStem.set(s.n, s.closed ? ringStem(s) : openStem(s, stems, half, skip, options.joins === true))
+  }
+  for (const [a, b] of options.cuts ?? []) {
+    const lead = perStem.get(a), back = perStem.get(b)
+    if (!lead?.length || !back?.length) continue
+    perStem.set(b, difference(back, grow(lead, options.gap ?? 0)))
   }
   const all = [...perStem.values(), ...patches.map((p) => [p] as MultiPolygon)].filter((g) => g.length)
   return { ink: all.length ? union(all[0], ...all.slice(1)) : [], perStem }
