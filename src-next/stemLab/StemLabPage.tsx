@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
-import { AlignLeft, AlignVerticalJustifyCenter, ArrowLeftRight, ArrowUpDown, ChevronLeft, AlignVerticalJustifyEnd, Shuffle, AlignVerticalJustifyStart, Check, Copy, Dices, Info, LayoutGrid, PenLine, RotateCcw, Type } from 'lucide-react'
+import { AlignLeft, AlignVerticalJustifyCenter, ArrowLeftRight, ArrowUpDown, ChevronLeft, AlignVerticalJustifyEnd, Shuffle, AlignVerticalJustifyStart, Check, Copy, Dices, GalleryHorizontalEnd, Info, Star, Trash2, LayoutGrid, PenLine, RotateCcw, Type } from 'lucide-react'
 import type { PenPoint } from '../../src/services/penStrokeFit'
 import type { MultiPolygon } from '../../src/services/polygonBoolean'
 import { pointsToSvgD } from '../../src/utils/pathUtils'
@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../compon
 import { ChoiceGroup, ChoiceItem } from '../components/ui/choice-group'
 import { Input } from '../components/ui/input'
 import { Pressable } from '../components/ui/pressable'
+import { openGallery, type Saved } from './gallery'
 import { WheelPicker } from '../components/ui/wheel-picker'
 import { Field } from '../components/ui/range'
 import { LabRange } from './LabRange'
@@ -552,20 +553,24 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
     const next: GlyphStyle = g ? { ...PLAIN_STYLE } : { ...PLAIN_STYLE, press: st.press, pressV: st.pressV, pressO: st.pressO }
     const n = next as unknown as Record<string, number>
     // 원래 값에서 한쪽 끝을 향해, 거리의 50~100%
+    // 고딕은 자소 크기 · 나눔 · 자리를 원래 근처(끝까지 거리의 0~25%)에서만(하니무스 12-15 「고딕은 자소 비율이 안정적으로」)
+    const JAMO = ['cho', 'ju', 'jong', 'double', 'waist', 'choX', 'choY', 'juX', 'juY', 'juHX', 'juHY', 'jongX', 'jongY']
     const far = (id: string) => {
       const k = KNOBS.find((x) => x.id === id)
       if (!k || k.max <= k.min) return
       const d = base[id] * k.scale, lo = k.min - d, hi = k.max - d
       const side = hi <= 0 ? lo : lo >= 0 ? hi : r() < 0.5 ? lo : hi
-      const q = Math.round((d + side * (0.5 + r() * 0.5)) / k.step) * k.step
+      const f = g && JAMO.includes(id) ? r() * 0.25 : 0.5 + r() * 0.5
+      const q = Math.round((d + side * f) / k.step) * k.step
       n[id] = q / k.scale
     }
     const some = (p: number, ids: string[]) => { if (r() < p) ids.forEach(far) }
     const fp = g ? 1 : 0.5 // 개성은 형태를 덜
     // 효과 큰 무리: 자주 · 크게
     some(0.7 * fp, ['width']); if (r() < 0.2) n.slant = Math.round((r() < 0.5 ? -1 : 1) * (2 + r() * 4)) // 기울기는 가끔 · 작게(하니무스 12-15)
-    if (r() < 0.6 * fp) { next.splitX = Math.round((r() < 0.5 ? -1 : 1) * (0.5 + r() * 0.5) * 100) / 100 }
-    if (r() < 0.6 * fp) { next.splitY = Math.round((r() < 0.5 ? -1 : 1) * (0.5 + r() * 0.5) * 100) / 100 }
+    const sp = () => Math.round((r() < 0.5 ? -1 : 1) * (g ? r() * 0.25 : 0.5 + r() * 0.5) * 100) / 100
+    if (r() < 0.6) next.splitX = sp()
+    if (r() < 0.6) next.splitY = sp()
     // 고딕: 네모 펜 · 대비 조금만. 개성: 펜을 크게
     if (g) { if (r() < 0.4) n.contrast = Math.round(r() * 25) / 100 }
     else { some(0.85, ['contrast']); some(0.7, ['nib', 'nibAngle']); some(0.5, ['nibFollow']); some(0.6, ['corner']) }
@@ -643,6 +648,19 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
     if (avg) for (const g of glyphs) if (!('space' in g) && g.made && !m.has(g.char)) m.set(g.char, inkOf(g.made.stems, g.made.cuts, gap, look, g.base))
     return m
   }, [avg, glyphs, gap, look])
+  // 전시용 개성체(하니무스 12-15): ☆ = 지금 값 저장(이름 자동, 전시 창에서 고침), 전시 창 = 저장한 것 모아 보기 · 누르면 불러옴
+  const gallery = useMemo(() => openGallery(), [])
+  const [saved, setSaved] = useState<Saved[]>([])
+  useEffect(() => gallery.watch(setSaved), [gallery])
+  const [shelf, setShelf] = useState(false)
+  const [starred, setStarred] = useState(false)
+  const saveNow = () => {
+    const inks = cells.slice(0, 6).map((c) => inkOfGlyph.get(c.char)).filter((x): x is MultiPolygon => !!x)
+    if (!inks.length) return
+    const round = (ink: MultiPolygon) => inkD(ink).replace(/(\d+)\.\d/g, '$1')
+    const item: Saved = { id: Date.now().toString(36), name: `개성체 ${saved.length + 1}`, at: Date.now(), snap: snapshot(), box: squareBox(extentOf(inks)), d: inks.map(round) }
+    void gallery.save(item).then(() => { setStarred(true); window.setTimeout(() => setStarred(false), 1500) })
+  }
   // 판 전체가 한 테두리(한 글자만 넘쳐도 그 글자만 작아 보이지 않게)
   // 판 테두리는 잉크로 재지 않고 너비 · 기울기로만 정함(하니무스 12-15 「닿자 자리 옮기면 글자 크기 바뀜」 — 나눔 · 자리 · 크기 · 무게 중심 · 굵기 어느 막대로도 판 크기가 출렁이지 않게).
   // 조금 넘치는 잉크는 칸 밖으로 보이게 둠(overflow visible)
@@ -926,6 +944,8 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
       <Button variant={typing ? 'default' : 'outline'} size="icon" onClick={() => setTyping((t) => !t)} aria-label={typing ? '글자 넣기 닫기' : '글자 넣기'} aria-pressed={typing} data-testid="stem-text-open">{typing ? <Check aria-hidden="true" /> : <Type aria-hidden="true" />}</Button>
       <Button variant="outline" size="icon" onClick={() => setText(rollSentence(avg ? (c) => avg.has(c) : undefined))} aria-label="다른 문장" data-testid="stem-text-dice"><Dices aria-hidden="true" /></Button>
       <Button variant="outline" size="icon" onClick={() => setView(view === 'cells' ? 'line' : 'cells')} aria-label={view === 'cells' ? '문장으로 보기' : '칸으로 보기'} data-testid={view === 'cells' ? 'stem-view-line' : 'stem-view-cells'}>{view === 'cells' ? <AlignLeft aria-hidden="true" /> : <LayoutGrid aria-hidden="true" />}</Button>
+      <Button variant={starred ? 'default' : 'outline'} size="icon" onClick={saveNow} aria-label="전시에 저장" data-testid="stem-save">{starred ? <Check aria-hidden="true" /> : <Star aria-hidden="true" />}</Button>
+      <Button variant="outline" size="icon" onClick={() => setShelf(true)} aria-label="전시 보기" data-testid="stem-shelf-open"><GalleryHorizontalEnd aria-hidden="true" /></Button>
       <Button variant={copied ? 'default' : 'outline'} size="icon" onClick={copyAll} aria-label="값 복사" data-testid="stem-copy">{copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}</Button>
     </div>}
     <div className={styles.preview}>
@@ -1017,6 +1037,21 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
           sample={<div className={styles.drawSample} data-testid="stem-draw-sample" aria-label="그은 획으로 쓴 글자">
             {drawSample.map((g) => <Glyph key={g.char} ink={g.ink} box={squareBox(extentOf(drawSample.map((x) => x.ink)))} width={64} height={64} />)}
           </div>} />
+      </DialogContent>
+    </Dialog>
+    <Dialog open={shelf} onOpenChange={setShelf}>
+      <DialogContent className={styles.shelfDialog} data-testid="stem-shelf">
+        <DialogTitle>전시</DialogTitle>
+        {saved.length === 0 ? <DialogDescription>☆로 저장한 개성체가 여기 모여요.</DialogDescription>
+          : <div className={styles.shelfGrid}>{saved.map((x) => <div key={x.id} className={styles.shelfCard} data-testid="stem-shelf-item">
+            <Pressable className={styles.shelfInk} onClick={() => { loadSnapshot(x.snap); setShelf(false) }} aria-label={`${x.name} 불러오기`}>
+              {x.d.map((d, i) => <svg key={i} viewBox={x.box} width={40} height={40} aria-hidden="true"><path d={d} fill={EDIT_COLOR.foreground} fillRule="evenodd" /></svg>)}
+            </Pressable>
+            <div className={styles.shelfRow}>
+              <Input defaultValue={x.name} aria-label="이름" className={styles.shelfName} onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== x.name) void gallery.rename(x.id, v) }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} />
+              <Button variant="ghost" size="icon" onClick={() => void gallery.remove(x.id)} aria-label={`${x.name} 지우기`}><Trash2 aria-hidden="true" /></Button>
+            </div>
+          </div>)}</div>}
       </DialogContent>
     </Dialog>
     <Dialog open={!!(infoKnob || infoNote)} onOpenChange={(o) => { if (!o) setInfo(null) }}>
