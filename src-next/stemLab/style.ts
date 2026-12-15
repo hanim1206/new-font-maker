@@ -77,19 +77,24 @@ function personality(input: readonly Stem[], st: GlyphStyle): Stem[] {
       })
     }
   }
-  // 쌍닿자 크기: 앞 닿자(CH0)는 왼 아래 귀를, 뒤 닿자(CH1)는 오른 아래 귀를 붙들고 키움 · 줄임
+  // 쌍닿자 크기 비: ㄲ 묶음 전체 자리(왼 끝 · 오른 끝 · 바닥)는 그대로, 앞뒤 너비 몫만 바꿈(하니무스 12-15 「홀자가 작아지고 보통 글자와 비율 차이」).
+  // 앞이 커지면 앞 너비 ×(1+d), 뒤는 남은 너비로. 높이는 작아지는 쪽만 같은 몫으로 줄이고 커지는 쪽은 원래 높이 그대로(바닥 붙듦)
   if (st.double && stems.some((s) => s.tag === 'CH1')) {
     const box = (tag: string) => {
       const pts = stems.filter((s) => s.tag === tag).flatMap((s) => s.points)
       return { x0: Math.min(...pts.map((p) => p[0])), x1: Math.max(...pts.map((p) => p[0])), y1: Math.max(...pts.map((p) => p[1])) }
     }
     const a = box('CH0'), b = box('CH1')
-    const ka = 1 + st.double, kb = 1 - st.double
+    const wa = a.x1 - a.x0, wb = b.x1 - b.x0, room = wa + wb
+    const wa2 = Math.max(0.2 * room, Math.min(0.8 * room, wa * (1 + st.double)))
+    const sx = { CH0: wa2 / (wa || 1), CH1: (room - wa2) / (wb || 1) }
+    const sy = { CH0: Math.min(1, 1 + st.double), CH1: Math.min(1, 1 - st.double) }
     stems = stems.map((s) => {
-      const k = s.tag === 'CH0' ? ka : s.tag === 'CH1' ? kb : 0
-      if (!k) return s
+      if (s.tag !== 'CH0' && s.tag !== 'CH1') return s
       const ox = s.tag === 'CH0' ? a.x0 : b.x1, oy = s.tag === 'CH0' ? a.y1 : b.y1
-      return { ...s, points: s.points.map(([x, y]): Vec => [ox + (x - ox) * k, oy + (y - oy) * k]) } as Stem
+      const t = s.tag as 'CH0' | 'CH1'
+      const kx = sx[t], ky = sy[t]
+      return { ...s, points: s.points.map(([x, y]): Vec => [ox + (x - ox) * kx, oy + (y - oy) * ky]) } as Stem
     })
   }
   return stems

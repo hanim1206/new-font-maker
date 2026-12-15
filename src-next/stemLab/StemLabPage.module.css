@@ -53,7 +53,7 @@
 .firstField { padding-top: 4px; }
 /* 문장으로 보기: 글자를 붙여 한 줄로(넘치면 다음 줄) */
 .line { display: flex; flex-wrap: wrap; align-items: center; gap: 0; padding: 10px 6px; border: 1px solid rgb(var(--color-border)); border-radius: var(--radius-sm); background: rgb(var(--color-background)); }
-.lineGlyph { display: block; padding: 0; margin-inline: -2px; }
+.lineGlyph { display: block; padding: 0; margin: 0; }
 .lineSpace { display: inline-block; width: 16px; }
 .cell { position: relative; padding: 0; }
 .cell[aria-pressed='true'] { border-color: rgb(var(--color-edit-select)); }
