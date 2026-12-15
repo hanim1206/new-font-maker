@@ -83,7 +83,7 @@ function localKeep(gaps: number[], need: number, closed: boolean, prev: readonly
 
 /**
  * base = 휨 전 뼈대, bent = bendStems 결과(같은 차례 · 같은 점 수). 고친 목록과 고친 줄기 번호를 낸다.
- * 모자란 자리 둘레만 휨을 줄인다(줄기 끝은 휨에서 안 움직이므로 이음은 그대로). 그래도 모자라면 이어진 묶음째 같은 몫으로 줄인다.
+ * 모자란 자리 둘레만 휨을 줄인다(줄기 끝은 휨에서 안 움직이므로 이음은 그대로). 그래도 모자라면 그 두 줄기만 같은 몫으로 줄인다.
  * bendStems(base, bends, (own) => keepApart(base, own).stems)처럼 따라가기 전에 부른다.
  * 뼈대에서 이미 붙어 있던 두 줄기는 더 파고들지만 않게(틈 ≥ 뼈대 틈) 본다 — 물결 · 흔들림이 닿자를 홀자 안으로 밀어 넣지 않게.
  */
@@ -123,14 +123,7 @@ export function keepApart(base: readonly Stem[], bent: readonly Stem[], gapMin =
     keep[i] = Math.min(keep[i], lo)
     keep[j] = Math.min(keep[j], lo)
   }
-  // 이어진 줄기(이음 · 닿음)는 같은 몫으로: 따로 줄이면 닿은 끝이 떨어진다
-  for (let pass = 0; pass < base.length; pass++) {
-    let changed = false
-    for (let i = 0; i < base.length; i++) for (let j = 0; j < base.length; j++) {
-      if (i !== j && keep[j] < keep[i] && linked(base[i], base[j])) { keep[i] = keep[j]; changed = true }
-    }
-    if (!changed) break
-  }
+  // 따라가기 전에 부르므로 줄기 끝은 그대로다 → 줄기마다 따로 줄여도 닿은 끝이 안 떨어진다
   const fixed: number[] = []
   const stems = bent.map((s, i) => {
     const k = local[i].map((v) => Math.min(v, keep[i]))

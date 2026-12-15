@@ -17,7 +17,7 @@ import { drawStems } from '../stemEngine/draw'
 import type { Stem } from '../stemEngine/types'
 import { loadAvg, WEIGHTS, type Weight } from './data'
 import { closeLoop } from './closeLoop'
-import { PRESETS, previewPath, type PresetId } from './presets'
+import { makePreset, PRESETS, previewPath, type PresetId } from './presets'
 import styles from './StemLabPage.module.css'
 
 /**
@@ -194,7 +194,10 @@ function Board({ bends, onBack }: { bends: DrawnBends; onBack: () => void }) {
     void loadAvg(weight).then((map) => { if (live) setAvg(map) })
     return () => { live = false }
   }, [weight])
-  const used = source === 'mine' ? bends : PRESETS.find((p) => p.id === source)!.bends
+  const [seed, setSeed] = useState(0)
+  const used = useMemo(() => source === 'mine' ? bends : makePreset(source, seed).bends, [source, seed, bends])
+  // 고른 붓을 또 누르면(물결 · 흔들림) 다른 파장으로
+  const pick = (id: Source) => { if (id === source) setSeed((n) => n + 1); else { setSource(id); setSeed(0) } }
   const glyphs = useMemo(() => [...text].filter((char) => char.trim()).map((char) => {
     const base = avg?.get(char)
     return { char, made: base && makeGlyph(base, used, thick / 100, gapU / 1000, mode) }
@@ -209,8 +212,8 @@ function Board({ bends, onBack }: { bends: DrawnBends; onBack: () => void }) {
       </ChoiceGroup>
     </Field>
     <div className={styles.sources} role="group" aria-label="붓">
-      <SourceCard label="내가 그은" path={previewPath(bends, 40, 60)} selected={source === 'mine'} disabled={!mine} onClick={() => setSource('mine')} testId="stem-source-mine" />
-      {PRESETS.map((p) => <SourceCard key={p.id} label={p.label} path={previewPath(p.bends, 40, 60)} selected={source === p.id} onClick={() => setSource(p.id)} testId={`stem-source-${p.id}`} />)}
+      <SourceCard label="내가 그은" path={previewPath(bends, 40, 60)} selected={source === 'mine'} disabled={!mine} onClick={() => pick('mine')} testId="stem-source-mine" />
+      {PRESETS.map((p) => <SourceCard key={p.id} label={p.label} path={previewPath(source === p.id ? used : p.bends, 40, 60)} selected={source === p.id} onClick={() => pick(p.id)} testId={`stem-source-${p.id}`} />)}
     </div>
     <ChoiceGroup variant="segment" aria-label="획이 만날 때">
       {TOUCH.map((t) => <ChoiceItem key={t.mode} checked={mode === t.mode} onClick={() => setMode(t.mode)} data-testid={`stem-touch-${t.mode}`}>{t.label}</ChoiceItem>)}

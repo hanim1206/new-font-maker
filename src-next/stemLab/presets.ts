@@ -35,10 +35,10 @@ function noise(seed: number) {
 }
 
 /** em 기준 흔들림: 0.06em마다 마디, 늘 같은 꼴 */
-function noiseEm(seed: number) {
+function noiseEm(seed: number, step = 0.06) {
   const knot = (i: number) => { const x = Math.sin(seed * 12.9898 + i * 78.233) * 43758.5453; return x - Math.floor(x) }
   return (s: number) => {
-    const x = s / 0.06, i = Math.floor(x), f = x - i
+    const x = s / step, i = Math.floor(x), f = x - i
     const a = knot(i), b = knot(i + 1)
     return a + (b - a) * (f * f * (3 - 2 * f))
   }
@@ -51,13 +51,33 @@ function all(r: (t: number, at: number) => number, k: (a: number) => number, wav
   return out
 }
 
-export const PRESETS: Preset[] = [
-  { id: 'straight', label: '곧게', bends: all(() => 0, () => 1) },
-  { id: 'bow', label: '살짝 휨', bends: all((t) => 0.035 * Math.sin(Math.PI * t), (a) => 1 + 0.06 * Math.cos(2 * a)) },
-  // 물결 · 흔들림은 em 기준: 한 물결 0.3em, 세기 12u / 흔들림 마디 0.06em, 세기 ±8u — 길든 짧든 같은 꼴
-  { id: 'wave', label: '물결', bends: all((t) => 0.03 * Math.sin(3 * Math.PI * t), (a) => 1 + 0.08 * Math.cos(6 * a), (s) => 0.012 * Math.sin((2 * Math.PI * s) / 0.3)) },
-  { id: 'shaky', label: '흔들림', bends: all((t, at) => 0.03 * (noise(at + 1)(t) - 0.5) * Math.sin(Math.PI * t) * 2, (a) => 1 + 0.06 * Math.sin(3 * a + 1) + 0.05 * Math.sin(7 * a + 2) + 0.03 * Math.sin(11 * a), (s, at) => 0.016 * (noiseEm(at + 1)(s) - 0.5)) },
-]
+/** 씨앗 → 0–1 수(늘 같은 값) */
+const rand = (seed: number, k: number) => { const x = Math.sin(seed * 91.17 + k * 12.9898) * 43758.5453; return x - Math.floor(x) }
+
+/**
+ * 붓 하나. 물결 · 흔들림은 seed마다 다른 파장 · 세기 · 위상(같은 붓을 다시 누르면 seed가 바뀐다, 하니무스 12-15).
+ * seed 0 = 처음 꼴(한 물결 0.3em · 12u, 흔들림 마디 0.06em · ±12u). em 기준이라 길든 짧든 같은 꼴.
+ */
+export function makePreset(id: PresetId, seed = 0): Preset {
+  if (id === 'straight') return { id, label: '곧게', bends: all(() => 0, () => 1) }
+  if (id === 'bow') return { id, label: '살짝 휨', bends: all((t) => 0.035 * Math.sin(Math.PI * t), (a) => 1 + 0.06 * Math.cos(2 * a)) }
+  if (id === 'wave') {
+    const period = seed ? 0.16 + 0.32 * rand(seed, 1) : 0.3
+    const amp = seed ? 0.008 + 0.01 * rand(seed, 2) : 0.012
+    const phase = seed ? 2 * Math.PI * rand(seed, 3) : 0
+    const lobes = seed ? 4 + Math.floor(5 * rand(seed, 4)) : 6
+    return { id, label: '물결', bends: all((t) => (amp / 0.4) * Math.sin(Math.PI * t * (0.6 / period)), (a) => 1 + 0.08 * Math.cos(lobes * a + phase), (s) => amp * Math.sin((2 * Math.PI * s) / period + phase)) }
+  }
+  const step = seed ? 0.035 + 0.06 * rand(seed, 5) : 0.06
+  const amp = seed ? 0.02 + 0.012 * rand(seed, 6) : 0.024
+  const off = seed * 13
+  return { id, label: '흔들림', bends: all((t, at) => 0.03 * (noise(at + 1 + off)(t) - 0.5) * Math.sin(Math.PI * t) * 2,
+    (a) => 1 + 0.06 * Math.sin(3 * a + 1 + seed) + 0.05 * Math.sin(7 * a + 2 + 2 * seed) + 0.03 * Math.sin(11 * a + 3 * seed),
+    (s, at) => amp * (noiseEm(at + 1 + off, step)(s) - 0.5)) }
+}
+
+export const PRESET_IDS: PresetId[] = ['straight', 'bow', 'wave', 'shaky']
+export const PRESETS: Preset[] = PRESET_IDS.map((id) => makePreset(id))
 
 /** 붓 미리보기 선(세로 줄기 꼴, 0–1 상자) */
 export function previewPath(bends: DrawnBends, w = 1, h = 1): string {
