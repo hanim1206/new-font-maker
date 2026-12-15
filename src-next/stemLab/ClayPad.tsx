@@ -18,7 +18,7 @@ const smooth = (p: number[]) => {
   return q.map((v) => Math.round(v * 1000) / 1000)
 }
 
-export function ClayPad({ press, range, onRange, onChange, onActive }: { press: number[]; range: number; onRange: (r: number) => void; onChange: (p: number[]) => void; onActive?: (on: boolean) => void }) {
+export function ClayPad({ press, ring = false, range, onRange, onChange, onActive }: { press: number[]; ring?: boolean; range: number; onRange: (r: number) => void; onChange: (p: number[]) => void; onActive?: (on: boolean) => void }) {
   const ref = useRef<SVGSVGElement>(null)
   const pts = useRef(new Map<number, [number, number]>())
   const pull = useRef<{ t: number; side: number; y: number; base: number[] } | null>(null)
@@ -82,6 +82,8 @@ export function ClayPad({ press, range, onRange, onChange, onActive }: { press: 
     <rect x={2} y={2} width={W - 4} height={H - 4} rx={8} fill={EDIT_COLOR.surface} stroke={EDIT_COLOR.editGuide} />
     <line x1={X0} x2={X1} y1={CY - HW} y2={CY - HW} stroke={EDIT_COLOR.editGuide} strokeDasharray="3 3" />
     <line x1={X0} x2={X1} y1={CY + HW} y2={CY + HW} stroke={EDIT_COLOR.editGuide} strokeDasharray="3 3" />
+    {/* 동그라미: 꼭대기에서 왼쪽으로 한 바퀴를 편 띠 — 왼 · 아래 · 오른 자리 눈금 */}
+    {ring && [0.25, 0.5, 0.75].map((t) => <line key={t} x1={X0 + t * (X1 - X0)} x2={X0 + t * (X1 - X0)} y1={10} y2={H - 10} stroke={EDIT_COLOR.editGuide} strokeDasharray="2 4" />)}
     {spot != null && <rect x={X0 + (spot - range) * (X1 - X0)} y={8} width={2 * range * (X1 - X0)} height={H - 16} rx={6} fill={EDIT_COLOR.editSelect} opacity={0.12} pointerEvents="none" />}
     <path d={`${top.join('')}${bot.join('')}Z`} fill={EDIT_COLOR.foreground} />
   </svg>

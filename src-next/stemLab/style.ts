@@ -66,8 +66,11 @@ export interface GlyphStyle {
   jongY: number
   /** 촉이 획 방향을 따라 도는 몫 0~1(0 = 늘 같은 각, 1 = 획 방향만큼 돎) */
   nibFollow: number
-  /** 압력: 획 처음 → 끝(0~1)을 고르게 나눈 두께 몫(1 = 그대로). 점토처럼 당겨 만든다 */
+  /** 압력: 획 처음 → 끝(0~1)을 고르게 나눈 두께 몫(1 = 그대로). 점토처럼 당겨 만든다.
+   * 가로 쪽 줄기 press · 세로 쪽 줄기 pressV(사이 기울기는 섞음) · 동그라미 pressO(꼭대기에서 왼쪽으로 돌아 한 바퀴, 하니무스 12-15 「가로 세로 다르게, ㅇ ㅎ는?」) */
   press: number[]
+  pressV: number[]
+  pressO: number[]
   /** 납작 붓 촉 0~0.8(0 = 둥근 촉, 방향 상관없이 같은 두께) */
   nib: number
   /** 뾰족한 펜의 뾰족함 0~1(끝 가늘어지는 길이 · 끝 두께) */
@@ -78,7 +81,7 @@ export interface GlyphStyle {
 /** 압력 표본 수(처음 · 끝 포함) */
 export const PRESS_N = 21
 export const FLAT_PRESS: number[] = Array.from({ length: PRESS_N }, () => 1)
-export const PLAIN_STYLE: GlyphStyle = { end: 'flat', slant: 0, width: 1, contrast: 0, rough: 0, bleed: 0, beam: 0, beam2: 0, beamGap: 0, pillar: 0, double: 0, serifHead: 'none', serifTail: 'none', serifSize: 0.5, serifLen: 0.5, juX: 0, juY: 0, jongX: 0, jongY: 0, nibFollow: 0, press: FLAT_PRESS, nib: 0, nibAngle: 30, sharp: 0.5, cho: 1, jong: 1, splitX: 0, splitY: 0, ju: 1, choX: 0, choY: 0, corner: 0, pillarAlign: 0, waist: 0 }
+export const PLAIN_STYLE: GlyphStyle = { end: 'flat', slant: 0, width: 1, contrast: 0, rough: 0, bleed: 0, beam: 0, beam2: 0, beamGap: 0, pillar: 0, double: 0, serifHead: 'none', serifTail: 'none', serifSize: 0.5, serifLen: 0.5, juX: 0, juY: 0, jongX: 0, jongY: 0, nibFollow: 0, press: FLAT_PRESS, pressV: FLAT_PRESS, pressO: FLAT_PRESS, nib: 0, nibAngle: 30, sharp: 0.5, cho: 1, jong: 1, splitX: 0, splitY: 0, ju: 1, choX: 0, choY: 0, corner: 0, pillarAlign: 0, waist: 0 }
 
 type Vec = [number, number]
 const U = 1000
@@ -278,23 +281,45 @@ export const pressAt = (press: readonly number[], f: number) => {
   const x = Math.max(0, Math.min(1, f)) * (press.length - 1), i = Math.min(press.length - 2, Math.floor(x)), t = x - i
   return press[i] * (1 - t) + press[i + 1] * t
 }
-export function pressStems(stems: readonly Stem[], press: readonly number[]): Stem[] {
-  if (press.every((v) => Math.abs(v - 1) < 1e-3)) return stems as Stem[]
+const flat = (p: readonly number[]) => p.every((v) => Math.abs(v - 1) < 1e-3)
+export function pressStems(stems: readonly Stem[], press: readonly number[], pressV: readonly number[] = press, pressO?: readonly number[]): Stem[] {
+  const noOpen = flat(press) && flat(pressV), noRing = !pressO || flat(pressO)
+  if (noOpen && noRing) return stems as Stem[]
   const ease = (x: number) => { const t = Math.max(0, Math.min(1, x / 0.2)); return t * t * (3 - 2 * t) }
   return stems.map((s): Stem => {
-    if (s.closed || s.points.length < 2) return s
+    if (s.closed) {
+      if (noRing || s.points.length < 3) return s
+      // 동그라미: 타원 붓(tx 옆 · ty 위아래)을 점마다 두께로 풀고, 꼭대기에서 왼쪽(시계 반대)으로 돈 몫만큼 압력
+      const Q = s.points as Vec[], n = Q.length
+      const top = Q.reduce((m, p, i) => (p[1] < Q[m][1] ? i : m), 0)
+      const cx = Q.reduce((a, p) => a + p[0], 0) / n
+      // 꼭대기 다음 점이 왼쪽이면 차례대로, 아니면 거꾸로 돈다
+      const dir = Q[(top + 1) % n][0] < cx || Q[(top + 1) % n][0] < Q[top][0] ? 1 : -1
+      const thickness = Q.map((_, i) => {
+        const a = Q[(i - 1 + n) % n], b = Q[(i + 1) % n]
+        const tx0 = b[0] - a[0], ty0 = b[1] - a[1], l = Math.hypot(tx0, ty0) || 1
+        const nx = -ty0 / l, ny = tx0 / l
+        const w = s.ring ? Math.hypot(s.ring.tx * nx, s.ring.ty * ny) : s.thickness[i]
+        const step = ((i - top) * dir + n) % n
+        return w * Math.max(0.05, pressAt(pressO!, step / n))
+      })
+      return { ...s, ring: undefined, thickness }
+    }
+    if (noOpen || s.points.length < 2) return s
     const P = s.points as Vec[]
+    const h = horizontalness(P)
     const arc = [0]
     for (let i = 1; i < P.length; i++) arc.push(arc[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]))
     const L = arc[arc.length - 1] || 1
+    const at = (f: number) => h * pressAt(press, f) + (1 - h) * pressAt(pressV, f)
     const widths = P.map((_, i) => {
       const f = arc[i] / L
-      let k = pressAt(press, f)
+      let k = at(f)
       if (s.rel.head !== null) k = 1 + (k - 1) * ease(f)
       if (s.rel.tail !== null) k = 1 + (k - 1) * ease(1 - f)
       return (s.widths?.[i] ?? s.thickness) * Math.max(0.05, k)
     })
-    const cap: [number, number] = [s.rel.head === null && press[0] < 0.6 ? 0 : s.cap[0], s.rel.tail === null && press[press.length - 1] < 0.6 ? 0 : s.cap[1]]
+    const cap: [number, number] = [s.rel.head === null && at(0) < 0.6 ? 0 : s.cap[0], s.rel.tail === null && at(1) < 0.6 ? 0 : s.cap[1]]
     return { ...s, widths, cap }
   })
 }

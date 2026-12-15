@@ -282,7 +282,7 @@ function makeGlyph(avg: Stem[], bends: DrawnBends, thick: number, gap: number, m
   // 자소 사이 틈은 여기서 안 함: 다 그린 뒤 맨 마지막(inkOf · spacing.ts)
   const out = resolveTouches(bendStems(base, bends, (own) => keepApart(base, own, gap).stems), gap, mode)
   const nibbed = st.nib ? nibStems(out.stems, st.nib, st.nibAngle, st.nibFollow) : out.stems
-  return { ...out, stems: pressStems(nibbed, st.press) }
+  return { ...out, stems: pressStems(nibbed, st.press, st.pressV, st.pressO) }
 }
 
 /**
@@ -292,10 +292,10 @@ function makeGlyph(avg: Stem[], bends: DrawnBends, thick: number, gap: number, m
 type Pen = 'square' | 'round' | 'pointed' | 'nib'
 const TAPER_PRESS = Array.from({ length: PRESS_N }, (_, i) => { const t = i / (PRESS_N - 1); return t <= 0.55 ? 1 : Math.round((1 - 0.85 * ((t - 0.55) / 0.45) ** 1.4) * 1000) / 1000 })
 const PEN_PRESETS: { id: Pen; label: string; path: string; patch: Partial<GlyphStyle> }[] = [
-  { id: 'square', label: '네모', path: 'M0 14H62V34H0Z', patch: { end: 'flat', corner: 0, nib: 0, press: FLAT_PRESS } },
-  { id: 'round', label: '둥근', path: 'M0 14H52A10 10 0 0 1 52 34H0Z', patch: { end: 'round', corner: 1, nib: 0, press: FLAT_PRESS } },
-  { id: 'pointed', label: '뾰족', path: 'M0 14H34C50 14 62 21 76 24C62 27 50 34 34 34H0Z', patch: { end: 'flat', corner: 0, nib: 0, press: TAPER_PRESS } },
-  { id: 'nib', label: '납작', path: 'M0 14H46L62 34H0Z', patch: { end: 'flat', corner: 0, nib: 0.6, nibAngle: 30, nibFollow: 0.2, press: FLAT_PRESS, contrast: 0 } },
+  { id: 'square', label: '네모', path: 'M0 14H62V34H0Z', patch: { end: 'flat', corner: 0, nib: 0, press: FLAT_PRESS, pressV: FLAT_PRESS, pressO: FLAT_PRESS } },
+  { id: 'round', label: '둥근', path: 'M0 14H52A10 10 0 0 1 52 34H0Z', patch: { end: 'round', corner: 1, nib: 0, press: FLAT_PRESS, pressV: FLAT_PRESS, pressO: FLAT_PRESS } },
+  { id: 'pointed', label: '뾰족', path: 'M0 14H34C50 14 62 21 76 24C62 27 50 34 34 34H0Z', patch: { end: 'flat', corner: 0, nib: 0, press: TAPER_PRESS, pressV: TAPER_PRESS, pressO: FLAT_PRESS } },
+  { id: 'nib', label: '납작', path: 'M0 14H46L62 34H0Z', patch: { end: 'flat', corner: 0, nib: 0.6, nibAngle: 30, nibFollow: 0.2, press: FLAT_PRESS, pressV: FLAT_PRESS, pressO: FLAT_PRESS, contrast: 0 } },
 ]
 const sameVal = (a: unknown, b: unknown) => Array.isArray(a) && Array.isArray(b) ? a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) < 1e-3) : a === b
 const penOf = (st: GlyphStyle): Pen | null => PEN_PRESETS.find((p) => (Object.keys(p.patch) as (keyof GlyphStyle)[]).every((k) => sameVal(st[k], p.patch[k])))?.id ?? null
@@ -357,7 +357,7 @@ const ITEMS: ItemDef[] = [
   // 도구 첫 줄 = 펜(촉 · 각도 · 압력 · 부리), 둘째 줄 = 휨 · 질감 · 틈 · 그리드(맨 끝)
   { id: 'pen', group: 'tool', label: '펜 촉', keys: ['end', 'corner', 'nib', 'contrast'], icon: ic('M6 12H42V20H6Z M6 26H42V30H6Z M6 36H42V38H6Z') },
   { id: 'angle', group: 'tool', label: '촉 각도', keys: ['nibAngle', 'nibFollow'], icon: ic('M8 40L34 8L42 14L16 44Z') },
-  { id: 'press', group: 'tool', label: '압력', keys: ['press'], icon: ic('M4 22C14 22 16 12 24 12C32 12 34 22 44 22V26C34 26 32 36 24 36C16 36 14 26 4 26Z') },
+  { id: 'press', group: 'tool', label: '압력', keys: ['press', 'pressV', 'pressO'], icon: ic('M4 22C14 22 16 12 24 12C32 12 34 22 44 22V26C34 26 32 36 24 36C16 36 14 26 4 26Z') },
   { id: 'serif', group: 'tool', label: '부리', keys: ['serifHead', 'serifTail', 'serifSize', 'serifLen'], icon: ic('M4 10H34V18H4Z M34 4H42V44H34Z M34 18L26 18L34 26Z') },
   { id: 'brush', group: 'tool', label: '휨', icon: ic('M6 30C12 14 18 14 24 24C30 34 36 34 42 18', false) },
   { id: 'texture', group: 'tool', label: '질감', keys: ['rough', 'bleed'], icon: ic('M4 18L8 16L12 19L16 15L20 18L24 16L28 19L32 15L36 18L40 16L44 18V30L40 32L36 29L32 33L28 30L24 32L20 29L16 33L12 30L8 32L4 30Z') },
@@ -365,6 +365,8 @@ const ITEMS: ItemDef[] = [
   { id: 'grid', group: 'tool', label: '그리드', icon: ic('M6 6H18V18H6Z M24 6H36V18H24Z M6 24H18V36H6Z M24 24H36V36H24Z') },
   { id: 'stem', group: 'form', label: '줄기' },
 ]
+type PressKind = 'press' | 'pressV' | 'pressO'
+const PRESS_KINDS: { id: PressKind; label: string }[] = [{ id: 'press', label: '가로' }, { id: 'pressV', label: '세로' }, { id: 'pressO', label: '동그라미' }]
 const SERIF_MODES: { id: SerifMode; label: string }[] = [{ id: 'none', label: '끔' }, { id: 'add', label: '얹기' }, { id: 'twist', label: '틀기' }]
 /** 막대가 아닌 칸 설명(글자 그림 없이 한 줄) */
 const NOTE_INFO: Record<string, { label: string; info: string }> = {
@@ -463,6 +465,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
   const [lastNib, setLastNib] = useState(0.6)
   // 압력 점토 판 영향 범위(반폭, 획 길이 몫)
   const [pressRange, setPressRange] = useState(0.15)
+  const [pressKind, setPressKind] = useState<PressKind>('press')
   // 막대를 끄는 동안엔 꼴만 바꾸고 칸 테두리 · 글자 폭 · 줄바꿈은 손을 뗀 뒤에(하니무스 12-15 「줄바꿈 바뀌니 정신없다」)
   const [busy, setBusy] = useState(false)
   // 「내 획」 세기: 0 곧게 ~ 1 그은 그대로
@@ -678,7 +681,11 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
       }
       case 'angle': return <>{knobRange('nibAngle')}{knobRange('nibFollow')}</>
       case 'press': return <>
-        <ClayPad press={st.press} range={pressRange} onRange={setPressRange} onActive={setBusy} onChange={(p) => setSt({ ...st, press: p })} />
+        {/* 가로 · 세로 · 동그라미 따로(하니무스 12-15 「가로 세로 다르게, ㅇ ㅎ는?」): 동그라미는 꼭대기에서 왼쪽으로 한 바퀴를 편 띠 */}
+        <ChoiceGroup variant="segment" aria-label="압력 줄기">
+          {PRESS_KINDS.map((k) => <ChoiceItem key={k.id} checked={pressKind === k.id} onClick={() => setPressKind(k.id)} data-testid={`stem-press-${k.id}`}>{k.label}</ChoiceItem>)}
+        </ChoiceGroup>
+        <ClayPad press={st[pressKind]} ring={pressKind === 'pressO'} range={pressRange} onRange={setPressRange} onActive={setBusy} onChange={(p) => setSt({ ...st, [pressKind]: p })} />
         <Field as="div" label="영향 범위" value={`${Math.round(pressRange * 200)}%`}>
           <LabRange onActive={setBusy} min={8} max={100} value={pressRange * 200} detents={[30]} onValue={(x) => setPressRange(x / 200)} aria-label="영향 범위" data-testid="stem-press-range" />
         </Field>
