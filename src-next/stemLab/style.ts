@@ -26,6 +26,14 @@ export interface GlyphStyle {
   rough: number
   /** 잉크 번짐(u) */
   bleed: number
+  /** 망점(하프톤) 켬 1 · 끔 0 — 획 안을 점으로 채움 */
+  ht: number
+  /** 망점 점 크기(간격의 몫 0.2~1, 1이면 이웃 점과 맞닿음) */
+  htSize: number
+  /** 망점 간격(u) */
+  htStep: number
+  /** 망점 줄 각도(°) */
+  htAngle: number
   /** 무게 중심(u, 아래 +): 바깥 틀은 두고 허리선(곁줄기 · 보 · 첫닿자 밑)만 [임시] */
   waist: number
   /** 개성 규칙(하니무스 노트 12-15 18:29) — 곁줄기 · 걸침 높이 옮김(u, 아래 +) */
@@ -85,7 +93,7 @@ export interface GlyphStyle {
 /** 압력 표본 수(처음 · 끝 포함) */
 export const PRESS_N = 21
 export const FLAT_PRESS: number[] = Array.from({ length: PRESS_N }, () => 1)
-export const PLAIN_STYLE: GlyphStyle = { end: 'flat', slant: 0, width: 1, contrast: 0, rough: 0, bleed: 0, beam: 0, beam2: 0, beamGap: 0, pillar: 0, double: 0, serifHead: 'none', serifTail: 'none', serifSize: 0.5, serifLen: 0.5, juX: 0, juY: 0, juHX: 0, juHY: 0, jongX: 0, jongY: 0, nibFollow: 0, press: FLAT_PRESS, pressV: FLAT_PRESS, pressO: FLAT_PRESS, nib: 0, nibAngle: 30, sharp: 0.5, cho: 1, jong: 1, splitX: 0, splitY: 0, ju: 1, choX: 0, choY: 0, corner: 0, pillarAlign: 0, waist: 0 }
+export const PLAIN_STYLE: GlyphStyle = { end: 'flat', slant: 0, width: 1, contrast: 0, rough: 0, bleed: 0, ht: 0, htSize: 0.8, htStep: 40, htAngle: 45, beam: 0, beam2: 0, beamGap: 0, pillar: 0, double: 0, serifHead: 'none', serifTail: 'none', serifSize: 0.5, serifLen: 0.5, juX: 0, juY: 0, juHX: 0, juHY: 0, jongX: 0, jongY: 0, nibFollow: 0, press: FLAT_PRESS, pressV: FLAT_PRESS, pressO: FLAT_PRESS, nib: 0, nibAngle: 30, sharp: 0.5, cho: 1, jong: 1, splitX: 0, splitY: 0, ju: 1, choX: 0, choY: 0, corner: 0, pillarAlign: 0, waist: 0 }
 
 type Vec = [number, number]
 const U = 1000
@@ -649,6 +657,53 @@ const growMp = (mp: MultiPolygon, d: number): MultiPolygon => {
  * 번짐이 메우면 안 되는 틈 자리(하니무스 12-15 「번짐을 가장 높이 해도 틈은 지켜」): 서로 직접 이어지지 않은 두 줄기 사이
  * (ㅐ 두 기둥 · ㅑ 두 보 · 나란한 가로줄기) 가운데, 두 줄기 모두에서 번짐 + 틈 거리 안인 빈 곳. 이어진 줄기 모서리(뭉근해지는 자리)는 안 막음
  */
+/**
+ * 망점(하프톤, 하니무스 12-15 통화 「질감에 새 효과」): 기운 격자 점 가운데가 잉크 안이면 점 하나. 점 반지름은 min(크기, 테두리까지 거리)라
+ * 점이 잉크 밖으로 안 나감 → 틈 · 속공간 · 흰 선은 그대로, 가장자리 점은 작아짐. 점끼리 안 겹침(크기 ≤ 간격 절반). [임시]
+ */
+export function halftoneInk(ink: MultiPolygon, sizeK: number, stepU: number, angleDeg: number): MultiPolygon {
+  if (!ink.length || stepU <= 0) return ink
+  const step = stepU / U, R = 0.5 * step * Math.max(0.05, Math.min(1, sizeK))
+  const edges: [number, number, number, number][] = []
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+  for (const poly of ink) for (const ring of poly) for (let i = 0; i + 1 < ring.length; i++) {
+    const [ax, ay] = ring[i], [bx, by] = ring[i + 1]
+    edges.push([ax, ay, bx, by])
+    x0 = Math.min(x0, ax); x1 = Math.max(x1, ax); y0 = Math.min(y0, ay); y1 = Math.max(y1, ay)
+  }
+  const inside = (x: number, y: number) => {
+    let c = false
+    for (const [ax, ay, bx, by] of edges) if ((ay > y) !== (by > y) && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) c = !c
+    return c
+  }
+  const dist = (x: number, y: number, lim: number) => {
+    let m = lim * lim
+    for (const [ax, ay, bx, by] of edges) {
+      if (Math.min(ax, bx) - lim > x || Math.max(ax, bx) + lim < x || Math.min(ay, by) - lim > y || Math.max(ay, by) + lim < y) continue
+      const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy
+      const t = L ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L)) : 0
+      const ex = ax + t * dx - x, ey = ay + t * dy - y
+      m = Math.min(m, ex * ex + ey * ey)
+    }
+    return Math.sqrt(m)
+  }
+  const a = (angleDeg * Math.PI) / 180, c = Math.cos(a), sn = Math.sin(a)
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, half = Math.hypot(x1 - x0, y1 - y0) / 2 + step
+  const out: MultiPolygon = []
+  const n = Math.ceil(half / step), SEG = 14
+  for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) {
+    const u = i * step, v = j * step
+    const x = cx + u * c - v * sn, y = cy + u * sn + v * c
+    if (x < x0 || x > x1 || y < y0 || y > y1 || !inside(x, y)) continue
+    const r = Math.min(R, dist(x, y, R) * 0.92)
+    if (r < 0.0012) continue
+    const ring: Vec[] = []
+    for (let k = 0; k <= SEG; k++) { const t = (k % SEG) * 2 * Math.PI / SEG; ring.push([x + r * Math.cos(t), y + r * Math.sin(t)]) }
+    out.push([ring])
+  }
+  return out
+}
+
 export function bleedKeep(ink: MultiPolygon, stems: readonly Stem[], bleedU: number, gap: number): MultiPolygon {
   const D = bleedU / U + gap
   const one = stems.map((s) => ({ s, ink: drawStems([s], { joins: false }).ink }))
@@ -664,7 +719,10 @@ export function bleedKeep(ink: MultiPolygon, stems: readonly Stem[], bleedU: num
   for (let i = 0; i < one.length; i++) for (let j = i + 1; j < one.length; j++) {
     const a = boxes[i], b = boxes[j]
     if (!a || !b || a[0] > b[2] + 2 * D || b[0] > a[2] + 2 * D || a[1] > b[3] + 2 * D || b[1] > a[3] + 2 * D) continue
-    if (linked(one[i].s, one[j].s) || intersection(one[i].ink, one[j].ink).length) continue
+    if (linked(one[i].s, one[j].s)) continue
+    // 대비 · 촉 · 휨으로 한두 곳 살짝 닿은 짝(ㅐ 두 기둥)도 틈은 지킴 — 크게 겹친(엇갈린) 짝만 뺌
+    const hh = Math.min(halfT(one[i].s), halfT(one[j].s))
+    if (mpArea(intersection(one[i].ink, one[j].ink)) > 1.5 * hh * hh) continue
     const z = intersection(g(i), g(j))
     if (z.length) zones.push(z)
   }
@@ -787,6 +845,9 @@ export function nibEnds(ink: MultiPolygon, stems: readonly Stem[], nib: number, 
         const q = y.points[e2 === 'head' ? 0 : y.points.length - 1] as Vec
         return Math.hypot(q[0] - p[0], q[1] - p[1]) <= h + y.thickness / 2 + 0.01
       }))) continue
+      // 끝점이 다른 줄기 몸통 위에 얹혀 있으면 모서리(하니무스 12-15 「구림 1」 글: 대비 95%로 가로가 실처럼 가늘어지자
+      // 겹친 넓이가 작아 열린 끝으로 보고 ㄱ 꺾임에 세모를 붙였음)
+      if (stems.some((y) => y !== s && !y.closed && y.points.length > 1 && distToLine(p, y.points as Vec[]) < halfT(y) + 0.25 * h)) continue
       const L = Math.hypot(p[0] - P[ref][0], p[1] - P[ref][1]) || 1
       const d: Vec = [(p[0] - P[ref][0]) / L, (p[1] - P[ref][1]) / L], n: Vec = [-d[1], d[0]]
       const E: Vec = [p[0] + d[0] * s.cap[end === 'head' ? 0 : 1], p[1] + d[1] * s.cap[end === 'head' ? 0 : 1]]

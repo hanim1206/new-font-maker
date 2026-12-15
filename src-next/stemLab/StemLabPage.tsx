@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
-import { AlignLeft, AlignVerticalJustifyCenter, ArrowLeftRight, ArrowUpDown, ChevronLeft, AlignVerticalJustifyEnd, Shuffle, AlignVerticalJustifyStart, Check, Copy, Dices, GalleryHorizontalEnd, Info, Star, ThumbsDown, Trash2, LayoutGrid, PenLine, RotateCcw, Type } from 'lucide-react'
+import { AlignLeft, AlignVerticalJustifyCenter, ArrowLeftRight, ArrowUpDown, ChevronLeft, AlignVerticalJustifyEnd, Shuffle, AlignVerticalJustifyStart, Check, Copy, Dices, GalleryHorizontalEnd, Info, Star, ThumbsDown, Trash2, Undo2, LayoutGrid, PenLine, RotateCcw, Type } from 'lucide-react'
 import type { PenPoint } from '../../src/services/penStrokeFit'
 import type { MultiPolygon } from '../../src/services/polygonBoolean'
 import { pointsToSvgD } from '../../src/utils/pathUtils'
@@ -26,7 +26,7 @@ import { loadAvg, WEIGHTS, type Weight } from './data'
 import { closeLoop } from './closeLoop'
 import { applyEdits, type StemEdit, type StemEdits } from './editStems'
 import { choOf, familyOf, reaches, spreadEdits, type Scope } from './family'
-import { FLAT_PRESS, keepPoke, nibEnds, nibStems, PLAIN_STYLE, pressStems, roundCorners, bleedKeep, serifs, styleBase, textureInk, type GlyphStyle, type SerifMode } from './style'
+import { FLAT_PRESS, keepPoke, nibEnds, nibStems, PLAIN_STYLE, pressStems, roundCorners, bleedKeep, halftoneInk, serifs, styleBase, textureInk, type GlyphStyle, type SerifMode } from './style'
 import { ClayPad } from './ClayPad'
 import { FLAT_PTS, ptsToPress, type PressPt } from './pressPts'
 import { difference, union } from '../../src/services/polygonBoolean'
@@ -107,8 +107,8 @@ function inkD(ink: MultiPolygon): string {
   return d
 }
 
-type Look = Pick<GlyphStyle, 'end' | 'rough' | 'bleed' | 'serifHead' | 'serifTail' | 'serifSize' | 'serifLen' | 'corner' | 'nib' | 'nibAngle' | 'nibFollow'> & { space?: GapMode }
-const lookOf = (st: GlyphStyle, space: GapMode): Look => ({ end: st.end, rough: st.rough, bleed: st.bleed, serifHead: st.serifHead, serifTail: st.serifTail, serifSize: st.serifSize, serifLen: st.serifLen, corner: st.corner, nib: st.nib, nibAngle: st.nibAngle, nibFollow: st.nibFollow, space })
+type Look = Pick<GlyphStyle, 'end' | 'rough' | 'bleed' | 'ht' | 'htSize' | 'htStep' | 'htAngle' | 'serifHead' | 'serifTail' | 'serifSize' | 'serifLen' | 'corner' | 'nib' | 'nibAngle' | 'nibFollow'> & { space?: GapMode }
+const lookOf = (st: GlyphStyle, space: GapMode): Look => ({ end: st.end, rough: st.rough, bleed: st.bleed, ht: st.ht, htSize: st.htSize, htStep: st.htStep, htAngle: st.htAngle, serifHead: st.serifHead, serifTail: st.serifTail, serifSize: st.serifSize, serifLen: st.serifLen, corner: st.corner, nib: st.nib, nibAngle: st.nibAngle, nibFollow: st.nibFollow, space })
 /** 펜 · 부리 · 모서리 · 질감까지 다 그린 잉크 */
 function finishInk(stems: Stem[], cuts: Cut[] | undefined, gap: number | undefined, look?: Look): MultiPolygon {
   let ink = drawStems(stems, { joins: true, cuts, gap, round: look?.end === 'round' }).ink
@@ -121,13 +121,25 @@ function finishInk(stems: Stem[], cuts: Cut[] | undefined, gap: number | undefin
   // 번짐은 틈을 메우지 않게: 이어지지 않은 줄기 사이 빈 곳은 번진 뒤 다시 비움 → 거칠기는 그 뒤에
   let out = look.bleed ? textureInk(ink, 0, look.bleed) : ink
   if (look.bleed) { const keep = bleedKeep(ink, stems, look.bleed, gap ?? 0); if (keep.length) out = difference(out, keep) }
-  return look.rough ? textureInk(out, look.rough, 0) : out
+  if (look.rough) out = textureInk(out, look.rough, 0)
+  // 틈 컷(ㅐ 두 기둥 사이 얇은 일자 틈 등)도 번진 뒤 다시 비움 — 번짐이 흰 선을 메우지 않게(하니무스 12-15 「개 해 깨 두 기둥 사이 틈이 없어」)
+  if (cuts?.length) {
+    const whole = drawStems(stems, { joins: true, gap, round: look.end === 'round' }).ink
+    const slit = difference(whole, drawStems(stems, { joins: true, cuts, gap, round: look.end === 'round' }).ink)
+    if (slit.length) out = difference(out, slit)
+  }
+  return out
 }
 /**
  * 틈은 맨 마지막 후보정(하니무스 12-15 「그렇게 하자」): ① 한 자소 안에서 원래 떨어진 획끼리는 최소 틈(열린 끝을 짧게, 안 되면 얇은 일자로 깎음,
  * 원래 이어진 꺾임 · 이음은 안 건드림) → ② 자소끼리 붙는 곳은 흰 선(필순 뒤 자소가 깎임). orig = 고치기 전 뼈대(원래 떨어져 있었나 보려고)
  */
 const inkOf = (stems: Stem[], cuts: Cut[] | undefined, gap: number | undefined, look?: Look, orig?: readonly Stem[]) => {
+  const ink = gappedInk(stems, cuts, gap, look, orig)
+  // 망점은 맨 끝: 다 그린 잉크(틈 · 흰 선까지 낸 뒤) 안만 점으로
+  return look?.ht ? halftoneInk(ink, look.htSize, look.htStep, look.htAngle) : ink
+}
+const gappedInk = (stems: Stem[], cuts: Cut[] | undefined, gap: number | undefined, look?: Look, orig?: readonly Stem[]) => {
   if (!look?.space || look.space === 'off' || !gap) return finishInk(stems, cuts, gap, look)
   const m = minGapStems(stems, gap, look.end === 'round', { within: true, orig })
   return settleGaps(frontOrder(jamoGroups(m.stems), orig).map((g) => {
@@ -327,6 +339,9 @@ const KNOBS: { id: keyof GlyphStyle; stage: 'tool' | 'form'; label: string; hint
   { id: 'corner', stage: 'tool', label: '촉 모양', hint: '촉 모양(네모 ~ 둥근)', tid: 'corner', min: 0, max: 100, step: 5, scale: 100, marks: [100, 50], show: (v) => v <= 0.02 ? '네모' : v >= 0.98 ? '둥근' : `${Math.round(v * 100)}%`, info: '0은 네모 촉(모서리 · 끝이 각짐), 100은 둥근 촉(끝 · 꺾이는 모서리가 둥긂)이에요. 모서리와 획 끝이 함께 조금씩 둥글어져요.', sample: '글' },
   { id: 'rough', stage: 'tool', label: '거칠기', hint: '거칠기', tid: 'rough', min: 0, max: 12, step: 1, scale: 1, show: (v) => `${Math.round(v)}u`, info: '테두리를 잘게 흔들어 마른 붓으로 쓴 느낌을 내요.', sample: '한' },
   { id: 'bleed', stage: 'tool', label: '번짐', hint: '잉크 번짐', tid: 'bleed', min: 0, max: 30, step: 1, scale: 1, show: (v) => `${Math.round(v)}u`, info: '잉크가 종이에 번진 듯 모서리가 뭉근해지고 조금 두꺼워져요.', sample: '한' },
+  { id: 'htSize', stage: 'tool', label: '점 크기', hint: '망점 점 크기', tid: 'ht-size', min: 20, max: 100, step: 5, scale: 100, show: (v) => `${Math.round(v * 100)}%`, info: '점 하나의 크기예요. 100이면 이웃 점과 맞닿아요. 가장자리 점은 저절로 작아져요.', sample: '한' },
+  { id: 'htStep', stage: 'tool', label: '간격', hint: '망점 간격', tid: 'ht-step', min: 14, max: 80, step: 1, scale: 1, show: (v) => `${Math.round(v)}u`, info: '점과 점 사이 거리예요. 좁을수록 촘촘하고 획이 또렷해요.', sample: '한' },
+  { id: 'htAngle', stage: 'tool', label: '각도', hint: '망점 줄 각도', tid: 'ht-angle', min: 0, max: 90, step: 1, scale: 1, marks: [0], show: (v) => `${Math.round(v)}°`, info: '점이 늘어선 줄의 각도예요. 인쇄 망점은 보통 45°예요.', sample: '한' },
   { id: 'cho', stage: 'form', label: '닿자 크기', hint: '닿자 크기', tid: 'cho', min: 80, max: 120, step: 1, scale: 100, show: (v) => `${Math.round(v * 100)}%`, info: '닿자를 제 가운데 기준으로 키우거나 줄여요. 자리는 그대로이고, 옮기는 건 아래 가로 · 세로 막대로 해요.', sample: '가' },
   { id: 'ju', stage: 'form', label: '홀자 크기', hint: '홀자 크기', tid: 'ju', min: 80, max: 120, step: 1, scale: 100, show: (v) => `${Math.round(v * 100)}%`, info: '홀자를 제 가운데 기준으로 키우거나 줄여요. 닿자 · 받침은 그대로예요.', sample: '한' },
   { id: 'jong', stage: 'form', label: '받침 크기', hint: '받침 크기', tid: 'jong', min: 80, max: 120, step: 1, scale: 100, show: (v) => `${Math.round(v * 100)}%`, info: '받침을 제 가운데 기준으로 키우거나 줄여요. 받침 없는 글자는 그대로예요.', sample: '한' },
@@ -377,7 +392,7 @@ const ITEMS: ItemDef[] = [
   { id: 'press', group: 'tool', label: '압력', keys: ['press', 'pressV', 'pressO'], icon: ic('M4 22C14 22 16 12 24 12C32 12 34 22 44 22V26C34 26 32 36 24 36C16 36 14 26 4 26Z') },
   { id: 'serif', group: 'tool', label: '부리', keys: ['serifHead', 'serifTail', 'serifSize', 'serifLen'], icon: ic('M4 10H34V18H4Z M34 4H42V44H34Z M34 18L26 18L34 26Z') },
   { id: 'brush', group: 'tool', label: '휨', icon: ic('M6 30C12 14 18 14 24 24C30 34 36 34 42 18', false) },
-  { id: 'texture', group: 'tool', label: '질감', keys: ['rough', 'bleed'], icon: ic('M4 18L8 16L12 19L16 15L20 18L24 16L28 19L32 15L36 18L40 16L44 18V30L40 32L36 29L32 33L28 30L24 32L20 29L16 33L12 30L8 32L4 30Z') },
+  { id: 'texture', group: 'tool', label: '질감', keys: ['rough', 'bleed', 'ht', 'htSize', 'htStep', 'htAngle'], icon: ic('M4 18L8 16L12 19L16 15L20 18L24 16L28 19L32 15L36 18L40 16L44 18V30L40 32L36 29L32 33L28 30L24 32L20 29L16 33L12 30L8 32L4 30Z') },
   { id: 'gap', group: 'tool', label: '틈', icon: ic('M6 6H22V42H6Z M28 6H42V42H28Z') },
   { id: 'grid', group: 'tool', label: '그리드', icon: ic('M6 6H18V18H6Z M24 6H36V18H24Z M6 24H18V36H6Z M24 24H36V36H24Z') },
   { id: 'stem', group: 'form', label: '줄기' },
@@ -546,7 +561,16 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
     }
   }, [avg, edits, scope])
   // 랜덤: 무리마다 「바꿀까」를 먼저 정하고, 바꾸면 끝 쪽으로 크게(가운데 값은 원래 꼴과 거의 같아 보여서)
+  const [randHist, setRandHist] = useState<string[]>([])
+  const randomBack = () => {
+    const last = randHist[randHist.length - 1]
+    if (!last) return
+    setRandHist(randHist.slice(0, -1))
+    loadSnapshot(last)
+  }
   const randomAll = (kind: 'gothic' | 'char') => {
+    // 뒤로 단추용: 바꾸기 전 값을 쌓아 둠(하니무스 12-15 「이전 글자 다시 보여주게 뒤로」)
+    setRandHist((h) => [...h.slice(-49), snapshot()])
     const g = kind === 'gothic'
     const r = Math.random
     const pick = <T,>(xs: readonly T[]) => xs[Math.floor(r() * xs.length)]
@@ -589,6 +613,11 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
     for (const id of ['rough', 'bleed']) {
       const k = KNOBS.find((x) => x.id === id)
       if (k && !g && r() < 0.5) n[id] = Math.round(r() * 0.7 * k.max / k.step) * k.step / k.scale
+    }
+    // 망점은 개성에서만 가끔(하니무스 12-15 통화)
+    if (!g && r() < 0.15) {
+      next.ht = 1; next.rough = 0; next.bleed = 0
+      next.htSize = Math.round((0.5 + r() * 0.5) * 20) / 20; next.htStep = Math.round(20 + r() * 30); next.htAngle = pick([0, 15, 30, 45, 45, 60, 75])
     }
     setSt(next)
     setWeight(pick(WEIGHTS))
@@ -840,7 +869,14 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
         </Field>)}
         {(st.serifHead !== 'none' || st.serifTail !== 'none') && <>{knobRange('serifSize')}{knobRange('serifLen')}</>}
       </>
-      case 'texture': return <>{knobRange('rough')}{knobRange('bleed')}</>
+      case 'texture': return <>
+        {/* 면 · 망점(하니무스 12-15 통화): 망점 = 획 안을 점으로 채움 */}
+        <ChoiceGroup variant="segment" aria-label="질감 꼴">
+          <ChoiceItem checked={!st.ht} onClick={() => setSt({ ...st, ht: 0 })} data-testid="stem-ht-off">면</ChoiceItem>
+          <ChoiceItem checked={!!st.ht} onClick={() => setSt({ ...st, ht: 1 })} data-testid="stem-ht-on">망점</ChoiceItem>
+        </ChoiceGroup>
+        {st.ht ? <>{knobRange('htSize')}{knobRange('htStep')}{knobRange('htAngle')}</> : <>{knobRange('rough')}{knobRange('bleed')}</>}
+      </>
       case 'width': return knobRange('width')
       case 'slant': return knobRange('slant')
       case 'waist': return knobRange('waist')
@@ -950,6 +986,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
     </div>}
     {/* 예쁨 · 구림 · 전시는 미리보기 위에 고정(하니무스 12-15) */}
     {!opened && <div className={styles.markTools} data-testid="stem-mark-tools">
+      <Button variant="outline" size="icon" onClick={randomBack} disabled={!randHist.length} aria-label="랜덤 뒤로" data-testid="stem-random-back"><Undo2 aria-hidden="true" /></Button>
       <Button variant={starred === 'pretty' ? 'default' : 'outline'} size="icon" onClick={() => saveNow('pretty')} aria-label="예쁨으로 저장" data-testid="stem-save">{starred === 'pretty' ? <Check aria-hidden="true" /> : <Star aria-hidden="true" />}</Button>
       <Button variant={starred === 'ugly' ? 'default' : 'outline'} size="icon" onClick={() => saveNow('ugly')} aria-label="구림으로 저장" data-testid="stem-save-ugly">{starred === 'ugly' ? <Check aria-hidden="true" /> : <ThumbsDown aria-hidden="true" />}</Button>
       <Button variant="outline" size="icon" onClick={() => setShelf(true)} aria-label="전시 보기" data-testid="stem-shelf-open"><GalleryHorizontalEnd aria-hidden="true" /></Button>
