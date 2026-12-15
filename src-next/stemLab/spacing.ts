@@ -228,6 +228,24 @@ function thinParallel(stems: Stem[], gap: number, orig?: readonly Stem[]): Stem[
     const f = Math.max(0.35, (d - g) / half)
     k[i] = Math.min(k[i], f); k[j] = Math.min(k[j], f)
   }
+  // ㅎ 둘째 가로줄기 ↔ 동그라미처럼 가로줄기 바로 밑에 고리가 있으면, 가로줄기를 짧게 말고 가늘게(하니무스 12-15 「한 ㅎ 가로줄기가 짧아짐」)
+  for (let i = 0; i < stems.length; i++) {
+    const A = info[i], a = stems[i]
+    if (!A || !A.h) continue
+    for (const r of stems) {
+      if (!r.closed || jamoKey(r.tag) !== jamoKey(a.tag)) continue
+      const R = r.points as Vec[], rt = Math.max(...(r.thickness as number[])) / 2
+      const top = Math.min(...R.map((p) => p[1])) - rt, x0 = Math.min(...R.map((p) => p[0])), x1 = Math.max(...R.map((p) => p[0]))
+      if (A.at > top || Math.min(A.hi, x1) - Math.max(A.lo, x0) <= 0) continue
+      let g = gap
+      const oa = orig?.find((x) => x.n === a.n), or = orig?.find((x) => x.n === r.n)
+      const OA = oa && lay(oa)
+      if (OA && or?.closed) g = Math.min(g, Math.min(...(or.points as Vec[]).map((p) => p[1])) - Math.max(...(or.thickness as number[])) / 2 - (OA.at + OA.t / 2))
+      const t = a.thickness as number * k[i]
+      if (g <= 0.002 || A.at + t / 2 + g <= top) continue
+      k[i] = Math.min(k[i], Math.max(0.35, 2 * (top - g - A.at) / (a.thickness as number)))
+    }
+  }
   return stems.map((s, i) => k[i] < 1 ? { ...s, thickness: (s.thickness as number) * k[i] } as Stem : s)
 }
 
