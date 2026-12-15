@@ -651,6 +651,19 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
   }
   // 폰트 파일 받기(하니무스 12-16 「아티팩트에서도 다운받을 수 있게」): 지금 보이는 모양 그대로 뼈대 있는 글자를 OTF · TTF로.
   // 그리기는 화면과 같은 길(휨 · 줄기 고치기 · 압력 포함), 그리드 점은 화면 보기라 안 들어감
+  // 아이콘 줄이 미리보기 키에 다 안 들어가면 두 줄로(글자 칸도 그만큼 비움)
+  const railRef = useRef<HTMLDivElement>(null)
+  const [railCols, setRailCols] = useState(1)
+  useEffect(() => {
+    const el = railRef.current
+    if (!el) return
+    const ro = new ResizeObserver(() => {
+      const n = el.querySelectorAll('button').length
+      setRailCols(Math.min(3, Math.max(1, Math.ceil((n * 40 - 4) / Math.max(40, el.clientHeight)))))
+    })
+    ro.observe(el)
+    return () => ro.disconnect()
+  })
   const [font, setFont] = useState<FontJob | null>(null)
   const makeFont = async () => {
     if (!avg || font?.phase === 'make') return
@@ -1029,22 +1042,24 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
   }
 
   return <section className={styles.board} aria-label={GROUP_NAME[mid?.group ?? group]}>
-    <div className={styles.previewWrap}>
+    <div className={styles.previewWrap} data-cols={opened ? undefined : railCols}>
     {/* 보기 조작은 미리보기 모서리 작은 아이콘(하니무스 12-15 「한 줄을 늘 차지할 필요 없다」), 글자 넣기는 누를 때만 펼침 */}
-    {!opened && <div className={styles.viewTools} data-testid="stem-view-tools">
-      {typing && <Input autoFocus value={text} onChange={(event) => { const t = event.target.value; if (t.trimStart().startsWith('{') && loadSnapshot(t)) { setTyping(false); return } setText(t) }} onKeyDown={(event) => { if (event.key === 'Enter') setTyping(false) }} aria-label="글자 넣기" className={styles.textInput} data-testid="stem-text" />}
-      <Button variant={typing ? 'default' : 'outline'} size="icon" onClick={() => setTyping((t) => !t)} aria-label={typing ? '글자 넣기 닫기' : '글자 넣기'} aria-pressed={typing} data-testid="stem-text-open">{typing ? <Check aria-hidden="true" /> : <Type aria-hidden="true" />}</Button>
-      <Button variant="outline" size="icon" onClick={() => setText(rollSentence(avg ? (c) => avg.has(c) : undefined))} aria-label="다른 문장" data-testid="stem-text-dice"><Dices aria-hidden="true" /></Button>
-      <Button variant="outline" size="icon" onClick={() => setView(view === 'cells' ? 'line' : 'cells')} aria-label={view === 'cells' ? '문장으로 보기' : '칸으로 보기'} data-testid={view === 'cells' ? 'stem-view-line' : 'stem-view-cells'}>{view === 'cells' ? <AlignLeft aria-hidden="true" /> : <LayoutGrid aria-hidden="true" />}</Button>
-      <Button variant={copied ? 'default' : 'outline'} size="icon" onClick={copyAll} aria-label="값 복사" data-testid="stem-copy">{copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}</Button>
-      <Button variant="outline" size="icon" onClick={() => { setFontNote(''); void makeFont() }} disabled={!avg} aria-label="폰트 파일 받기" data-testid="stem-font"><Download aria-hidden="true" /></Button>
-    </div>}
-    {/* 예쁨 · 구림 · 전시는 미리보기 위에 고정(하니무스 12-15) */}
-    {!opened && <div className={styles.markTools} data-testid="stem-mark-tools">
-      <Button variant="outline" size="icon" onClick={randomBack} disabled={!randHist.length} aria-label="랜덤 뒤로" data-testid="stem-random-back"><Undo2 aria-hidden="true" /></Button>
-      <Button variant={starred === 'pretty' ? 'default' : 'outline'} size="icon" onClick={() => saveNow('pretty')} aria-label="예쁨으로 저장" data-testid="stem-save">{starred === 'pretty' ? <Check aria-hidden="true" /> : <Star aria-hidden="true" />}</Button>
-      <Button variant={starred === 'ugly' ? 'default' : 'outline'} size="icon" onClick={() => saveNow('ugly')} aria-label="구림으로 저장" data-testid="stem-save-ugly">{starred === 'ugly' ? <Check aria-hidden="true" /> : <ThumbsDown aria-hidden="true" />}</Button>
-      <Button variant="outline" size="icon" onClick={() => setShelf(true)} aria-label="전시 보기" data-testid="stem-shelf-open"><GalleryHorizontalEnd aria-hidden="true" /></Button>
+    {/* 오른쪽 아이콘 줄 하나(하니무스 12-16 「아이콘들이 겹쳐서 안 보인다」): 위 = 예쁨 · 구림 · 전시, 아래 = 보기 · 내보내기. 키가 모자라면 왼쪽에 둘째 줄 */}
+    {!opened && <div ref={railRef} className={styles.sideRail} data-cols={railCols} data-testid="stem-side-rail">
+      <div className={styles.markTools} data-testid="stem-mark-tools">
+        <Button variant="outline" size="icon" onClick={randomBack} disabled={!randHist.length} aria-label="랜덤 뒤로" data-testid="stem-random-back"><Undo2 aria-hidden="true" /></Button>
+        <Button variant={starred === 'pretty' ? 'default' : 'outline'} size="icon" onClick={() => saveNow('pretty')} aria-label="예쁨으로 저장" data-testid="stem-save">{starred === 'pretty' ? <Check aria-hidden="true" /> : <Star aria-hidden="true" />}</Button>
+        <Button variant={starred === 'ugly' ? 'default' : 'outline'} size="icon" onClick={() => saveNow('ugly')} aria-label="구림으로 저장" data-testid="stem-save-ugly">{starred === 'ugly' ? <Check aria-hidden="true" /> : <ThumbsDown aria-hidden="true" />}</Button>
+        <Button variant="outline" size="icon" onClick={() => setShelf(true)} aria-label="전시 보기" data-testid="stem-shelf-open"><GalleryHorizontalEnd aria-hidden="true" /></Button>
+      </div>
+      <div className={styles.viewTools} data-testid="stem-view-tools">
+        <Button variant="outline" size="icon" onClick={() => { setFontNote(''); void makeFont() }} disabled={!avg} aria-label="폰트 파일 받기" data-testid="stem-font"><Download aria-hidden="true" /></Button>
+        <Button variant={copied ? 'default' : 'outline'} size="icon" onClick={copyAll} aria-label="값 복사" data-testid="stem-copy">{copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}</Button>
+        <Button variant="outline" size="icon" onClick={() => setView(view === 'cells' ? 'line' : 'cells')} aria-label={view === 'cells' ? '문장으로 보기' : '칸으로 보기'} data-testid={view === 'cells' ? 'stem-view-line' : 'stem-view-cells'}>{view === 'cells' ? <AlignLeft aria-hidden="true" /> : <LayoutGrid aria-hidden="true" />}</Button>
+        <Button variant="outline" size="icon" onClick={() => setText(rollSentence(avg ? (c) => avg.has(c) : undefined))} aria-label="다른 문장" data-testid="stem-text-dice"><Dices aria-hidden="true" /></Button>
+        <Button variant={typing ? 'default' : 'outline'} size="icon" onClick={() => setTyping((t) => !t)} aria-label={typing ? '글자 넣기 닫기' : '글자 넣기'} aria-pressed={typing} data-testid="stem-text-open">{typing ? <Check aria-hidden="true" /> : <Type aria-hidden="true" />}</Button>
+        {typing && <Input autoFocus value={text} onChange={(event) => { const t = event.target.value; if (t.trimStart().startsWith('{') && loadSnapshot(t)) { setTyping(false); return } setText(t) }} onKeyDown={(event) => { if (event.key === 'Enter') setTyping(false) }} aria-label="글자 넣기" className={styles.textInput} data-testid="stem-text" />}
+      </div>
     </div>}
     <div className={styles.preview}>
 

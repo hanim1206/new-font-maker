@@ -261,3 +261,14 @@
 .shelfName { min-width: 0; font-size: 16px; }
 .markTools { position: absolute; top: 6px; right: 6px; z-index: 1; display: flex; flex-direction: column; gap: 4px; }
 .markTools > button { background: rgb(var(--color-surface)); }
+/* 오른쪽 아이콘 줄 하나(하니무스 12-16 「우측의 아이콘들이 겹쳐서 안 보인다」): 위 = 예쁨 · 구림 · 전시, 아래 = 보기 · 내보내기.
+   키가 모자라면 왼쪽에 둘째 줄(wrap-reverse), 글자 칸은 그만큼 더 비움 */
+.sideRail { position: absolute; top: 6px; right: 6px; bottom: 6px; z-index: 1; display: flex; flex-direction: column; flex-wrap: wrap-reverse; align-content: flex-start; gap: 4px; pointer-events: none; }
+.sideRail > .markTools, .sideRail > .viewTools { display: contents; }
+.sideRail button { pointer-events: auto; background: rgb(var(--color-surface)); }
+.sideRail > .viewTools > :first-child { margin-top: auto; }
+.sideRail > .viewTools > .textInput { position: absolute; top: auto; bottom: 0; right: 42px; pointer-events: auto; }
+.sideRail[data-cols='2'] > .viewTools > .textInput { right: 82px; }
+.previewWrap[data-cols='2'] .preview { padding-right: 88px; }
+.sideRail[data-cols='3'] > .viewTools > .textInput { right: 122px; }
+.previewWrap[data-cols='3'] .preview { padding-right: 128px; }
