@@ -107,8 +107,9 @@ function inkD(ink: MultiPolygon): string {
   return d
 }
 
-type Look = Pick<GlyphStyle, 'end' | 'rough' | 'bleed' | 'ht' | 'htSize' | 'htStep' | 'htAngle' | 'serifHead' | 'serifTail' | 'serifSize' | 'serifLen' | 'corner' | 'nib' | 'nibAngle' | 'nibFollow'> & { space?: GapMode }
-const lookOf = (st: GlyphStyle, space: GapMode): Look => ({ end: st.end, rough: st.rough, bleed: st.bleed, ht: st.ht, htSize: st.htSize, htStep: st.htStep, htAngle: st.htAngle, serifHead: st.serifHead, serifTail: st.serifTail, serifSize: st.serifSize, serifLen: st.serifLen, corner: st.corner, nib: st.nib, nibAngle: st.nibAngle, nibFollow: st.nibFollow, space })
+export type Look = Pick<GlyphStyle, 'end' | 'rough' | 'bleed' | 'ht' | 'htSize' | 'htStep' | 'htAngle' | 'serifHead' | 'serifTail' | 'serifSize' | 'serifLen' | 'corner' | 'nib' | 'nibAngle' | 'nibFollow'> & { space?: GapMode }
+// eslint-disable-next-line react-refresh/only-export-components -- 폰트 추출(stemExport)이 같은 길을 쓴다. 따로 모듈로 옮기는 건 다음
+export const lookOf = (st: GlyphStyle, space: GapMode): Look => ({ end: st.end, rough: st.rough, bleed: st.bleed, ht: st.ht, htSize: st.htSize, htStep: st.htStep, htAngle: st.htAngle, serifHead: st.serifHead, serifTail: st.serifTail, serifSize: st.serifSize, serifLen: st.serifLen, corner: st.corner, nib: st.nib, nibAngle: st.nibAngle, nibFollow: st.nibFollow, space })
 /** 펜 · 부리 · 모서리 · 질감까지 다 그린 잉크 */
 function finishInk(stems: Stem[], cuts: Cut[] | undefined, gap: number | undefined, look?: Look): MultiPolygon {
   let ink = drawStems(stems, { joins: true, cuts, gap, round: look?.end === 'round' }).ink
@@ -134,7 +135,8 @@ function finishInk(stems: Stem[], cuts: Cut[] | undefined, gap: number | undefin
  * 틈은 맨 마지막 후보정(하니무스 12-15 「그렇게 하자」): ① 한 자소 안에서 원래 떨어진 획끼리는 최소 틈(열린 끝을 짧게, 안 되면 얇은 일자로 깎음,
  * 원래 이어진 꺾임 · 이음은 안 건드림) → ② 자소끼리 붙는 곳은 흰 선(필순 뒤 자소가 깎임). orig = 고치기 전 뼈대(원래 떨어져 있었나 보려고)
  */
-const inkOf = (stems: Stem[], cuts: Cut[] | undefined, gap: number | undefined, look?: Look, orig?: readonly Stem[]) => {
+// eslint-disable-next-line react-refresh/only-export-components -- 폰트 추출(stemExport)이 같은 길을 쓴다. 따로 모듈로 옮기는 건 다음
+export const inkOf = (stems: Stem[], cuts: Cut[] | undefined, gap: number | undefined, look?: Look, orig?: readonly Stem[]) => {
   const ink = gappedInk(stems, cuts, gap, look, orig)
   // 망점은 맨 끝: 다 그린 잉크(틈 · 흰 선까지 낸 뒤) 안만 점으로
   return look?.ht ? halftoneInk(ink, look.htSize, look.htStep, look.htAngle) : ink
@@ -297,7 +299,8 @@ function thicken(stems: Stem[], k: number): Stem[] {
 }
 
 /** 뼈대 → 굵기 → 휨 → 기본 규칙(닿자 · 홀자 안 넘기, 안 이어진 줄기 안 넘기) → 만날 때 풀기 */
-function makeGlyph(avg: Stem[], bends: DrawnBends, thick: number, gap: number, mode: TouchMode, st: GlyphStyle = PLAIN_STYLE): { stems: Stem[]; cuts: Cut[] } {
+// eslint-disable-next-line react-refresh/only-export-components -- 폰트 추출(stemExport)이 같은 길을 쓴다. 따로 모듈로 옮기는 건 다음
+export function makeGlyph(avg: Stem[], bends: DrawnBends, thick: number, gap: number, mode: TouchMode, st: GlyphStyle = PLAIN_STYLE): { stems: Stem[]; cuts: Cut[] } {
   const base = thicken(densify(styleBase(avg, st)), thick)
   // 자소 사이 틈은 여기서 안 함: 다 그린 뒤 맨 마지막(inkOf · spacing.ts)
   const out = resolveTouches(bendStems(base, bends, (own) => keepApart(base, own, gap).stems), gap, mode)
@@ -317,7 +320,8 @@ const sameVal = (a: unknown, b: unknown) => Array.isArray(a) && Array.isArray(b)
  * 값은 stemLab/data/avg-*.json 줄기 두께(가운데 · 가장 얇은 · 가장 두꺼운)에서 잼.
  */
 const GAP_PCT0 = 20
-const STEM_T: Record<number, [number, number, number]> = { 100: [30, 23, 35], 200: [41, 34, 49], 300: [52, 42, 62], 400: [68, 51, 82], 500: [81, 59, 99], 600: [92, 65, 114], 700: [104, 72, 129], 800: [116, 78, 144], 900: [135, 87, 176] }
+// eslint-disable-next-line react-refresh/only-export-components -- 폰트 추출(stemExport)이 같은 길을 쓴다. 따로 모듈로 옮기는 건 다음
+export const STEM_T: Record<number, [number, number, number]> = { 100: [30, 23, 35], 200: [41, 34, 49], 300: [52, 42, 62], 400: [68, 51, 82], 500: [81, 59, 99], 600: [92, 65, 114], 700: [104, 72, 129], 800: [116, 78, 144], 900: [135, 87, 176] }
 const pressBounds = (w: number): [number, number] => {
   const mid = STEM_T[w][0]
   const lo = w > 100 ? STEM_T[w - 100][1] : STEM_T[100][1] * 0.8

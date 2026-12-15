@@ -45,6 +45,7 @@ import { compactGlyphForCff, replaceCffCharStrings } from './cffCharStrings'
 import { subroutinizeForExport } from './cffSubroutinizeRunner'
 import type { CompactGlyph } from './cffCharStrings'
 import { licenseNamingOf } from './fontLicense'
+import { fixOtfSideBearings } from './ttfFromOtf'
 
 // ===== 타입 정의 =====
 
@@ -929,6 +930,75 @@ export async function generateFontBuffer(
       error: `폰트 생성 실패: ${message}`,
     }
   }
+}
+
+/** 이미 폰트 좌표(1000u, y 위로, CFF 방향)로 만든 한글 윤곽 하나. 줄기 엔진 추출(`src-next/stemExport`)이 쓴다. */
+export interface ContourGlyphInput {
+  unicode: number
+  advanceWidth: number
+  contours: Contour[]
+}
+
+export interface ContourFontOptions {
+  familyName: string
+  asciiFamilyName?: string
+  /** OS/2 usWeightClass. 스타일 이름도 이것으로 정한다(600 이상 Bold) */
+  weightClass: number
+  revision?: number
+  serial?: string
+}
+
+/**
+ * 윤곽 목록 → OTF. 옛 추출과 같은 문(.notdef · space · CharString 굳히기 · 서브루틴 · `packageFont` · iOS 검사)을 지난다.
+ * 스토어를 읽지 않는다. 글리프 순서 = .notdef · space · 받은 순서.
+ */
+export async function buildContourFontBuffer(input: readonly ContourGlyphInput[], options: ContourFontOptions): Promise<FontGeneratorResult> {
+  if (input.length === 0) return { success: false, glyphCount: 0, error: '생성할 글리프가 없습니다.' }
+  assertCmapFormat4Capacity([{ codePoint: 0x20, glyphIndex: 1 }, ...input.map((g, i) => ({ codePoint: g.unicode, glyphIndex: i + 2 }))])
+  const glyphs = [createNotdefGlyph(), createSpaceGlyph(SPACE_ADVANCE), ...input.map((g) => new opentype.Glyph({
+    name: `uni${g.unicode.toString(16).toUpperCase().padStart(4, '0')}`,
+    unicode: g.unicode,
+    advanceWidth: g.advanceWidth,
+    path: contoursToPath(g.contours),
+  }))]
+  const compacted = glyphs.map((glyph) => compactGlyphForCff(glyph))
+  const subroutinized = subroutinizeForExport(compacted.map((entry) => entry.charString))
+  const styleName = styleNameForWeight(options.weightClass)
+  const identity = createFontIdentity(options.familyName, styleName, { asciiFamilyName: options.asciiFamilyName })
+  const fsSelection = fsSelectionOf(identity.styleName)
+  const font = new opentype.Font({
+    familyName: identity.asciiFamilyName,
+    styleName: identity.styleName,
+    unitsPerEm: UPM,
+    ascender: LINE_METRICS.ascender,
+    descender: LINE_METRICS.descender,
+    glyphs,
+    widthClass: 5,
+    fsSelection,
+    tables: {
+      os2: {
+        usWeightClass: options.weightClass,
+        usWidthClass: 5,
+        achVendID: FONT_VENDOR_ID,
+        ulUnicodeRange1: OS2_UNICODE_RANGE_1,
+        ulUnicodeRange2: OS2_UNICODE_RANGE_2,
+        ulUnicodeRange3: 0,
+        ulUnicodeRange4: 0,
+        ulCodePageRange1: OS2_CODE_PAGE_RANGE_1,
+        ulCodePageRange2: 0,
+        ...windowsClipMetricsOfBoxes(compacted.map((entry) => entry.inkBox)),
+        sTypoAscender: ASCENDER,
+        sTypoDescender: DESCENDER,
+        sTypoLineGap: 0,
+        fsSelection,
+      },
+    },
+  })
+  applyEnglishFontNames(font, identity, options.revision ?? 0)
+  // opentype.js는 hmtx lsb를 0으로 써서, 글리프 xMin으로 맞춘다(줄기 엔진 글자는 왼쪽 여백이 있음)
+  const bytes = fixOtfSideBearings(packageFont(font, identity, options.revision ?? 0, await subroutinized, options.serial))
+  const validation = validateOpenTypeForIOS(bytes)
+  return { success: true, glyphCount: glyphs.length, fileSize: bytes.byteLength, bytes, fileName: exportFileNameOf(options.familyName), identity, validation }
 }
 
 /** `generateFontBuffer` + 내려받기. 화면의 추출 단추가 부른다. */
