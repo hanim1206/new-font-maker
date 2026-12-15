@@ -479,7 +479,7 @@ export function roundCorners(ink: MultiPolygon, stems: readonly Stem[], corner: 
 
 /**
  * 납작 촉 끝 모양(하니무스 12-15 「촉 각도 바꿀 때 왜 머리랑 꼬리는 안 바뀌어?」): 그리기는 끝을 늘 줄기에 직각으로 자르므로,
- * 촉을 쓰면 열린 끝(다른 줄기가 와 닿지 않은 끝)을 촉 날 방향으로 비스듬히 다시 자른다. 납작함만큼 섞음(0 = 직각 그대로).
+ * 촉을 쓰면 열린 끝(다른 줄기가 와 닿지 않은 끝)을 촉 날 방향으로 비스듬히 다시 자른다. 끝 각도는 촉 각도만 따름(납작함은 두께 차만 — 하니무스 12-15 「납작함 올리면 기울기가 돌아가」).
  * 부리를 켠 끝은 부리가 정하므로 건너뜀. 기울기는 줄기 반 두께의 1.5배까지만(촉이 줄기와 거의 나란할 때 끝이 길게 뻗지 않게) [임시]
  */
 export function nibEnds(ink: MultiPolygon, stems: readonly Stem[], nib: number, angleDeg: number, follow: number, skipHead: boolean, skipTail: boolean): MultiPolygon {
@@ -509,7 +509,7 @@ export function nibEnds(ink: MultiPolygon, stems: readonly Stem[], nib: number, 
       const u: Vec = [Math.cos(phi), -Math.sin(phi)]
       const un = u[0] * n[0] + u[1] * n[1], ud = u[0] * d[0] + u[1] * d[1]
       let k = Math.abs(un) < 1e-6 ? 1.5 * h : (h * ud) / un
-      k = Math.max(-1.5 * h, Math.min(1.5 * h, k)) * nib
+      k = Math.max(-1.5 * h, Math.min(1.5 * h, k))
       const m = Math.abs(k) + 0.004
       const at = (a: number, b: number): Vec => [E[0] + d[0] * a + n[0] * b, E[1] + d[1] * a + n[1] * b]
       const H = h * 1.02
