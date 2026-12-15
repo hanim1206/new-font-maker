@@ -286,6 +286,8 @@ export function pressStems(stems: readonly Stem[], press: readonly number[], pre
   const noOpen = flat(press) && flat(pressV), noRing = !pressO || flat(pressO)
   if (noOpen && noRing) return stems as Stem[]
   const ease = (x: number) => { const t = Math.max(0, Math.min(1, x / 0.2)); return t * t * (3 - 2 * t) }
+  /** 끝에서 두께 몇 배 거리(d)만큼: 끝 0.55 → 두께 0.8배 거리에서 1, 둥근 꼴로 */
+  const tip = (d: number) => { const t = Math.max(0, Math.min(1, d / 0.8)); return 0.55 + 0.45 * Math.sin((t * Math.PI) / 2) }
   return stems.map((s): Stem => {
     if (s.closed) {
       if (noRing || s.points.length < 3) return s
@@ -317,9 +319,12 @@ export function pressStems(stems: readonly Stem[], press: readonly number[], pre
       let k = at(f)
       if (s.rel.head !== null) k = 1 + (k - 1) * ease(f)
       if (s.rel.tail !== null) k = 1 + (k - 1) * ease(1 - f)
+      // 붓 느낌(하니무스 12-15 「붓 시작이 네모나면 안 될 듯」): 열린 끝은 짧게 살짝 가늘게 들어가고 빠짐(네모 단면 대신)
+      if (s.rel.head === null) k *= tip(arc[i] / (s.widths?.[0] ?? s.thickness))
+      if (s.rel.tail === null) k *= tip((L - arc[i]) / (s.widths?.[P.length - 1] ?? s.thickness))
       return (s.widths?.[i] ?? s.thickness) * Math.max(0.05, k)
     })
-    const cap: [number, number] = [s.rel.head === null && at(0) < 0.6 ? 0 : s.cap[0], s.rel.tail === null && at(1) < 0.6 ? 0 : s.cap[1]]
+    const cap: [number, number] = [s.rel.head === null ? 0 : s.cap[0], s.rel.tail === null ? 0 : s.cap[1]]
     return { ...s, widths, cap }
   })
 }

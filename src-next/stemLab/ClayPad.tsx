@@ -10,11 +10,11 @@ import styles from './BalancePad.module.css'
  * 두 손가락을 벌린 폭 = 영향 범위(손가락 둘이 닿아 있는 동안), 손을 떼면 매끄럽게 다듬는다. 값 = 획 처음 → 끝 두께 몫 [임시]
  */
 const W = 240, H = 120, X0 = 18, X1 = 222, CY = 60, HW = 16
-const MIN = 0.1, MAX = 2.4
+const MIN = 0.3, MAX = 1.8
 const tOf = (sx: number) => Math.max(0, Math.min(1, (sx - X0) / (X1 - X0)))
 const smooth = (p: number[]) => {
   let q = p
-  for (let k = 0; k < 2; k++) q = q.map((v, i) => i === 0 || i === q.length - 1 ? v : 0.25 * q[i - 1] + 0.5 * v + 0.25 * q[i + 1])
+  for (let k = 0; k < 4; k++) q = q.map((v, i) => i === 0 || i === q.length - 1 ? v : 0.25 * q[i - 1] + 0.5 * v + 0.25 * q[i + 1])
   return q.map((v) => Math.round(v * 1000) / 1000)
 }
 
@@ -54,7 +54,8 @@ export function ClayPad({ press, ring = false, range, onRange, onChange, onActiv
     const g = pull.current
     if (!g) return
     const out = g.side < 0 ? g.y - p[1] : p[1] - g.y
-    const dk = out / HW
+    // 민감도: 손가락 움직임의 1/3만(하니무스 12-15 「민감도가 너무 높다」)
+    const dk = out / (HW * 3)
     onChange(g.base.map((v, i) => {
       const ti = i / (g.base.length - 1)
       return Math.max(MIN, Math.min(MAX, v + dk * Math.exp(-((ti - g.t) ** 2) / (2 * range * range))))
