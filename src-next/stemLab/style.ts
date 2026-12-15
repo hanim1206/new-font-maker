@@ -134,6 +134,19 @@ function pillarFloor(stems: readonly Stem[]): number {
   }
   return Math.min(1, f)
 }
+/** 한 자소 안 나란한 줄기(축 0 = 세로줄기끼리 좌우, 1 = 가로줄기끼리 위아래)가 이 몫 아래로 줄면 속공간(두께 40%)이 없어짐 */
+function parFloor(stems: readonly Stem[], axis: 0 | 1): number {
+  const ps = stems.filter((s) => !s.closed).map((s) => {
+    const P = s.points, a = P[0], b = P[P.length - 1], h = Math.abs(b[0] - a[0]) >= Math.abs(b[1] - a[1])
+    return { h, at: P.reduce((m, p) => m + p[axis], 0) / P.length, t: s.thickness as number }
+  }).filter((p) => p.h === (axis === 1)).sort((a, b) => a.at - b.at)
+  let f = 0
+  for (let i = 1; i < ps.length; i++) {
+    const d = ps[i].at - ps[i - 1].at, t = (ps[i].t + ps[i - 1].t) / 2
+    if (d > t) f = Math.max(f, 1.4 * t / d)
+  }
+  return Math.min(1, f)
+}
 /** 경계 양쪽이 모두 넉넉할 때만 옮긴다(한쪽이 거의 없으면 나눌 것이 없음 — 값이 튀지 않게) */
 const roomy = (lo: number, b: number, hi: number) => b - lo > 0.12 && hi - b > 0.12
 /** 나눔 몫: 경계가 움직이는 최대 거리 = 글자 폭(높이)의 15% [임시] */
@@ -268,9 +281,15 @@ function personality(input: readonly Stem[], st: GlyphStyle): Stem[] {
     }
     const a = box('CH0'), b = box('CH1')
     const wa = a.x1 - a.x0, wb = b.x1 - b.x0, room = wa + wb
-    const wa2 = Math.max(0.2 * room, Math.min(0.8 * room, wa * (1 + st.double)))
+    // 작아지는 쪽이 속공간을 잃지 않게(하니무스 12-15 「쌍닿자 크기 바꿀 때 획이 사라지지 않게」): 나란한 줄기 사이가
+    // 두께의 40% 아래로는 안 줄임(ㅃ 작은 ㅂ 속이 메워지던 흠)
+    const fx = { CH0: parFloor(stems.filter((x) => x.tag === 'CH0'), 0), CH1: parFloor(stems.filter((x) => x.tag === 'CH1'), 0) }
+    const fy = { CH0: parFloor(stems.filter((x) => x.tag === 'CH0'), 1), CH1: parFloor(stems.filter((x) => x.tag === 'CH1'), 1) }
+    let wa2 = Math.max(0.2 * room, Math.min(0.8 * room, wa * (1 + st.double)))
+    wa2 = Math.min(Math.max(wa2, fx.CH0 * wa), room - fx.CH1 * wb)
+    const d = Math.max(-0.5, Math.min(0.5, st.double))
     const sx = { CH0: wa2 / (wa || 1), CH1: (room - wa2) / (wb || 1) }
-    const sy = { CH0: Math.min(1, 1 + st.double), CH1: Math.min(1, 1 - st.double) }
+    const sy = { CH0: Math.min(1, Math.max(fy.CH0, 1 + d)), CH1: Math.min(1, Math.max(fy.CH1, 1 - d)) }
     stems = stems.map((s) => {
       if (s.tag !== 'CH0' && s.tag !== 'CH1') return s
       const ox = s.tag === 'CH0' ? a.x0 : b.x1, oy = s.tag === 'CH0' ? a.y1 : b.y1
