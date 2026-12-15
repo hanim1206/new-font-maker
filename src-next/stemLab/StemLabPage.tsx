@@ -25,8 +25,9 @@ import { loadAvg, WEIGHTS, type Weight } from './data'
 import { closeLoop } from './closeLoop'
 import { applyEdits, type StemEdit, type StemEdits } from './editStems'
 import { choOf, familyOf, reaches, spreadEdits, type Scope } from './family'
-import { FLAT_PRESS, nibStems, PLAIN_STYLE, PRESS_N, pressStems, roundCorners, serifs, styleBase, textureInk, type GlyphStyle, type SerifMode } from './style'
+import { nibStems, PLAIN_STYLE, pressStems, roundCorners, serifs, styleBase, textureInk, type GlyphStyle, type SerifMode } from './style'
 import { ClayPad } from './ClayPad'
+import { FLAT_PTS, ptsToPress, type PressPt } from './pressPts'
 import { union } from '../../src/services/polygonBoolean'
 import { PRESETS, previewPath, spectrumBends, spectrumLabel, spectrumPreview, SPECTRUM_MAX, strengthBends } from './presets'
 import styles from './StemLabPage.module.css'
@@ -290,15 +291,30 @@ function makeGlyph(avg: Stem[], bends: DrawnBends, thick: number, gap: number, m
  * 네모 · 둥근 · 뾰족 · 납작 = 프리셋(누르면 그 값으로 막대가 바뀜). 뾰족 = 끝으로 갈수록 압력이 빠짐. 값 모두 [임시]
  */
 type Pen = 'square' | 'round' | 'pointed' | 'nib'
-const TAPER_PRESS = Array.from({ length: PRESS_N }, (_, i) => { const t = i / (PRESS_N - 1); return t <= 0.55 ? 1 : Math.round((1 - 0.85 * ((t - 0.55) / 0.45) ** 1.4) * 1000) / 1000 })
-const PEN_PRESETS: { id: Pen; label: string; path: string; patch: Partial<GlyphStyle> }[] = [
-  { id: 'square', label: '네모', path: 'M0 14H62V34H0Z', patch: { end: 'flat', corner: 0, nib: 0, press: FLAT_PRESS, pressV: FLAT_PRESS, pressO: FLAT_PRESS } },
-  { id: 'round', label: '둥근', path: 'M0 14H52A10 10 0 0 1 52 34H0Z', patch: { end: 'round', corner: 1, nib: 0, press: FLAT_PRESS, pressV: FLAT_PRESS, pressO: FLAT_PRESS } },
-  { id: 'pointed', label: '뾰족', path: 'M0 14H34C50 14 62 21 76 24C62 27 50 34 34 34H0Z', patch: { end: 'flat', corner: 0, nib: 0, press: TAPER_PRESS, pressV: TAPER_PRESS, pressO: FLAT_PRESS } },
-  { id: 'nib', label: '납작', path: 'M0 14H46L62 34H0Z', patch: { end: 'flat', corner: 0, nib: 0.6, nibAngle: 30, nibFollow: 0.2, press: FLAT_PRESS, pressV: FLAT_PRESS, pressO: FLAT_PRESS, contrast: 0 } },
+const TAPER_PTS: PressPt[] = [{ t: 0, k: 1 }, { t: 0.55, k: 1 }, { t: 1, k: 0.3 }]
+/**
+ * 굵기마다 압력이 넘지 못하는 두께 몫(하니무스 12-15 「각 두께별로 min max 두께가 있어야」) [임시]:
+ * 평균 글자 줄기 두께(u) 한 굵기 아래의 가장 얇은 줄기 ~ 한 굵기 위의 가장 두꺼운 줄기를 이 굵기 가운데값으로 나눈 몫.
+ * 값은 stemLab/data/avg-*.json 줄기 두께(가운데 · 가장 얇은 · 가장 두꺼운)에서 잼.
+ */
+const STEM_T: Record<number, [number, number, number]> = { 100: [30, 23, 35], 200: [41, 34, 49], 300: [52, 42, 62], 400: [68, 51, 82], 500: [81, 59, 99], 600: [92, 65, 114], 700: [104, 72, 129], 800: [116, 78, 144], 900: [135, 87, 176] }
+const pressBounds = (w: number): [number, number] => {
+  const mid = STEM_T[w][0]
+  const lo = w > 100 ? STEM_T[w - 100][1] : STEM_T[100][1] * 0.8
+  const hi = w < 900 ? STEM_T[w + 100][2] : STEM_T[900][2] * 1.1
+  return [Math.round(lo / mid * 100) / 100, Math.round(hi / mid * 100) / 100]
+}
+/** 뾰족 = 가로 · 세로 압력이 끝으로 빠짐(taper), 다른 펜은 압력 그대로 */
+const PEN_PRESETS: { id: Pen; label: string; path: string; patch: Partial<GlyphStyle>; taper?: boolean }[] = [
+  { id: 'square', label: '네모', path: 'M0 14H62V34H0Z', patch: { end: 'flat', corner: 0, nib: 0 } },
+  { id: 'round', label: '둥근', path: 'M0 14H52A10 10 0 0 1 52 34H0Z', patch: { end: 'round', corner: 1, nib: 0 } },
+  { id: 'pointed', label: '뾰족', path: 'M0 14H34C50 14 62 21 76 24C62 27 50 34 34 34H0Z', patch: { end: 'flat', corner: 0, nib: 0 }, taper: true },
+  { id: 'nib', label: '납작', path: 'M0 14H46L62 34H0Z', patch: { end: 'flat', corner: 0, nib: 0.6, nibAngle: 30, nibFollow: 0.2, contrast: 0 } },
 ]
 const sameVal = (a: unknown, b: unknown) => Array.isArray(a) && Array.isArray(b) ? a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) < 1e-3) : a === b
-const penOf = (st: GlyphStyle): Pen | null => PEN_PRESETS.find((p) => (Object.keys(p.patch) as (keyof GlyphStyle)[]).every((k) => sameVal(st[k], p.patch[k])))?.id ?? null
+const samePts = (a: readonly PressPt[], b: readonly PressPt[]) => a.length === b.length && a.every((p, i) => Math.abs(p.t - b[i].t) < 1e-3 && Math.abs(p.k - b[i].k) < 1e-3)
+const penOf = (st: GlyphStyle, pts: Record<PressKind, PressPt[]>): Pen | null => PEN_PRESETS.find((p) => (Object.keys(p.patch) as (keyof GlyphStyle)[]).every((k) => sameVal(st[k], p.patch[k]))
+  && samePts(pts.press, p.taper ? TAPER_PTS : FLAT_PTS) && samePts(pts.pressV, p.taper ? TAPER_PTS : FLAT_PTS) && samePts(pts.pressO, FLAT_PTS))?.id ?? null
 /** 꼴 바꾸기 단추 여섯: 고른 하나의 막대만 아래 한 줄에(높이가 안 바뀌게) */
 const KNOBS: { id: keyof GlyphStyle; stage: 'tool' | 'form'; label: string; hint: string; tid: string; min: number; max: number; step: number; scale: number; show: (v: number) => string; marks?: number[]; info?: string; sample?: string }[] = [
   { id: 'end', stage: 'tool', label: '맺음', hint: '맺음 · 획 끝', tid: 'end', min: 0, max: 0, step: 1, scale: 1, show: String },
@@ -464,8 +480,14 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
   const [spec, setSpec] = useState(0)
   const [lastNib, setLastNib] = useState(0.6)
   // 압력 점토 판 영향 범위(반폭, 획 길이 몫)
-  const [pressRange, setPressRange] = useState(0.15)
   const [pressKind, setPressKind] = useState<PressKind>('press')
+  // 압력 동그라미(줄기 셋마다) → st.press* 표본. 굵기가 바뀌면 그 굵기 한도로 다시 맞춤
+  const [pressPts, setPressPtsAll] = useState<Record<PressKind, PressPt[]>>({ press: FLAT_PTS, pressV: FLAT_PTS, pressO: FLAT_PTS })
+  const [pLo, pHi] = pressBounds(weight)
+  const pressOf = (all: Record<PressKind, PressPt[]>) => ({ press: ptsToPress(all.press, pLo, pHi), pressV: ptsToPress(all.pressV, pLo, pHi), pressO: ptsToPress(all.pressO, pLo, pHi) })
+  const setPressPts = (all: Record<PressKind, PressPt[]>, base: GlyphStyle = st) => { setPressPtsAll(all); setSt({ ...base, ...pressOf(all) }) }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { setSt((cur) => ({ ...cur, ...pressOf(pressPts) })) }, [weight])
   // 막대를 끄는 동안엔 꼴만 바꾸고 칸 테두리 · 글자 폭 · 줄바꿈은 손을 뗀 뒤에(하니무스 12-15 「줄바꿈 바뀌니 정신없다」)
   const [busy, setBusy] = useState(false)
   // 「내 획」 세기: 0 곧게 ~ 1 그은 그대로
@@ -606,6 +628,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
     if (item === 'grid') { setDots(0); setDotStep(50); setGridKind('square'); setSnap(1); return }
     if (item === 'stem') { clearCurEdits(); setSel(null); return }
     if (item === 'gap') { setSpace('off'); setGapU(20); return }
+    if (item === 'press') { setPressPts({ press: FLAT_PTS, pressV: FLAT_PTS, pressO: FLAT_PTS }); return }
     const next = { ...st }
     for (const k of def?.keys ?? []) (next as Record<string, unknown>)[k] = PLAIN_STYLE[k]
     setSt(next)
@@ -665,11 +688,11 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
       </>
       case 'pen': {
         // 펜 촉: 프리셋 넷(누르면 아래 막대 값이 바뀜) + 이어지는 값(촉 모양 · 납작함) + 획 대비
-        const pen = penOf(st)
+        const pen = penOf(st, pressPts)
         return <>
           <div className={styles.penTiles} role="radiogroup" aria-label="펜 프리셋">
             {PEN_PRESETS.map((x) => <Pressable key={x.id} role="radio" aria-checked={pen === x.id} className={styles.endTile} data-on={pen === x.id || undefined}
-              onClick={() => { if (st.nib) setLastNib(st.nib); setSt({ ...st, ...x.patch }) }} data-testid={`stem-pen-${x.id}`}>
+              onClick={() => { if (st.nib) setLastNib(st.nib); const lane = x.taper ? TAPER_PTS : FLAT_PTS; setPressPts({ press: lane, pressV: lane, pressO: FLAT_PTS }, { ...st, ...x.patch }) }} data-testid={`stem-pen-${x.id}`}>
               <svg viewBox="0 0 80 48" aria-hidden="true"><path d={x.path} fill="currentColor" /></svg>
               <span>{x.label}</span>
             </Pressable>)}
@@ -685,10 +708,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
         <ChoiceGroup variant="segment" aria-label="압력 줄기">
           {PRESS_KINDS.map((k) => <ChoiceItem key={k.id} checked={pressKind === k.id} onClick={() => setPressKind(k.id)} data-testid={`stem-press-${k.id}`}>{k.label}</ChoiceItem>)}
         </ChoiceGroup>
-        <ClayPad press={st[pressKind]} ring={pressKind === 'pressO'} range={pressRange} onRange={setPressRange} onActive={setBusy} onChange={(p) => setSt({ ...st, [pressKind]: p })} />
-        <Field as="div" label="영향 범위" value={`${Math.round(pressRange * 200)}%`}>
-          <LabRange onActive={setBusy} min={8} max={100} value={pressRange * 200} detents={[30]} onValue={(x) => setPressRange(x / 200)} aria-label="영향 범위" data-testid="stem-press-range" />
-        </Field>
+        <ClayPad pts={pressPts[pressKind]} lo={pLo} hi={pHi} ring={pressKind === 'pressO'} onActive={setBusy} onChange={(p) => setPressPts({ ...pressPts, [pressKind]: p })} />
       </>
       case 'serif': return <>
         {(['serifHead', 'serifTail'] as const).map((k) => <Field key={k} label={k === 'serifHead' ? '획 머리' : '획 끝'}>
