@@ -3,6 +3,7 @@ import type { MultiPolygon } from '../../src/services/polygonBoolean'
 import { union } from '../../src/services/polygonBoolean'
 import type { Stem } from '../stemEngine/types'
 import { applyEdits, type StemEdits } from './editStems'
+import { applyWaist } from './waist'
 
 /**
  * 줄기 시험판 「꼴 바꾸기」 넷(하니무스 12-15 「추천한 것 넣어 줘」).
@@ -23,6 +24,8 @@ export interface GlyphStyle {
   rough: number
   /** 잉크 번짐(u) */
   bleed: number
+  /** 무게 중심(u, 아래 +): 바깥 틀은 두고 허리선(곁줄기 · 보 · 첫닿자 밑)만 [임시] */
+  waist: number
   /** 개성 규칙(하니무스 노트 12-15 18:29) — 곁줄기 · 걸침 높이 옮김(u, 아래 +) */
   beam: number
   /** 두 기둥 홀자(ㅐ ㅔ …)의 높이 대비 0~0.35: 왼 기둥을 이만큼 짧게 */
@@ -52,7 +55,7 @@ export interface GlyphStyle {
   /** 붓 촉 각도(도, 가로에서 시계 반대로 +). 줄기가 이 방향으로 가면 가늘고, 직각으로 가면 굵다 */
   nibAngle: number
 }
-export const PLAIN_STYLE: GlyphStyle = { end: 'flat', slant: 0, width: 1, contrast: 0, rough: 0, bleed: 0, beam: 0, pillar: 0, double: 0, serif: 'none', nib: 0, nibAngle: 30, sharp: 0.5, cho: 1, jong: 1, splitX: 0, splitY: 0, choX: 0, choY: 0, corner: 0, pillarAlign: 0 }
+export const PLAIN_STYLE: GlyphStyle = { end: 'flat', slant: 0, width: 1, contrast: 0, rough: 0, bleed: 0, beam: 0, pillar: 0, double: 0, serif: 'none', nib: 0, nibAngle: 30, sharp: 0.5, cho: 1, jong: 1, splitX: 0, splitY: 0, choX: 0, choY: 0, corner: 0, pillarAlign: 0, waist: 0 }
 
 type Vec = [number, number]
 const U = 1000
@@ -87,7 +90,9 @@ const mapPts = (s: Stem, f: (p: Vec) => Vec): Stem => ({ ...s, points: s.points.
  */
 /** 경계 b를 b2로 옮기며 [lo, b] · [b, hi]를 늘이고 줄이는 한 축 조각 선형 옮김 */
 const slide = (v: number, lo: number, b: number, hi: number, b2: number, first: boolean) =>
-  first ? lo + (v - lo) * (b2 - lo) / Math.max(1e-6, b - lo) : b2 + (v - b) * (hi - b2) / Math.max(1e-6, hi - b)
+  first ? lo + (v - lo) * (b2 - lo) / (b - lo) : b2 + (v - b) * (hi - b2) / (hi - b)
+/** 경계 양쪽이 모두 넉넉할 때만 옮긴다(한쪽이 거의 없으면 나눌 것이 없음 — 값이 튀지 않게) */
+const roomy = (lo: number, b: number, hi: number) => b - lo > 0.12 && hi - b > 0.12
 /** 나눔 몫: 경계가 움직이는 최대 거리 = 글자 폭(높이)의 15% [임시] */
 const SPLIT = 0.15
 /**
@@ -101,7 +106,7 @@ function split(input: readonly Stem[], st: GlyphStyle): Stem[] {
   if (!all) return stems
   if (st.splitY) {
     const top = boxOf(stems.filter((s) => !isJO(s))), jo = boxOf(stems.filter(isJO))
-    if (top && jo && jo.y0 > top.y0) {
+    if (top && jo && roomy(all.y0, (top.y1 + jo.y0) / 2, all.y1)) {
       const b = (top.y1 + jo.y0) / 2, b2 = b - st.splitY * SPLIT * (all.y1 - all.y0)
       stems = stems.map((s) => mapPts(s, ([x, y]) => [x, slide(y, all.y0, b, all.y1, b2, !isJO(s))]))
     }
@@ -112,10 +117,10 @@ function split(input: readonly Stem[], st: GlyphStyle): Stem[] {
       const dx = (ju.x0 + ju.x1) / 2 - (ch.x0 + ch.x1) / 2, dy = (ju.y0 + ju.y1) / 2 - (ch.y0 + ch.y1) / 2
       if (dx >= dy) {
         const b = (ch.x1 + Math.max(ch.x1, ju.x0)) / 2, b2 = b + st.splitX * SPLIT * (all.x1 - all.x0)
-        stems = stems.map((s) => isJO(s) ? s : mapPts(s, ([x, y]) => [slide(x, top.x0, b, top.x1, b2, isCH(s)), y]))
+        if (roomy(top.x0, b, top.x1)) stems = stems.map((s) => isJO(s) ? s : mapPts(s, ([x, y]) => [slide(x, top.x0, b, top.x1, b2, isCH(s)), y]))
       } else {
         const b = (ch.y1 + Math.max(ch.y1, ju.y0)) / 2, b2 = b + st.splitX * SPLIT * (top.y1 - top.y0)
-        stems = stems.map((s) => isJO(s) ? s : mapPts(s, ([x, y]) => [x, slide(y, top.y0, b, top.y1, b2, isCH(s))]))
+        if (roomy(top.y0, b, top.y1)) stems = stems.map((s) => isJO(s) ? s : mapPts(s, ([x, y]) => [x, slide(y, top.y0, b, top.y1, b2, isCH(s))]))
       }
     }
   }
@@ -139,6 +144,7 @@ function balance(input: readonly Stem[], st: GlyphStyle): Stem[] {
 /** 개성 규칙 셋(보 높이 · 두 기둥 높이 · 쌍닿자 크기)을 뼈대에 건다 */
 function personality(input: readonly Stem[], st: GlyphStyle): Stem[] {
   let stems = balance(input, st)
+  if (st.waist) stems = applyWaist(stems, st.waist / U)
   // 보 높이: 곁줄기 · 걸침을 위아래로(기둥에 닿은 끝은 기둥을 따라 미끄러짐 — editStems)
   if (st.beam) {
     const e: Record<number, { dx: number; dy: number; k: number }> = {}

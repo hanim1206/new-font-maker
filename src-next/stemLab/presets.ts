@@ -137,3 +137,28 @@ export function spectrumLabel(v: number): string {
   const i = Math.round(Math.max(0, Math.min(SPECTRUM_MAX, v)))
   return makePreset(PRESET_IDS[i]).label
 }
+
+/**
+ * 「내 획」 세기(0 = 곧게 · 1 = 그은 그대로): 곧은 줄기는 옆 어긋남을 몫만큼, 동그라미는 평균 반지름 원 쪽으로 몫만큼 당긴다.
+ */
+export function strengthBends(bends: DrawnBends, k: number): DrawnBends {
+  if (k >= 1) return bends
+  const out: DrawnBends = {}
+  for (const [kind, bend] of Object.entries(bends) as [keyof DrawnBends, DrawnBends[keyof DrawnBends]][]) {
+    if (!bend) continue
+    const shape = bend.shape?.map((p) => ({ ...p, r: p.r * k, handleIn: p.handleIn && { t: p.handleIn.t, r: p.handleIn.r * k }, handleOut: p.handleOut && { t: p.handleOut.t, r: p.handleOut.r * k } }))
+    let loop = bend.loop
+    if (loop && loop.length >= 3) {
+      const cx = loop.reduce((a, p) => a + p.x, 0) / loop.length, cy = loop.reduce((a, p) => a + p.y, 0) / loop.length
+      const rad = (p: { x: number; y: number }) => Math.hypot(p.x - cx, p.y - cy) || 1e-6
+      const mean = loop.reduce((a, p) => a + rad(p), 0) / loop.length
+      loop = loop.map((p) => {
+        const f = (mean / rad(p)) * (1 - k) + k
+        const pull = (q: { x: number; y: number }) => ({ x: cx + (q.x - cx) * f, y: cy + (q.y - cy) * f })
+        return { ...pull(p), handleIn: p.handleIn && pull(p.handleIn), handleOut: p.handleOut && pull(p.handleOut) }
+      })
+    }
+    out[kind] = { ...bend, shape, loop }
+  }
+  return out
+}

@@ -166,3 +166,21 @@
 .viewTools { flex-direction: column; align-items: flex-end; top: 6px; right: 6px; }
 .viewTools > .textInput { position: absolute; top: 0; right: 42px; }
 .previewWrap .preview { padding-right: 48px; }
+/* 긋기 창 본보기 글자: 그을 때마다 바로 바뀜 */
+.drawSample { display: flex; justify-content: center; gap: 6px; min-height: 64px; }
+.drawSample > svg { width: 64px; height: 64px; }
+/* 닿자 줄기 범위: 세 칸 한 줄 */
+.scopes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.scopes > * { min-width: 0; min-height: 44px; padding-inline: 2px; white-space: nowrap; }
+/* 같이 바뀌는 글자 띠: 닿는 글자는 진하게, 나머지는 흐리게 */
+.page[data-fixed] .editor { grid-template-rows: auto minmax(0, 1fr) auto; }
+.scopeStrip { display: flex; gap: 2px; height: 30px; overflow: hidden; }
+.scopeGlyph { flex: 0 0 30px; opacity: .22; }
+.scopeGlyph[data-on] { opacity: 1; }
+.scopeGlyph > svg { width: 30px; height: 30px; }
+/* 손가락 면 44px */
+.weights > * { min-height: 44px; }
+/* 굵기 줄을 아래 판 맨 위로: 미리보기 · 판 두 줄, 판 높이는 굵기 줄만큼 더 */
+.board { grid-template-rows: minmax(0, 1fr) auto; }
+.dock { height: 352px; grid-template-rows: auto minmax(0, 1fr); }
+.dock > .weights { grid-column: 1 / -1; }
