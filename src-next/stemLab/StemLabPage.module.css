@@ -158,3 +158,5 @@
 .drawOpen { align-self: flex-start; }
 .drawDialog { max-width: 440px; }
 .drawDialog .panel { border: 0; padding: 0; }
+/* 입력 칸은 16px 이상(아이폰이 누를 때 화면을 확대하지 않게, 하니무스 12-15) */
+.page input:not([type=range]), .page textarea, .textInput.textInput { font-size: var(--font-16); }
