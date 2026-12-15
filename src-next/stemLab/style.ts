@@ -25,14 +25,21 @@ export interface GlyphStyle {
   bleed: number
   /** 개성 규칙(하니무스 노트 12-15 18:29) — 곁줄기 · 걸침 높이 옮김(u, 아래 +) */
   beam: number
-  /** 두 기둥 홀자(ㅐ ㅔ …)에서 왼 기둥을 위에서 줄이는 몫 0~0.35 */
+  /** 두 기둥 홀자(ㅐ ㅔ …)의 높이 대비 0~0.35: 왼 기둥을 이만큼 짧게 */
   pillar: number
+  /** 짧아진 왼 기둥 맞춤 −1 위 · 0 가운데 · 1 아래 */
+  pillarAlign: number
   /** 쌍닿자 크기 비: 앞 닿자 몫 −0.3~0.3(+ = 앞이 크고 뒤가 작음) */
   double: number
-  /** 자소 비율(하니무스 12-15 「닿자랑 홀자의 비율, 자소 밸런스」) — 닿자 몫 1 = 그대로. 커지면 홀자 쪽이 그만큼 좁아짐 */
+  /** 자소 크기(하니무스 12-15 「크기만 하는 건 가운데 맞춤, 상하좌우는 다른 필드로」) — 닿자 크기 1 = 그대로, 제 가운데 기준 */
   cho: number
-  /** 받침 몫 1 = 그대로. 커지면 받침이 위로 자라고 위(닿자 + 홀자)가 그만큼 낮아짐 */
+  /** 받침 크기 1 = 그대로, 제 가운데 기준 */
   jong: number
+  /** 닿자 자리 옮김(u): 가로 + 오른쪽 · 세로 + 아래 */
+  choX: number
+  choY: number
+  /** 모서리 굴림 0~1(둥근 펜이면 1로 시작) */
+  corner: number
   /** 부리: 세로줄기 머리 · 가로줄기 왼끝 */
   serif: SerifKind
   /** 납작 붓 촉 0~0.8(0 = 둥근 촉, 방향 상관없이 같은 두께) */
@@ -42,7 +49,7 @@ export interface GlyphStyle {
   /** 붓 촉 각도(도, 가로에서 시계 반대로 +). 줄기가 이 방향으로 가면 가늘고, 직각으로 가면 굵다 */
   nibAngle: number
 }
-export const PLAIN_STYLE: GlyphStyle = { end: 'flat', slant: 0, width: 1, contrast: 0, rough: 0, bleed: 0, beam: 0, pillar: 0, double: 0, serif: 'none', nib: 0, nibAngle: 30, sharp: 0.5, cho: 1, jong: 1 }
+export const PLAIN_STYLE: GlyphStyle = { end: 'flat', slant: 0, width: 1, contrast: 0, rough: 0, bleed: 0, beam: 0, pillar: 0, double: 0, serif: 'none', nib: 0, nibAngle: 30, sharp: 0.5, cho: 1, jong: 1, choX: 0, choY: 0, corner: 0, pillarAlign: 1 }
 
 type Vec = [number, number]
 const U = 1000
@@ -72,49 +79,20 @@ const boxOf = (stems: readonly Stem[]): Box | null => {
 const mapPts = (s: Stem, f: (p: Vec) => Vec): Stem => ({ ...s, points: s.points.map((p) => f(p as Vec)) }) as Stem
 
 /**
- * 자소 비율 [임시]: 닿자 몫 · 받침 몫. 묶음마다 같은 꼴 옮김(아핀)이라 한 자소 안 닿음은 그대로.
- * - 닿자 몫 k: 세로홀자(ㅏ)면 닿자가 왼 끝을 잡고 옆으로 k배(높이는 반만큼, 가운데 기준), 홀자는 오른 끝을 잡고 남은 폭으로 줄어듦.
- *   가로홀자(ㅗ)면 닿자가 위 끝을 잡고 아래로 k배, 홀자는 아래 끝을 잡고 남은 높이로. 섞임홀자(ㅘ)는 둘 다.
- * - 받침 몫 m: 받침이 바닥을 잡고 위로 m배, 위(닿자 + 홀자)는 꼭대기를 잡고 남은 높이로.
+ * 자소 크기 · 자리 [임시]: 닿자(ㄲ은 묶음째) · 받침을 제 가운데 기준으로 키우고 줄임(크기만 — 자리는 그대로),
+ * 닿자 자리는 따로 옮김. 묶음마다 같은 옮김이라 한 자소 안 닿음은 그대로, 자소 사이 틈은 뒤의 규칙(keepApart)이 지킴.
  */
 function balance(input: readonly Stem[], st: GlyphStyle): Stem[] {
   let stems = input as Stem[]
   const isCH = (s: Stem) => s.tag.startsWith('CH'), isJO = (s: Stem) => s.tag.startsWith('JO')
-  if (st.jong !== 1) {
-    const jo = boxOf(stems.filter(isJO)), up = boxOf(stems.filter((s) => !isJO(s)))
-    if (jo && up && jo.y0 > up.y0) {
-      const t2 = jo.y1 - (jo.y1 - jo.y0) * st.jong
-      const ku = (t2 - up.y0) / (jo.y0 - up.y0)
-      stems = stems.map((s) => isJO(s)
-        ? mapPts(s, ([x, y]) => [x, jo.y1 - (jo.y1 - y) * st.jong])
-        : mapPts(s, ([x, y]) => [x, up.y0 + (y - up.y0) * ku]))
-    }
+  const around = (pick: (s: Stem) => boolean, k: number, dx = 0, dy = 0) => {
+    const b = boxOf(stems.filter(pick))
+    if (!b) return
+    const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2
+    stems = stems.map((s) => pick(s) ? mapPts(s, ([x, y]) => [cx + (x - cx) * k + dx, cy + (y - cy) * k + dy]) : s)
   }
-  if (st.cho !== 1) {
-    const ch = boxOf(stems.filter(isCH)), ju = boxOf(stems.filter((s) => s.tag.startsWith('JU')))
-    if (ch && ju) {
-      const k = st.cho
-      // 홀자 꼴: 가운데가 닿자 오른쪽이면 세로홀자, 닿자 아래면 가로홀자, ㅘ ㅝ ㅢ처럼 두 토막이면 섞임
-      const mixed = stems.some((s) => s.tag === 'JU_H0') && stems.some((s) => s.tag === 'JU_V0')
-      const side = mixed || (ju.x0 + ju.x1) / 2 > ch.x1, below = mixed || (ju.y0 + ju.y1) / 2 > ch.y1
-      if (!side && !below) return stems
-      const cx = (ch.x0 + ch.x1) / 2, cy = (ch.y0 + ch.y1) / 2
-      const half = 1 + (k - 1) / 2
-      // 한 축 조각 옮김: 닿자 자리 [a0, b]는 닿자와 같이 k배, 홀자 자리 [b, R]은 남은 길이로. 이어져 있어 한 줄기가 경계를 넘어도 끊기지 않음
-      const pw = (a0: number, b: number, R: number) => {
-        const b2 = Math.min(a0 + (b - a0) * k, R - 0.3 * (R - b))
-        const kk = (R - b2) / ((R - b) || 1)
-        return (v: number) => v <= a0 ? v : v <= b ? a0 + (v - a0) * (b2 - a0) / ((b - a0) || 1) : v <= R ? R - (R - v) * kk : v
-      }
-      const gx = side ? pw(ch.x0, ch.x1, ju.x1) : (x: number) => x
-      const gy = below ? pw(ch.y0, ch.y1, ju.y1) : (y: number) => y
-      const fc: (p: Vec) => Vec = mixed ? ([x, y]) => [gx(x), gy(y)]
-        : side ? ([x, y]) => [gx(x), cy + (y - cy) * half]
-        : ([x, y]) => [cx + (x - cx) * half, gy(y)]
-      const fj: (p: Vec) => Vec = ([x, y]) => [gx(x), gy(y)]
-      stems = stems.map((s) => isCH(s) ? mapPts(s, fc) : s.tag.startsWith('JU') ? mapPts(s, fj) : s)
-    }
-  }
+  if (st.cho !== 1 || st.choX || st.choY) around(isCH, st.cho, st.choX / U, st.choY / U)
+  if (st.jong !== 1) around(isJO, st.jong)
   return stems
 }
 
@@ -127,7 +105,7 @@ function personality(input: readonly Stem[], st: GlyphStyle): Stem[] {
     for (const s of stems) if (isJU(s) && (s.name === '곁줄기' || s.name === '걸침')) e[s.n] = { dx: 0, dy: st.beam / U, k: 1 }
     stems = applyEdits(stems, e as StemEdits)
   }
-  // 두 기둥 높이 대비: 왼 기둥 위 끝을 길이 × 몫만큼 내림(아래 끝은 그대로)
+  // 두 기둥 높이 대비(하니무스 12-15): 왼 기둥을 짧게, 맞춤은 따로
   if (st.pillar) {
     const ps = stems.filter((s) => isJU(s) && !s.closed && s.name === '기둥')
     if (ps.length >= 2) {
@@ -135,10 +113,11 @@ function personality(input: readonly Stem[], st: GlyphStyle): Stem[] {
       stems = stems.map((s) => {
         if (s !== left || s.closed) return s
         const P = s.points as Vec[]
-        const topFirst = P[0][1] < P[P.length - 1][1]
         const y0 = Math.min(P[0][1], P[P.length - 1][1]), y1 = Math.max(P[0][1], P[P.length - 1][1])
-        const cut = (y1 - y0) * st.pillar
-        return { ...s, points: P.map(([x, y]): Vec => [x, y + cut * (1 - (y - y0) / ((y1 - y0) || 1))]), rel: topFirst ? { ...s.rel } : { ...s.rel } }
+        // 높이 대비: 길이 × 몫만큼 짧게. 맞춤 a = 1이면 아래 끝 그대로(위에서 줄임), −1이면 위 끝 그대로, 0이면 가운데
+        const cut = (y1 - y0) * st.pillar, a = st.pillarAlign
+        const top = y0 + cut * (1 + a) / 2, bot = y1 - cut * (1 - a) / 2
+        return { ...s, points: P.map(([x, y]): Vec => [x, top + (y - y0) * (bot - top) / ((y1 - y0) || 1)]) }
       })
     }
   }
@@ -317,4 +296,16 @@ export function nibStems(stems: readonly Stem[], nib: number, angleDeg: number):
     })
     return { ...s, widths }
   })
+}
+
+/** 모서리 굴림: 잉크를 r만큼 줄였다 둥글게 늘려 바깥 모서리를 굴림(가는 줄기가 사라지지 않게 r은 가장 가는 줄기 반의 0.9배까지) */
+export function roundCorners(ink: MultiPolygon, stems: readonly Stem[], corner: number): MultiPolygon {
+  if (corner <= 0 || !ink.length) return ink
+  const thin = Math.min(...stems.map((s) => s.closed ? Math.min(...s.thickness, s.ring?.tx ?? 1, s.ring?.ty ?? 1) : Math.min(s.thickness, ...(s.widths ?? []))))
+  const r = corner * 0.45 * (Number.isFinite(thin) ? thin : 0.06)
+  if (r <= 0) return ink
+  const paths = ink.flatMap((poly) => poly.map((ring) => ring.slice(0, -1).map(([x, y]) => ({ x, y }))))
+  const shrunk = inflatePathsD(paths, -r, JoinType.Miter, EndType.Polygon, 4, 8, 0.0005)
+  const back = inflatePathsD(shrunk, r, JoinType.Round, EndType.Polygon, 2, 8, 0.0005)
+  return ringsToMp(back.map((path) => path.map((q): Vec => [q.x, q.y])))
 }

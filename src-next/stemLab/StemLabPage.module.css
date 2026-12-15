@@ -77,7 +77,7 @@
 .board { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 8px; min-height: 0; }
 .preview { position: relative; min-height: 0; overflow: auto; border: 1px solid rgb(var(--color-border)); border-radius: var(--radius-lg); background: rgb(var(--color-surface)); padding: 6px; overscroll-behavior: contain; }
 .previewNote { position: absolute; right: 8px; bottom: 6px; font-size: var(--font-11); color: rgb(var(--color-text-4)); background: rgb(var(--color-surface)); padding: 0 4px; border-radius: var(--radius-sm); }
-.dock { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 8px; height: 268px; padding: 8px; border: 1px solid rgb(var(--color-border)); border-radius: var(--radius-lg); background: rgb(var(--color-surface)); }
+.dock { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 8px; height: 300px; padding: 8px; border: 1px solid rgb(var(--color-border)); border-radius: var(--radius-lg); background: rgb(var(--color-surface)); }
 .rail { min-height: 0; height: 100%; }
 .pane { display: flex; flex-direction: column; gap: 4px; min-width: 0; min-height: 0; padding-inline: 4px; }
 /* 막대 판: 위아래로 고르게 펴서 엄지 닿는 면을 넓게(하니무스 12-15 「가운데 밀집」) */
@@ -129,3 +129,9 @@
 .infoDialog.infoDialog[data-state=closed] { animation: stemFadeOut .12s ease-in; }
 /* 막대 이름은 한 줄 */
 .knobLabel { white-space: nowrap; }
+/* 고르기 그림이 있는 판은 위에 고정(고른 것에 따라 아래 막대 수가 바뀌어도 그림 자리는 그대로, 하니무스 12-15) */
+.paneBody[data-top] { justify-content: flex-start; gap: 14px; }
+.brushHead { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: var(--font-14); font-weight: var(--weight-semibold); color: rgb(var(--color-text-3)); }
+.brushHead > button { margin-block: -6px; }
+/* 문장 보기는 흰 바탕 */
+.line { background: rgb(var(--color-surface)); }
