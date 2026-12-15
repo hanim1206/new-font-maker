@@ -41,6 +41,20 @@ const UNIT_BOX = { x: 0, y: 0, width: 1, height: 1 }
 const SAVE_KEY = 'stem-lab-raws-v1'
 const SAMPLE = '한글가나다마바하파 표준화 귀여운 흔들림 개해 깨빠'
 
+/** 주사위 문장 낱말: 줄기 자료(P1 통과 906자) 안 글자로만 된 낱말 */
+const WORDS = '바퀴 고파 하루 수고 여유 비가 오는 바다 위로 해가 함께 피고 새가 우는 하나 코가 위에 지우개 마당 나무 오후 글자 노을 붉게 지나 어머니 가을 한글 마을 조건 포도 바나나 우유 두부 과자 토끼 나비 여우 하마 까치 상어 조개 대나무 고구마 가지 토마토 자두 레몬 노란 파란 초록 주황 새벽 휴가 자유 가게 시계 의자 계단 마루 화분 모자 바지 치마 구두 야구 농구 요가 도화지 가위 지도 우주 지구 파도 바위 호수 도시 카페 표준화 귀여운 흔들림'.split(' ')
+
+/** 낱말 여섯을 골라 한 문장으로(have에 없는 글자가 든 낱말은 뺌) */
+function rollSentence(have?: (c: string) => boolean): string {
+  const pool = WORDS.filter((w) => !have || [...w].every(have))
+  const out: string[] = []
+  while (out.length < 6 && out.length < pool.length) {
+    const w = pool[Math.floor(Math.random() * pool.length)]
+    if (!out.includes(w)) out.push(w)
+  }
+  return out.join(' ')
+}
+
 type Step = 'draw' | 'tool' | 'form'
 type Raws = Partial<Record<StemKind, PenPoint[]>>
 
@@ -564,6 +578,7 @@ function Board({ bends, stage }: { bends: DrawnBends; stage: 'tool' | 'form' }) 
     <div className={styles.viewBar} data-testid="stem-viewbar">
       {!(stage === 'form' && opened) && <div className={styles.viewRow}>
         <Input value={text} onChange={(event) => setText(event.target.value)} aria-label="글자 넣기" data-testid="stem-text" />
+        <Button variant="ghost" size="icon" onClick={() => { setText(rollSentence(avg ? (c) => avg.has(c) : undefined)); setView('line') }} aria-label="다른 문장" data-testid="stem-text-dice"><Dices aria-hidden="true" /></Button>
         <ChoiceGroup variant="segment" aria-label="보기" className={styles.viewToggle}>
           <ChoiceItem checked={view === 'cells'} onClick={() => setView('cells')} data-testid="stem-view-cells">칸</ChoiceItem>
           <ChoiceItem checked={view === 'line'} onClick={() => setView('line')} data-testid="stem-view-line">문장</ChoiceItem>
