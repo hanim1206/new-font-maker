@@ -185,7 +185,7 @@ function DrawStep({ raws, setRaws, stems, onDone }: { raws: Raws; setRaws: (upda
       <Button variant="outline" size="block" disabled={!raws[kind]} onClick={() => setRaws((all) => ({ ...all, [kind]: undefined }))}><RotateCcw aria-hidden="true" />다시 긋기</Button>
       {next
         ? <Button variant={stem?.ok ? 'default' : 'outline'} size="block" onClick={() => setKind(next.kind)} data-testid="stem-next">{next.label}<ChevronRight aria-hidden="true" /></Button>
-        : <Button size="block" onClick={onDone} data-testid="stem-to-board">도구 고르기<ChevronRight aria-hidden="true" /></Button>}
+        : <Button size="block" onClick={onDone} data-testid="stem-to-board">형태 다듬기<ChevronRight aria-hidden="true" /></Button>}
     </div>
   </section>
 }
@@ -252,7 +252,7 @@ const KNOBS: { id: keyof GlyphStyle; stage: 'tool' | 'form'; label: string; hint
   { id: 'pillarAlign', stage: 'form', label: '기둥 맞춤', hint: '짧은 기둥 맞춤', tid: 'pillar-align', min: -100, max: 100, step: 5, scale: 100, marks: [-100, 0], show: (v) => v <= -0.96 ? '위' : v >= 0.96 ? '아래' : Math.abs(v) < 0.04 ? '가운데' : `${Math.round(v * 100)}`, info: '짧아진 왼 기둥을 위(−100) · 가운데(0) · 아래(100) 중 어디에 맞출지예요. 두 기둥 대비가 0이면 바뀌지 않아요.', sample: '개' },
   { id: 'double', stage: 'form', label: '쌍닿자', hint: '쌍닿자 크기 · ㄲ ㄸ ㅃ ㅆ ㅉ(+ 앞이 큼 · − 뒤가 큼)', tid: 'double', min: -30, max: 30, step: 1, scale: 100, show: (v) => `${Math.round(v * 100) > 0 ? '+' : ''}${Math.round(v * 100)}%`, info: 'ㄲ ㄸ ㅃ ㅆ ㅉ에서 앞(+) · 뒤(−) 닿자 크기 몫을 바꿔요. 묶음 전체 자리는 그대로예요.', sample: '깨' },
 ]
-type Cat = 'pen' | 'brush' | 'balance' | 'place' | 'contrast' | 'texture' | 'whole' | 'vowel' | 'cons' | 'ends' | 'set' | 'stem'
+type Cat = 'pen' | 'brush' | 'balance' | 'place' | 'contrast' | 'texture' | 'whole' | 'vowel' | 'cons' | 'ends' | 'cut' | 'set' | 'stem'
 /** 아래 판 왼쪽 세로 분류(하니무스 18:56 「세로로 분류 뎁스, 안으로 그 분류 막대」). 도구 = 붓에 딸린 것, 형태 = 글자 모양 */
 const CATS: { id: Cat; stage: 'tool' | 'form'; label: string; keys?: (keyof GlyphStyle)[] }[] = [
   // 도구는 쓰는 순서대로(하니무스 12-15 「의미 있는 순서로」): 펜을 고르고 → 손이 어떻게 움직이나 → 얼마나 눕혀 쓰나 → 굵기 대비 → 종이 · 잉크
@@ -260,13 +260,15 @@ const CATS: { id: Cat; stage: 'tool' | 'form'; label: string; keys?: (keyof Glyp
   { id: 'brush', stage: 'tool', label: '휨' },
   { id: 'contrast', stage: 'tool', label: '획 대비', keys: ['contrast'] },
   { id: 'texture', stage: 'tool', label: '질감', keys: ['rough', 'bleed'] },
+  // 흰 선으로 깎기 = 지우개처럼 쓰는 도구(하니무스 12-15 「형태가 아니라 도구」)
+  { id: 'cut', stage: 'tool', label: '깎기' },
   // 형태는 자리별로 묶음(하니무스 12-15 「묶을 수 있는 애들은 더 묶어서」): 글자 전체 · 홀자 · 닿자 · 줄기 끝 · 조판
   { id: 'whole', stage: 'form', label: '전체', keys: ['width', 'slant'] },
   { id: 'balance', stage: 'form', label: '자소 크기', keys: ['cho', 'jong'] },
   { id: 'place', stage: 'form', label: '자소 자리', keys: ['choX', 'choY'] },
   { id: 'vowel', stage: 'form', label: '홀자', keys: ['beam', 'pillar', 'pillarAlign'] },
   { id: 'cons', stage: 'form', label: '닿자', keys: ['double'] },
-  { id: 'ends', stage: 'form', label: '끝 · 만남', keys: ['serif'] },
+  { id: 'ends', stage: 'form', label: '부리', keys: ['serif'] },
   { id: 'set', stage: 'form', label: '조판' },
   // 글자를 눌렀을 때만 맨 끝에(앞 분류 자리가 밀리지 않게)
   { id: 'stem', stage: 'form', label: '줄기' },
@@ -444,7 +446,8 @@ function Board({ bends, stage }: { bends: DrawnBends; stage: 'tool' | 'form' }) 
       case 'place': return st.choX || st.choY ? '바뀜' : '그대로'
       case 'vowel': return st.beam || st.pillar ? '바뀜' : '그대로'
       case 'cons': return knob('double')
-      case 'ends': return `${SERIFS.find((e) => e.id === st.serif)?.label ?? ''}${mode === 'cut' ? ' · 깎기' : ''}`
+      case 'ends': return SERIFS.find((e) => e.id === st.serif)?.label ?? ''
+      case 'cut': return mode === 'cut' ? `${Math.round(gapU)}u` : '안 함'
       case 'set': return `${Math.round(track) > 0 ? '+' : ''}${Math.round(track)}u`
       case 'stem': return opened ? `「${opened.char}」` : ''
       default: return knob(id as keyof GlyphStyle)
@@ -454,7 +457,7 @@ function Board({ bends, stage }: { bends: DrawnBends; stage: 'tool' | 'form' }) 
   const catInfo = CATS.find((c) => c.id === cat)
   const isDefault = (): boolean => {
     if (cat === 'brush') return source === (mine ? 'mine' : 'preset') && spec === 0 && seed === 0
-    if (cat === 'ends') return st.serif === 'none' && mode === 'keep' && gapU === 20
+    if (cat === 'cut') return mode === 'keep' && gapU === 20
     if (cat === 'set') return track === 0 && lead === 1.3
     if (cat === 'stem') return Object.keys(curEdits).length === 0
     return (catInfo?.keys ?? []).every((k) => st[k] === PLAIN_STYLE[k])
@@ -465,7 +468,7 @@ function Board({ bends, stage }: { bends: DrawnBends; stage: 'tool' | 'form' }) 
     if (cat === 'stem') { setCurEdits({}); setSel(null); return }
     const next = { ...st }
     for (const k of catInfo?.keys ?? []) (next as Record<string, unknown>)[k] = PLAIN_STYLE[k]
-    if (cat === 'ends') { setMode('keep'); setGapU(20) }
+    if (cat === 'cut') { setMode('keep'); setGapU(20); return }
     setSt(next)
   }
   const pane = (): ReactNode => {
@@ -523,6 +526,8 @@ function Board({ bends, stage }: { bends: DrawnBends; stage: 'tool' | 'form' }) 
             <span>{e.label}</span>
           </Pressable>)}
         </div>
+      </>
+      case 'cut': return <>
         <Field label="획이 만날 때">
           <ChoiceGroup variant="segment" aria-label="획이 만날 때">
             {TOUCH.map((t) => <ChoiceItem key={t.mode} checked={mode === t.mode} onClick={() => setMode(t.mode)} data-testid={`stem-touch-${t.mode}`}>{t.label}</ChoiceItem>)}
@@ -593,7 +598,7 @@ function Board({ bends, stage }: { bends: DrawnBends; stage: 'tool' | 'form' }) 
         items={cats.map((c) => ({ id: c.id, label: c.label, detail: catDetail(c.id) }))}
         value={Math.max(0, cats.findIndex((c) => c.id === cat))} onValueChange={(i) => setCat(cats[i].id)} />
       <div className={styles.pane} data-testid={`stem-pane-${cat}`}>
-        <div className={styles.paneBody} data-top={cat === 'pen' || cat === 'brush' || cat === 'ends' || undefined}>{pane()}</div>
+        <div className={styles.paneBody} data-top={cat === 'pen' || cat === 'brush' || cat === 'ends' || cat === 'cut' || undefined}>{pane()}</div>
         <Button variant="ghost" size="sm" className={styles.reset} disabled={isDefault()} onClick={resetCat} data-testid="stem-cat-reset"><RotateCcw aria-hidden="true" />{catInfo?.label ?? ''} 처음으로</Button>
       </div>
     </div>
@@ -637,12 +642,12 @@ export function StemLabPage() {
       <span className={styles.eyebrow}>줄기 시험판 · 엔진 2</span>
       <ChoiceGroup variant="segment" aria-label="단계">
         <ChoiceItem checked={step === 'draw'} onClick={() => setStep('draw')} data-testid="stem-step-draw">1 긋기 {done}/{STEMS.length}</ChoiceItem>
-        <ChoiceItem checked={step === 'tool'} onClick={() => setStep('tool')} data-testid="stem-step-board">2 도구</ChoiceItem>
-        <ChoiceItem checked={step === 'form'} onClick={() => setStep('form')} data-testid="stem-step-form">3 형태</ChoiceItem>
+        <ChoiceItem checked={step === 'form'} onClick={() => setStep('form')} data-testid="stem-step-form">2 형태</ChoiceItem>
+        <ChoiceItem checked={step === 'tool'} onClick={() => setStep('tool')} data-testid="stem-step-board">3 도구</ChoiceItem>
       </ChoiceGroup>
     </header>
     {step === 'draw'
-      ? <DrawStep raws={raws} setRaws={setRaws} stems={stems} onDone={() => setStep('tool')} />
+      ? <DrawStep raws={raws} setRaws={setRaws} stems={stems} onDone={() => setStep('form')} />
       : <Board bends={bends} stage={step} />}
   </main>
 }
