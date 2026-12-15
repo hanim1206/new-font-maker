@@ -25,7 +25,7 @@ import { loadAvg, WEIGHTS, type Weight } from './data'
 import { closeLoop } from './closeLoop'
 import { applyEdits, type StemEdit, type StemEdits } from './editStems'
 import { choOf, familyOf, reaches, spreadEdits, type Scope } from './family'
-import { nibStems, PLAIN_STYLE, pressStems, roundCorners, serifs, styleBase, textureInk, type GlyphStyle, type SerifMode } from './style'
+import { FLAT_PRESS, nibStems, PLAIN_STYLE, pressStems, roundCorners, serifs, styleBase, textureInk, type GlyphStyle, type SerifMode } from './style'
 import { ClayPad } from './ClayPad'
 import { FLAT_PTS, ptsToPress, type PressPt } from './pressPts'
 import { union } from '../../src/services/polygonBoolean'
@@ -297,6 +297,7 @@ const TAPER_PTS: PressPt[] = [{ t: 0, k: 1 }, { t: 0.55, k: 1 }, { t: 1, k: 0.3 
  * 평균 글자 줄기 두께(u) 한 굵기 아래의 가장 얇은 줄기 ~ 한 굵기 위의 가장 두꺼운 줄기를 이 굵기 가운데값으로 나눈 몫.
  * 값은 stemLab/data/avg-*.json 줄기 두께(가운데 · 가장 얇은 · 가장 두꺼운)에서 잼.
  */
+const GAP_PCT0 = 30
 const STEM_T: Record<number, [number, number, number]> = { 100: [30, 23, 35], 200: [41, 34, 49], 300: [52, 42, 62], 400: [68, 51, 82], 500: [81, 59, 99], 600: [92, 65, 114], 700: [104, 72, 129], 800: [116, 78, 144], 900: [135, 87, 176] }
 const pressBounds = (w: number): [number, number] => {
   const mid = STEM_T[w][0]
@@ -351,11 +352,13 @@ const KNOBS: { id: keyof GlyphStyle; stage: 'tool' | 'form'; label: string; hint
  */
 type Group = 'form' | 'tool'
 const GROUP_NAME: Record<Group, string> = { form: '형태', tool: '도구' }
-type Item = 'track' | 'lead' | 'width' | 'slant' | 'split' | 'waist' | 'choPos' | 'juPos' | 'jongPos' | 'twin' | 'beam' | 'pillar'
+type Item = 'track' | 'lead' | 'width' | 'slant' | 'split' | 'waist' | 'pos' | 'twin' | 'beam' | 'pillar'
   | 'pen' | 'angle' | 'press' | 'serif' | 'brush' | 'texture' | 'gap' | 'grid' | 'stem'
 /** 칸 그림: 형태는 그 값을 한쪽 끝으로 민 글자(엔진이 그림), 도구는 작은 그림 */
 type ItemDef = { id: Item; group: Group; label: string; keys?: (keyof GlyphStyle)[]; sample?: { char: string; patch: Partial<GlyphStyle> }; icon?: ReactNode }
 const ic = (d: string, fill = true) => <svg viewBox="0 0 48 48" aria-hidden="true"><path d={d} fill={fill ? 'currentColor' : 'none'} stroke={fill ? 'none' : 'currentColor'} strokeWidth={fill ? 0 : 5} strokeLinecap="round" /></svg>
+// 막대 하나뿐인 항목은 막대 이름이 곧 제목(무리 안 제목을 또 달지 않음)
+const ONE_BAR = new Set<string>(['track', 'lead', 'width', 'slant', 'waist', 'twin'])
 const ITEMS: ItemDef[] = [
   // 형태 첫 줄 = 조판(자간 · 줄 높이), 고르면 문장 보기
   { id: 'track', group: 'form', label: '자간', icon: <ArrowLeftRight aria-hidden="true" /> },
@@ -364,10 +367,9 @@ const ITEMS: ItemDef[] = [
   { id: 'slant', group: 'form', label: '기울기', keys: ['slant'], sample: { char: '가', patch: { slant: 12 } } },
   { id: 'split', group: 'form', label: '자소 나눔', keys: ['splitX', 'splitY', 'cho', 'ju', 'jong'], sample: { char: '가', patch: { splitX: 1 } } },
   { id: 'waist', group: 'form', label: '무게 중심', keys: ['waist'], sample: { char: '가', patch: { waist: 60 } } },
-  { id: 'choPos', group: 'form', label: '닿자 자리', keys: ['choX', 'choY'], sample: { char: '가', patch: { choY: 60 } } },
-  { id: 'juPos', group: 'form', label: '홀자 자리', keys: ['juX', 'juY'], sample: { char: '가', patch: { juX: 60 } } },
-  { id: 'jongPos', group: 'form', label: '받침 자리', keys: ['jongX', 'jongY'], sample: { char: '각', patch: { jongX: 60 } } },
   { id: 'twin', group: 'form', label: '쌍닿자', keys: ['double'], sample: { char: '까', patch: { double: 0.3 } } },
+  // 자소 자리 = 패드 하나 + 닿자 · 홀자 · 받침 탭
+  { id: 'pos', group: 'form', label: '자소 자리', keys: ['choX', 'choY', 'juX', 'juY', 'jongX', 'jongY'], sample: { char: '각', patch: { choY: 50, jongX: 60 } } },
   { id: 'beam', group: 'form', label: '홀자 보', keys: ['beam', 'beam2', 'beamGap'], sample: { char: '가', patch: { beam: -70 } } },
   { id: 'pillar', group: 'form', label: '짧은 기둥', keys: ['pillar', 'pillarAlign'], sample: { char: '개', patch: { pillar: 0.35 } } },
   // 도구 첫 줄 = 펜(촉 · 각도 · 압력 · 부리), 둘째 줄 = 휨 · 질감 · 틈 · 그리드(맨 끝)
@@ -383,6 +385,27 @@ const ITEMS: ItemDef[] = [
 ]
 type PressKind = 'press' | 'pressV' | 'pressO'
 const PRESS_KINDS: { id: PressKind; label: string }[] = [{ id: 'press', label: '가로' }, { id: 'pressV', label: '세로' }, { id: 'pressO', label: '동그라미' }]
+/**
+ * 중간 무리(하니무스 12-15 「중간 그룹을 넣어야지, 오른쪽 슬라이더 쪽이 너무 휑하다」): 바둑판은 무리마다 묶어 보이고,
+ * 칸을 누르면 왼쪽 휠 = 이 큰 분류의 중간 무리들, 오른쪽 = 그 무리 항목 막대를 모두(누른 항목으로 스크롤).
+ * 펜 촉 · 촉 각도 · 압력은 한 무리(하니무스 「펜촉과 압력이 같은 섹션?」 — 뾰족 펜이 곧 압력이라 같이 둠).
+ */
+type Mid = { id: string; group: Group; label: string; items: Item[] }
+const MIDS: Mid[] = [
+  { id: 'typeset', group: 'form', label: '조판', items: ['track', 'lead'] },
+  { id: 'whole', group: 'form', label: '전체', items: ['width', 'slant'] },
+  { id: 'size', group: 'form', label: '자소 크기', items: ['split', 'waist', 'twin'] },
+  { id: 'place', group: 'form', label: '자소 자리', items: ['pos'] },
+  { id: 'vowel', group: 'form', label: '홀자', items: ['beam', 'pillar'] },
+  { id: 'pen', group: 'tool', label: '펜', items: ['pen', 'angle', 'press'] },
+  { id: 'serif', group: 'tool', label: '부리', items: ['serif'] },
+  { id: 'stroke', group: 'tool', label: '획', items: ['brush', 'texture'] },
+  { id: 'finish', group: 'tool', label: '마무리', items: ['gap', 'grid'] },
+]
+const STEM_MID: Mid = { id: 'stem', group: 'form', label: '줄기', items: ['stem'] }
+const midOf = (it: Item) => MIDS.find((m) => m.items.includes(it)) ?? STEM_MID
+type PosKind = 'cho' | 'ju' | 'jong'
+const POS_KINDS: { id: PosKind; label: string }[] = [{ id: 'cho', label: '닿자' }, { id: 'ju', label: '홀자' }, { id: 'jong', label: '받침' }]
 const SERIF_MODES: { id: SerifMode; label: string }[] = [{ id: 'none', label: '끔' }, { id: 'add', label: '얹기' }, { id: 'twist', label: '틀기' }]
 /** 막대가 아닌 칸 설명(글자 그림 없이 한 줄) */
 const NOTE_INFO: Record<string, { label: string; info: string }> = {
@@ -464,7 +487,9 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
   // 처음은 곧은 기본 붓(하니무스 12-15 「기본은 내 획 말고 곧은 획」)
   const [source, setSource] = useState<Source>('preset')
   const thick = 100
-  const [gapU, setGapU] = useState(20)
+  // 틈 = 이 굵기 줄기 두께(가운데값)에 대한 몫(하니무스 12-15 「두께 기준으로」: 900에서 틈이 너무 커져 다른 줄기를 없애지 않게). 처음 30% · 범위 0~60% [임시]
+  const [gapPct, setGapPct] = useState(GAP_PCT0)
+  const gapU = (gapPct / 100) * STEM_T[weight][0] * (thick / 100)
   const mode: TouchMode = 'keep'
   /** 자소 사이 틈 방식(맨 마지막 후보정): 끔 · 흰 선 · 최소 틈 */
   const [space, setSpace] = useState<GapMode>('off')
@@ -554,9 +579,13 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
   const [sel, setSel] = useState<number | null>(null)
   // 큰 분류(형태 · 도구) 휨 → 아이콘 바둑판 → 항목 막대 판. 글자를 누르면 그 글자 줄기 판
   const [group, setGroup] = useState<Group>('form')
-  const [itemNow, setItem] = useState<Item | null>(null)
-  const item: Item | null = opened ? 'stem' : itemNow
-  const pickItem = (id: Item) => { setItem(id); if (id === 'track' || id === 'lead') setView('line') }
+  const [midNow, setMid] = useState<string | null>(null)
+  const mid: Mid | null = opened ? STEM_MID : MIDS.find((m) => m.id === midNow) ?? null
+  // 바둑판에서 누른 항목: 오른쪽 판을 그 항목 자리로 굴림
+  const [focus, setFocus] = useState<Item | null>(null)
+  const pickItem = (id: Item) => { const m = midOf(id); setGroup(m.group); setMid(m.id); setFocus(id); if (m.id === 'typeset') setView('line') }
+  const pickMid = (m: Mid) => { setMid(m.id); setFocus(m.items[0]); if (m.id === 'typeset') setView('line') }
+  const [posKind, setPosKind] = useState<PosKind>('cho')
   const openGlyph = (char: string) => { setOpen(char); setSel(null) }
   const closeGlyph = () => { setOpen(null); setSel(null) }
   const curEdits = opened ? effOf(opened.char) : {}
@@ -609,11 +638,10 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
       <LabRange onActive={setBusy} min={k.min} max={k.max} value={v * k.scale} detents={[(PLAIN_STYLE[id] as number) * k.scale, ...(k.marks ?? [])]} onValue={(x) => setSt(withKnob(st, id, x / k.scale))} aria-label={k.label} data-testid={`stem-${k.tid}`} />
     </Field>
   }
-  const def = ITEMS.find((x) => x.id === item)
   /** 이 항목이 처음 값인가 */
-  const isDefault = (id: Item | null = item): boolean => {
+  const isDefault = (id: Item): boolean => {
     if (id === 'brush') return source === 'preset' && spec === 0 && seed === 0 && mineK === 1
-    if (id === 'gap') return space === 'off' && gapU === 20
+    if (id === 'gap') return space === 'off' && gapPct === GAP_PCT0
     if (id === 'track') return track === 0
     if (id === 'lead') return lead === 1.3
     if (id === 'grid') return dots === 0 && dotStep === 50
@@ -621,21 +649,23 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
     return (ITEMS.find((x) => x.id === id)?.keys ?? []).every((k) => sameVal(st[k], PLAIN_STYLE[k]))
   }
   /** 이 항목만 처음 값으로(하니무스 12-15 「섹션 안 설정 초기화 단추」) */
-  const resetItem = () => {
-    if (item === 'brush') { setSource('preset'); setSpec(0); setSeed(0); setMineK(1); return }
-    if (item === 'track') { setTrack(0); return }
-    if (item === 'lead') { setLead(1.3); return }
-    if (item === 'grid') { setDots(0); setDotStep(50); setGridKind('square'); setSnap(1); return }
-    if (item === 'stem') { clearCurEdits(); setSel(null); return }
-    if (item === 'gap') { setSpace('off'); setGapU(20); return }
-    if (item === 'press') { setPressPts({ press: FLAT_PTS, pressV: FLAT_PTS, pressO: FLAT_PTS }); return }
-    const next = { ...st }
-    for (const k of def?.keys ?? []) (next as Record<string, unknown>)[k] = PLAIN_STYLE[k]
-    setSt(next)
+  const resetItem = (item: Item, next: GlyphStyle): GlyphStyle => {
+    if (item === 'brush') { setSource('preset'); setSpec(0); setSeed(0); setMineK(1); return next }
+    if (item === 'track') { setTrack(0); return next }
+    if (item === 'lead') { setLead(1.3); return next }
+    if (item === 'grid') { setDots(0); setDotStep(50); setGridKind('square'); setSnap(1); return next }
+    if (item === 'stem') { clearCurEdits(); setSel(null); return next }
+    if (item === 'gap') { setSpace('off'); setGapPct(GAP_PCT0); return next }
+    const out = { ...next }
+    if (item === 'press') { setPressPtsAll({ press: FLAT_PTS, pressV: FLAT_PTS, pressO: FLAT_PTS }); return { ...out, press: FLAT_PRESS, pressV: FLAT_PRESS, pressO: FLAT_PRESS } }
+    for (const k of ITEMS.find((x) => x.id === item)?.keys ?? []) (out as Record<string, unknown>)[k] = PLAIN_STYLE[k]
+    return out
   }
+  /** 이 무리만 처음 값으로 */
+  const resetMid = () => { if (mid) setSt(mid.items.reduce((acc, it) => resetItem(it, acc), st)) }
   /** 휨 칸 밑 작은 값: 바뀐 항목 수 */
   const groupDetail = (g: Group) => {
-    const n = ITEMS.filter((x) => x.group === g && x.id !== 'stem' && !isDefault(x.id)).length
+    const n = MIDS.filter((m) => m.group === g && m.items.some((x) => !isDefault(x))).length
     return n ? `${n}개 바뀜` : '그대로'
   }
   // 바둑판 · 목록 그림: 그 값을 한쪽 끝으로 민 글자(엔진이 그림, 굵기마다)
@@ -654,7 +684,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
   }, [avg])
   const thumbBox = squareBox(boardExt(1.25, 12))
   const iconOf = (x: ItemDef, size: number) => x.icon ?? <Glyph ink={thumbs.get(x.id)} box={thumbBox} width={size} height={size} char={x.sample?.char} />
-  const pane = (): ReactNode => {
+  const paneOf = (item: Item): ReactNode => {
     switch (item) {
       case 'brush': return <>
         {mine && <ChoiceGroup variant="segment" aria-label="붓 고르기">
@@ -733,9 +763,16 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
           ? <BalancePad x={st.splitX} y={st.splitY} onActive={setBusy} onChange={(x, y) => setSt({ ...st, splitX: x, splitY: y })} />
           : <>{knobRange('cho')}{knobRange('ju')}{knobRange('jong')}</>}
       </>
-      case 'choPos': return <OffsetPad x={st.choX} y={st.choY} max={60} onActive={setBusy} onChange={(x, y) => setSt({ ...st, choX: x, choY: y })} />
-      case 'juPos': return <OffsetPad label="홀자 자리" id="ju-offset" x={st.juX} y={st.juY} max={60} onActive={setBusy} onChange={(x, y) => setSt({ ...st, juX: x, juY: y })} />
-      case 'jongPos': return <OffsetPad label="받침 자리" id="jong-offset" x={st.jongX} y={st.jongY} max={60} onActive={setBusy} onChange={(x, y) => setSt({ ...st, jongX: x, jongY: y })} />
+      case 'pos': {
+        // 자소 자리 하나(닿자 · 홀자 · 받침 탭 + 가로 · 세로 패드)
+        const kx = `${posKind}X` as 'choX' | 'juX' | 'jongX', ky = `${posKind}Y` as 'choY' | 'juY' | 'jongY'
+        return <>
+          <ChoiceGroup variant="segment" aria-label="옮길 자소">
+            {POS_KINDS.map((k) => <ChoiceItem key={k.id} checked={posKind === k.id} onClick={() => setPosKind(k.id)} data-testid={`stem-pos-${k.id}`}>{k.label}</ChoiceItem>)}
+          </ChoiceGroup>
+          <OffsetPad label={`${POS_KINDS.find((k) => k.id === posKind)?.label} 자리`} id={`${posKind}-offset`} x={st[kx]} y={st[ky]} max={60} onActive={setBusy} onChange={(x, y) => setSt({ ...st, [kx]: x, [ky]: y })} />
+        </>
+      }
       case 'beam': return <>
         {/* 보 하나(ㅐ) · 보 둘(ㅒ) 따로(하니무스 12-15) */}
         <ChoiceGroup variant="segment" aria-label="홀자 꼴">
@@ -762,8 +799,8 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
         <ChoiceGroup variant="segment" aria-label="자소 사이 틈">
           {SPACE.map((t) => <ChoiceItem key={t.mode} checked={space === t.mode} onClick={() => setSpace(t.mode)} data-testid={`stem-space-${t.mode}`}>{t.label}</ChoiceItem>)}
         </ChoiceGroup>
-        {space !== 'off' && <Field label="틈" value={`${Math.round(gapU)}u`}>
-          <LabRange onActive={setBusy} min={0} max={60} value={gapU} detents={[20]} onValue={setGapU} aria-label="틈" data-testid="stem-gap" />
+        {space !== 'off' && <Field label="틈" value={`${Math.round(gapPct)}%`}>
+          <LabRange onActive={setBusy} min={0} max={60} value={gapPct} detents={[GAP_PCT0]} onValue={setGapPct} aria-label="틈 (줄기 두께에 대한 몫)" data-testid="stem-gap" />
         </Field>}
       </>
       case 'track': return <Field as="div" label={noteLabel('track')} value={`${Math.round(track) > 0 ? '+' : ''}${Math.round(track)}u`}>
@@ -809,7 +846,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
     }
   }
 
-  return <section className={styles.board} aria-label={GROUP_NAME[def?.group ?? group]}>
+  return <section className={styles.board} aria-label={GROUP_NAME[mid?.group ?? group]}>
     <div className={styles.previewWrap}>
     {/* 보기 조작은 미리보기 모서리 작은 아이콘(하니무스 12-15 「한 줄을 늘 차지할 필요 없다」), 글자 넣기는 누를 때만 펼침 */}
     {!opened && <div className={styles.viewTools} data-testid="stem-view-tools">
@@ -849,39 +886,47 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
     </ChoiceGroup>
     <div className={styles.dock}>
       <div className={styles.railCol}>
-        {item == null
+        {mid == null
           ? <WheelPicker className={styles.rail} aria-label="분류" data-testid="stem-rail"
             items={(['form', 'tool'] as const).map((g) => ({ id: g, label: GROUP_NAME[g], detail: groupDetail(g) }))}
             value={group === 'form' ? 0 : 1} onValueChange={(i) => setGroup(i === 0 ? 'form' : 'tool')} />
           : <>
-            <Button variant="ghost" size="sm" className={styles.back} onClick={() => { if (opened) closeGlyph(); setItem(null) }} data-testid="stem-back"><ChevronLeft aria-hidden="true" />형태 · 도구</Button>
-            <div className={styles.itemList} role="listbox" aria-label={`${GROUP_NAME[def?.group ?? group]} 항목`} data-testid="stem-item-list">
-              {(item === 'stem' ? ITEMS.filter((x) => x.id === 'stem') : ITEMS.filter((x) => x.group === group && x.id !== 'stem')).map((x) =>
-                <Pressable key={x.id} role="option" aria-selected={x.id === item} className={styles.itemRow} data-on={x.id === item || undefined}
-                  onClick={() => { if (x.id !== 'stem') pickItem(x.id) }} data-testid={`stem-item-${x.id}`} ref={x.id === item ? (el: HTMLElement | null) => el?.scrollIntoView({ block: 'nearest' }) : undefined}>
-                  <span className={styles.itemIcon}>{iconOf(x, 22)}</span>
-                  <span className={styles.itemName}>{x.label}</span>
-                  {!isDefault(x.id) && <span className={styles.itemDot} aria-label="바뀜" />}
-                </Pressable>)}
-            </div>
+            <Button variant="ghost" size="sm" className={styles.back} onClick={() => { if (opened) closeGlyph(); setMid(null) }} data-testid="stem-back"><ChevronLeft aria-hidden="true" />형태 · 도구</Button>
+            {/* 큰 분류 휠과 같은 휠(하니무스 12-15 「여기도 형태 도구 쪽과 같은 UI로」): 중간 무리들 */}
+            {(() => {
+              const list = mid.id === 'stem' ? [STEM_MID] : MIDS.filter((m) => m.group === mid.group)
+              return <WheelPicker className={styles.rail} aria-label={`${GROUP_NAME[mid.group]} 무리`} data-testid="stem-mid-rail"
+                items={list.map((m) => ({ id: m.id, label: m.label, detail: m.id === 'stem' ? (opened ? `「${opened.char}」` : '') : m.items.some((x) => !isDefault(x)) ? '바뀜' : '그대로' }))}
+                value={Math.max(0, list.findIndex((m) => m.id === mid.id))} onValueChange={(i) => { if (list[i].id !== 'stem') pickMid(list[i]) }} />
+            })()}
           </>}
       </div>
-      {item == null
-        ? <div className={styles.tiles} role="listbox" aria-label={`${GROUP_NAME[group]} 바둑판`} data-testid={`stem-tiles-${group}`}>
-          {ITEMS.filter((x) => x.group === group && x.id !== 'stem').map((x) =>
-            <Pressable key={x.id} role="option" aria-selected={false} className={styles.tile} data-row-break={x.id === 'width' || x.id === 'brush' || undefined}
-              onClick={() => pickItem(x.id)} data-testid={`stem-tile-${x.id}`}>
-              <span className={styles.tileIcon}>{iconOf(x, 36)}</span>
-              <span className={styles.tileName}>{x.label}</span>
-              {!isDefault(x.id) && <span className={styles.itemDot} aria-label="바뀜" />}
-            </Pressable>)}
+      {mid == null
+        ? <div className={styles.tiles} aria-label={`${GROUP_NAME[group]} 바둑판`} data-testid={`stem-tiles-${group}`}>
+          {MIDS.filter((m) => m.group === group).map((m) => <section key={m.id} className={styles.tileGroup} aria-label={m.label}>
+            <span className={styles.tileGroupName}>{m.label}</span>
+            <div className={styles.tileRow}>
+              {m.items.map((id) => { const x = ITEMS.find((y) => y.id === id)!
+                return <Pressable key={x.id} className={styles.tile} onClick={() => pickItem(x.id)} data-testid={`stem-tile-${x.id}`}>
+                  <span className={styles.tileIcon}>{iconOf(x, 36)}</span>
+                  <span className={styles.tileName}>{x.label}</span>
+                  {!isDefault(x.id) && <span className={styles.itemDot} aria-label="바뀜" />}
+                </Pressable> })}
+            </div>
+          </section>)}
         </div>
-        : <div className={styles.pane} data-testid={`stem-pane-${item}`}>
+        : <div className={styles.pane} data-testid={`stem-pane-${mid.id}`}>
           <div className={styles.paneHead}>
-            <strong>{item === 'stem' && opened ? `「${opened.char}」 줄기` : def?.label}</strong>
-            <Button variant="ghost" size="sm" className={styles.reset} disabled={isDefault()} onClick={resetItem} data-testid="stem-cat-reset"><RotateCcw aria-hidden="true" />처음으로</Button>
+            <strong>{mid.id === 'stem' && opened ? `「${opened.char}」 줄기` : mid.label}</strong>
+            <Button variant="ghost" size="sm" className={styles.reset} disabled={mid.items.every((x) => isDefault(x))} onClick={resetMid} data-testid="stem-cat-reset"><RotateCcw aria-hidden="true" />처음으로</Button>
           </div>
-          <div className={styles.paneBody}>{pane()}</div>
+          <div className={styles.paneBody}>
+            {mid.items.map((it) => <section key={it} className={styles.paneItem} data-testid={`stem-pane-${it}`}
+              ref={it === focus ? (el: HTMLElement | null) => { if (el && mid.items.length > 1) el.scrollIntoView({ block: 'start' }) } : undefined}>
+              {mid.items.length > 1 && !ONE_BAR.has(it) && <span className={styles.paneItemName}>{ITEMS.find((x) => x.id === it)?.label}</span>}
+              {paneOf(it)}
+            </section>)}
+          </div>
         </div>}
     </div>
     {/* 직접 긋기: 줄기 여섯 판을 한 창에(하니무스 12-15 「1단계 긋기를 빼고 도구 안에서 팝업」) */}

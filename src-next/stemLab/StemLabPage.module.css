@@ -232,17 +232,18 @@
 .tileName { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: rgb(var(--color-text-3)); }
 .itemDot { position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 999px; background: rgb(var(--color-primary)); }
 .back { justify-content: flex-start; padding-inline: 2px; gap: 2px; font-size: var(--font-12); min-height: 32px; }
-.itemList { display: flex; flex-direction: column; gap: 2px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
-.itemRow { position: relative; display: flex; align-items: center; gap: 4px; min-height: 30px; padding: 2px 4px; border-radius: var(--radius-sm); color: rgb(var(--color-text-4)); font-size: var(--font-12); }
-.itemRow[data-on] { background: rgb(var(--color-foreground)); color: rgb(var(--color-surface)); font-weight: var(--weight-semibold); }
-.itemRow .itemDot { top: 50%; right: 4px; margin-top: -3px; }
-.itemIcon { flex: none; display: grid; place-items: center; width: 22px; height: 22px; }
-.itemIcon > svg { width: 18px; height: 18px; }
-.itemIcon > svg[overflow] { width: 22px; height: 22px; }
-.itemRow[data-on] .itemIcon :global(path) { fill: currentColor; }
-.itemName { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .paneHead { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 32px; font-size: var(--font-14); }
 .paneHead .reset { margin-block: -4px; }
 .railCol { grid-template-rows: auto minmax(0, 1fr); }
 .railCol > .rail:only-child { grid-row: 1 / -1; }
 .tileName { font-size: 10px; letter-spacing: -0.04em; text-overflow: clip; }
+
+/* 중간 무리(하니무스 12-15): 바둑판은 무리마다 이름 + 칸 줄, 막대 판은 무리 항목을 차례로 */
+.tiles { display: flex; flex-direction: column; gap: 8px; }
+.tileGroup { display: grid; gap: 3px; }
+.tileGroupName { font-size: var(--font-11); font-weight: var(--weight-semibold); color: rgb(var(--color-text-4)); padding-left: 2px; }
+.tileRow { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 58px; gap: 6px; }
+.paneItem { display: flex; flex-direction: column; gap: 10px; }
+.paneItem + .paneItem { padding-top: 12px; border-top: 1px solid rgb(var(--color-border)); }
+.paneItemName { font-size: var(--font-12); font-weight: var(--weight-semibold); color: rgb(var(--color-text-3)); }
+.railCol { grid-template-rows: auto minmax(0, 1fr); }

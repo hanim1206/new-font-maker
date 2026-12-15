@@ -64,6 +64,10 @@ function tooClose(a: MultiPolygon, b: MultiPolygon, g: number): boolean {
 const shift = (mp: MultiPolygon, dx: number, dy: number): MultiPolygon =>
   mp.map((poly) => poly.map((ring) => ring.map(([x, y]): Vec => [x + dx, y + dy])))
 
+/** 이만큼(em) 안이면 닿은 것으로 본다 */
+const TOUCH_TOL = 0.002
+/** 흰 선 폭 = 틈의 절반: 화의 ㅗ 짧은기둥처럼 짧은 획이 통째로 지워지지 않게 [임시] */
+const LINE_K = 0.5
 const PUSH_MAX = 0.08
 const PUSH_STEP = 0.002
 
@@ -75,7 +79,11 @@ export function settleGaps(inks: readonly MultiPolygon[], gap: number, mode: Gap
     if (mode !== 'off' && gap > 0 && ink.length) {
       const near = placed.filter((a) => tooClose(a, ink, gap))
       if (near.length && mode === 'cut') {
-        ink = difference(ink, grow(union(near[0], ...near.slice(1)), gap))
+        // 흰 선은 실제로 닿은 곳만(하니무스 12-15 「틈 이슈」 화 · 지 · 위 · 피): 떨어진 자소는 안 깎고,
+        // 닿은 자리 둘레(틈 거리 안)만 앞 자소에서 틈만큼 떼어 낸다 — 옛 꼴은 가깝기만 해도 뒤 자소를 앞 자소 꼴로 크게 파먹었음
+        const front = union(near[0], ...near.slice(1))
+        const touch = intersection(grow(front, TOUCH_TOL), ink)
+        if (area(touch) > 1e-7) { const w = gap * LINE_K; ink = difference(ink, intersection(grow(front, w), grow(touch, w))) }
       } else if (near.length && mode === 'push') {
         // 앞 자소들 가운데에서 이 자소 가운데로 가는 쪽으로 민다
         const a = boxOf(union(near[0], ...near.slice(1))), b = boxOf(ink)
@@ -135,7 +143,8 @@ export function minGapStems(stems: readonly Stem[], gap: number, round = false, 
   const cuts: [number, number, number][] = []
   if (gap <= 0) return { stems: out, cuts }
   const one = (s: Stem) => drawStems([s], { round }).ink
-  const order = out.map((_, i) => i).sort((i, j) => rankOf(out[j].tag) - rankOf(out[i].tag) || out[i].n - out[j].n)
+  // 같은 차례면 긴 줄기가 먼저(짧은 줄기가 양보) — 위의 ㅣ가 ㅜ 보 때문에 1/3 줄던 흠(하니무스 12-15 「틈 이슈」)
+  const order = out.map((_, i) => i).sort((i, j) => rankOf(out[j].tag) - rankOf(out[i].tag) || lenOf(out[j].points as Vec[]) - lenOf(out[i].points as Vec[]) || out[i].n - out[j].n)
   const placed: { i: number; ink: MultiPolygon }[] = []
   const origInk = new Map<number, MultiPolygon>()
   const oInk = (n: number) => {
