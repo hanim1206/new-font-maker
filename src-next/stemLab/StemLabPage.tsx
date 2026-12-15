@@ -322,7 +322,7 @@ const CATS: { id: Cat; stage: 'tool' | 'form'; label: string; keys?: (keyof Glyp
   { id: 'contrast', stage: 'tool', label: '획 대비', keys: ['contrast'] },
   { id: 'texture', stage: 'tool', label: '질감', keys: ['rough', 'bleed'] },
   // 흰 선으로 깎기 = 지우개처럼 쓰는 도구(하니무스 12-15 「형태가 아니라 도구」)
-  { id: 'cut', stage: 'tool', label: '깎기' },
+  { id: 'cut', stage: 'tool', label: '틈' },
   // 형태는 자리별로 묶음(하니무스 12-15 「묶을 수 있는 애들은 더 묶어서」): 글자 전체 · 홀자 · 닿자 · 줄기 끝 · 조판
   // 글자 전체 → 닿자 → 홀자 → 받침 → 부리 → 글줄(글자를 읽는 차례, 12-15 안)
   { id: 'whole', stage: 'form', label: '전체', keys: ['width', 'slant'] },
