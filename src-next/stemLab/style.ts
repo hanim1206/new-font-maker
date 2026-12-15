@@ -214,29 +214,66 @@ function balance(input: readonly Stem[], st: GlyphStyle): Stem[] {
       wide = hx > vy
     }
     const isH = (s: Stem) => tagged ? s.tag.startsWith('JU_H') : wide
-    const half = (s: Stem) => (typeof s.thickness === 'number' ? s.thickness : Math.max(...s.thickness)) / 2
-    const lowOf = (ss: Stem[]) => Math.max(...ss.flatMap((s) => s.points.map((p) => p[1] + half(s))))
-    const topOf = (ss: Stem[]) => Math.min(...ss.flatMap((s) => s.points.map((p) => p[1] - half(s))))
-    const flat = (s: Stem) => { const P = s.points, a = P[0], b = P[P.length - 1]; return !s.closed && Math.abs(b[0] - a[0]) >= Math.abs(b[1] - a[1]) }
-    const cho = stems.filter(isCH), bo = ju.filter((s) => isH(s) && flat(s))
-    const choLow0 = cho.length ? lowOf(cho) : 0, boTop0 = bo.length ? topOf(bo) : 0
     stems = stems.map((s) => {
       if (!isJU(s)) return s
       const dx = (isH(s) ? st.juHX : st.juX) / U, dy = (isH(s) ? st.juHY : st.juY) / U
       return dx || dy ? mapPts(s, ([x, y]) => [x + dx, y + dy]) : s
     })
-    // 보를 올려도 닿자가 보 아래로 삐져나오지 않게(하니무스 12-15): 보가 닿자 밑에 있으면 닿자 아래 끝이
-    // 원래 사이(겹쳐 있었으면 그만큼)를 지켜 보 위에서 멈추도록 닿자를 위 끝 기준으로 세로로 줄임
-    if (cho.length && bo.length && boTop0 >= (topOf(cho) + choLow0) / 2) {
-      const boTop = topOf(stems.filter((s) => isJU(s) && isH(s) && flat(s))), keep = boTop0 - choLow0
-      const choNow = stems.filter(isCH), top = topOf(choNow), low = lowOf(choNow), want = boTop - keep
-      if (low > want && want > top + 0.05) {
-        const k = (want - top) / (low - top)
-        stems = stems.map((s) => isCH(s) ? mapPts(s, ([x, y]) => [x, top + (y - top) * k]) : s)
-      }
-    }
   }
+  // 닿자가 가로 홀자(보)를 침범하지 않게(하니무스 12-15 「퀴 ㅋ을 내리면 ㅜ 보를 뚫음 — 멈추지 말고 삐져나온 만큼 삭제」):
+  // 닿자는 끈 만큼 움직이고, 원래 닿자 아래 끝 ↔ 보 위 끝 사이보다 아래로 나간 닿자 획만 잘라 냄
+  stems = guardBo(input, stems)
   return stems
+}
+
+const halfT = (s: Stem) => (typeof s.thickness === 'number' ? s.thickness : Math.max(...s.thickness)) / 2
+const lowOfS = (ss: readonly Stem[]) => Math.max(...ss.flatMap((s) => s.points.map((p) => p[1] + halfT(s))))
+const topOfS = (ss: readonly Stem[]) => Math.min(...ss.flatMap((s) => s.points.map((p) => p[1] - halfT(s))))
+/** 가로 쪽 홀자 줄기(보 · ㅡ): 섞임은 JU_H 꼬리표, 홑 홀자는 가장 긴 줄기가 가로일 때. 그중 누운 줄기만 */
+function boStems(stems: readonly Stem[]): Stem[] {
+  const ju = stems.filter(isJU)
+  const tagged = ju.some((s) => s.tag.startsWith('JU_H') || s.tag.startsWith('JU_V'))
+  let wide = false
+  if (!tagged) {
+    let hx = 0, vy = 0
+    for (const s of ju) {
+      if (s.closed) continue
+      const P = s.points, a = P[0], b = P[P.length - 1], L = Math.hypot(b[0] - a[0], b[1] - a[1])
+      if (Math.abs(b[0] - a[0]) >= Math.abs(b[1] - a[1])) hx = Math.max(hx, L); else vy = Math.max(vy, L)
+    }
+    wide = hx > vy
+  }
+  return ju.filter((s) => (tagged ? s.tag.startsWith('JU_H') : wide) && !s.closed && (() => { const P = s.points, a = P[0], b = P[P.length - 1]; return Math.abs(b[0] - a[0]) >= Math.abs(b[1] - a[1]) })())
+}
+function guardBo(input: readonly Stem[], stems: Stem[]): Stem[] {
+  const isCH = (s: Stem) => s.tag.startsWith('CH')
+  const cho0 = input.filter(isCH), bo0 = boStems(input)
+  if (!cho0.length || !bo0.length) return stems
+  const low0 = lowOfS(cho0), boTop0 = topOfS(bo0)
+  if (boTop0 < (topOfS(cho0) + low0) / 2) return stems // 보가 닿자 밑에 없음(세로 홀자 쪽 등)
+  const bo = boStems(stems)
+  if (!bo.length) return stems
+  const want = topOfS(bo) - (boTop0 - low0)
+  const gone = new Set<number>()
+  const out = stems.map((s) => {
+    if (!isCH(s) || s.closed) return s
+    const P = s.points as Vec[], Y = want - halfT(s)
+    if (P.every((p) => p[1] <= Y)) return s
+    if (P.every((p) => p[1] > Y)) { gone.add(s.n); return s }
+    // 넘친 끝에서부터 잘라 Y 위치에서 끝냄(두 끝 다 넘치면 앞 끝 쪽 토막만 남김)
+    let pts = P
+    const cutFrom = (Q: Vec[]): Vec[] => {
+      const i = Q.findIndex((p) => p[1] > Y)
+      if (i <= 0) return Q
+      const a = Q[i - 1], b = Q[i], t = (Y - a[1]) / (b[1] - a[1])
+      return [...Q.slice(0, i), [a[0] + (b[0] - a[0]) * t, Y]]
+    }
+    if (pts[pts.length - 1][1] > Y || pts.some((p) => p[1] > Y)) pts = cutFrom(pts[0][1] <= Y ? pts : [...pts].reverse())
+    if (pts !== P && P[0][1] > Y) pts = [...pts].reverse()
+    return pts.length >= 2 ? { ...s, points: pts } as Stem : (gone.add(s.n), s)
+  })
+  if (!gone.size) return out
+  return out.filter((s) => !gone.has(s.n)).map((s) => s.closed || !s.rel ? s : { ...s, rel: { head: s.rel.head != null && gone.has(s.rel.head) ? null : s.rel.head, tail: s.rel.tail != null && gone.has(s.rel.tail) ? null : s.rel.tail } } as Stem)
 }
 
 /** 개성 규칙 셋(보 높이 · 두 기둥 높이 · 쌍닿자 크기)을 뼈대에 건다 */
