@@ -11,7 +11,8 @@ import { applyWaist } from './waist'
  * 모두 [임시] 값 — 시험판에서 눈으로 보려고 넣은 것, 사전 · 엔진 규칙 아님.
  */
 export type EndShape = 'flat' | 'round' | 'sharp'
-export type SerifKind = 'none' | 'v' | 'h' | 'both'
+/** 부리(하니무스 12-15 새 구조): 획 머리 · 획 끝마다 끔 · 얹기(끝에 펜 모양 판을 얹어 매끈하게 이음) · 틀기(촉이 꺾이며 눌려 한쪽으로 휨) */
+export type SerifMode = 'none' | 'add' | 'twist'
 export interface GlyphStyle {
   end: EndShape
   /** 기울기(도, 오른쪽으로 눕힘 +) */
@@ -52,8 +53,21 @@ export interface GlyphStyle {
   choY: number
   /** 모서리 굴림 0~1(둥근 펜이면 1로 시작) */
   corner: number
-  /** 부리: 세로줄기 머리 · 가로줄기 왼끝 */
-  serif: SerifKind
+  /** 부리: 획 머리(첫 점) · 획 끝(끝 점), 열린 끝에만 */
+  serifHead: SerifMode
+  serifTail: SerifMode
+  /** 부리 세기 0~1 · 길이 0~1 [임시] */
+  serifSize: number
+  serifLen: number
+  /** 홀자 · 받침 자리 옮김(u): 가로 + 오른쪽 · 세로 + 아래 */
+  juX: number
+  juY: number
+  jongX: number
+  jongY: number
+  /** 촉이 획 방향을 따라 도는 몫 0~1(0 = 늘 같은 각, 1 = 획 방향만큼 돎) */
+  nibFollow: number
+  /** 압력: 획 처음 → 끝(0~1)을 고르게 나눈 두께 몫(1 = 그대로). 점토처럼 당겨 만든다 */
+  press: number[]
   /** 납작 붓 촉 0~0.8(0 = 둥근 촉, 방향 상관없이 같은 두께) */
   nib: number
   /** 뾰족한 펜의 뾰족함 0~1(끝 가늘어지는 길이 · 끝 두께) */
@@ -61,7 +75,10 @@ export interface GlyphStyle {
   /** 붓 촉 각도(도, 가로에서 시계 반대로 +). 줄기가 이 방향으로 가면 가늘고, 직각으로 가면 굵다 */
   nibAngle: number
 }
-export const PLAIN_STYLE: GlyphStyle = { end: 'flat', slant: 0, width: 1, contrast: 0, rough: 0, bleed: 0, beam: 0, beam2: 0, beamGap: 0, pillar: 0, double: 0, serif: 'none', nib: 0, nibAngle: 30, sharp: 0.5, cho: 1, jong: 1, splitX: 0, splitY: 0, ju: 1, choX: 0, choY: 0, corner: 0, pillarAlign: 0, waist: 0 }
+/** 압력 표본 수(처음 · 끝 포함) */
+export const PRESS_N = 21
+export const FLAT_PRESS: number[] = Array.from({ length: PRESS_N }, () => 1)
+export const PLAIN_STYLE: GlyphStyle = { end: 'flat', slant: 0, width: 1, contrast: 0, rough: 0, bleed: 0, beam: 0, beam2: 0, beamGap: 0, pillar: 0, double: 0, serifHead: 'none', serifTail: 'none', serifSize: 0.5, serifLen: 0.5, juX: 0, juY: 0, jongX: 0, jongY: 0, nibFollow: 0, press: FLAT_PRESS, nib: 0, nibAngle: 30, sharp: 0.5, cho: 1, jong: 1, splitX: 0, splitY: 0, ju: 1, choX: 0, choY: 0, corner: 0, pillarAlign: 0, waist: 0 }
 
 type Vec = [number, number]
 const U = 1000
@@ -144,8 +161,8 @@ function balance(input: readonly Stem[], st: GlyphStyle): Stem[] {
     stems = stems.map((s) => pick(s) ? mapPts(s, ([x, y]) => [cx + (x - cx) * k + dx, cy + (y - cy) * k + dy]) : s)
   }
   if (st.cho !== 1 || st.choX || st.choY) around(isCH, st.cho, st.choX / U, st.choY / U)
-  if (st.jong !== 1) around(isJO, st.jong)
-  if (st.ju !== 1) around(isJU, st.ju)
+  if (st.jong !== 1 || st.jongX || st.jongY) around(isJO, st.jong, st.jongX / U, st.jongY / U)
+  if (st.ju !== 1 || st.juX || st.juY) around(isJU, st.ju, st.juX / U, st.juY / U)
   return stems
 }
 
@@ -207,33 +224,79 @@ function personality(input: readonly Stem[], st: GlyphStyle): Stem[] {
   return stems
 }
 
-/** 부리: 세로 쪽 줄기 위 끝(열린 끝)엔 왼쪽 쐐기, 가로 쪽 줄기 왼 끝엔 아래 쐐기. 다 그린 잉크에 더한다 */
-export function serifs(stems: readonly Stem[], kind: SerifKind): MultiPolygon {
-  if (kind === 'none') return []
+/**
+ * 부리(새 구조) [임시]: 가로 · 세로 쪽 줄기(기울어진 삐침 · 내림은 뺌)의 열린 끝마다.
+ * 얹기 = 끝에 획보다 조금 넓은 판을 얹고 몸통과 쐐기로 매끈하게 이음. 틀기 = 촉이 꺾이며 눌린 듯 한쪽(가로는 위, 세로는 왼쪽)으로 휘어 솟음.
+ * 세기 = 판 너비 · 솟는 높이, 길이 = 판 두께 · 이음 길이.
+ */
+export function serifs(stems: readonly Stem[], head: SerifMode, tail: SerifMode, size = 0.5, len = 0.5): MultiPolygon {
+  if (head === 'none' && tail === 'none') return []
   const out: MultiPolygon = []
+  const ring = (pts: Vec[]) => out.push([[...pts, pts[0]]])
   for (const s of stems) {
     if (s.closed || s.points.length < 2) continue
     const P = s.points as Vec[]
-    const a = P[0], b = P[P.length - 1]
     const h = horizontalness(P)
-    const t = s.thickness, w = 0.9 * t
-    const vName = s.name === '세로줄기' || s.name === '기둥' || s.name === '짧은기둥'
-    const hName = s.name === '가로줄기' || s.name === '보'
-    if (vName && h < 0.3 && (kind === 'v' || kind === 'both')) {
-      const headTop = a[1] < b[1]
-      if (s.rel[headTop ? 'head' : 'tail'] !== null) continue
-      const e = headTop ? a : b
-      const x = e[0] - t / 2, y = e[1] - (headTop ? s.cap[0] : s.cap[1])
-      out.push([[[x, y], [x - w, y], [x, y + 1.4 * w], [x, y]]])
-    } else if (hName && h > 0.7 && (kind === 'h' || kind === 'both')) {
-      const headLeft = a[0] < b[0]
-      if (s.rel[headLeft ? 'head' : 'tail'] !== null) continue
-      const e = headLeft ? a : b
-      const x = e[0] - (headLeft ? s.cap[0] : s.cap[1]), y = e[1] + t / 2
-      out.push([[[x, y], [x, y + w], [x + 1.4 * w, y], [x, y]]])
+    if (h > 0.3 && h < 0.7) continue
+    for (const end of ['head', 'tail'] as const) {
+      const mode = end === 'head' ? head : tail
+      if (mode === 'none' || s.rel[end] !== null) continue
+      const i = end === 'head' ? 0 : P.length - 1
+      const w = s.widths?.[i] ?? s.thickness
+      // 끝 방향: 끝에서 두께만큼 뒤 점을 본다(끝 한 마디가 짧아 방향이 튀지 않게)
+      let j = i
+      const step = end === 'head' ? 1 : -1
+      while (j + step >= 0 && j + step < P.length && Math.hypot(P[j][0] - P[i][0], P[j][1] - P[i][1]) < w) j += step
+      const dx = P[i][0] - P[j][0], dy = P[i][1] - P[j][1], l = Math.hypot(dx, dy)
+      if (!l) continue
+      const d: Vec = [dx / l, dy / l]
+      // 휘는 쪽: 가로 줄기는 위(−y), 세로 줄기는 왼쪽(−x)
+      let n: Vec = [-d[1], d[0]]
+      if (h >= 0.7 ? n[1] > 0 : n[0] > 0) n = [-n[0], -n[1]]
+      const cap = end === 'head' ? s.cap[0] : s.cap[1]
+      const e: Vec = [P[i][0] + d[0] * cap, P[i][1] + d[1] * cap]
+      const at = (along: number, across: number): Vec => [e[0] + d[0] * along + n[0] * across, e[1] + d[1] * along + n[1] * across]
+      if (mode === 'add') {
+        const W = w * (0.5 + 0.3 * size), L = w * (0.2 + 0.3 * len), B = w * (0.3 + 0.8 * len)
+        ring([at(0, W), at(0, -W), at(-L, -W), at(-L, W)])
+        ring([at(-L, W), at(-L - B, w / 2), at(-L, w / 2)])
+        ring([at(-L, -W), at(-L - B, -w / 2), at(-L, -w / 2)])
+      } else {
+        const H = w * (0.12 + 0.5 * size), L = w * (0.6 + 1.0 * len)
+        ring([at(-L, w / 2), at(0.05 * w, w / 2 + H), at(0.12 * w, w / 2), at(0, -w / 2), at(-0.5 * w, -w / 2)])
+      }
     }
   }
   return out
+}
+
+/**
+ * 압력(하니무스 12-15 「획 가장자리를 점토처럼 당김」) [임시]: 획 처음 → 끝을 고르게 나눈 두께 몫을 열린 줄기 두께에 곱한다.
+ * 다른 줄기와 닿은 끝 가까이(길이 20%)는 몫을 1로 되돌려 이음이 가늘어지지 않게, 열린 끝이 많이 가늘면(0.6 아래) 끝 덧붙임을 없애 뾰족하게.
+ */
+export const pressAt = (press: readonly number[], f: number) => {
+  const x = Math.max(0, Math.min(1, f)) * (press.length - 1), i = Math.min(press.length - 2, Math.floor(x)), t = x - i
+  return press[i] * (1 - t) + press[i + 1] * t
+}
+export function pressStems(stems: readonly Stem[], press: readonly number[]): Stem[] {
+  if (press.every((v) => Math.abs(v - 1) < 1e-3)) return stems as Stem[]
+  const ease = (x: number) => { const t = Math.max(0, Math.min(1, x / 0.2)); return t * t * (3 - 2 * t) }
+  return stems.map((s): Stem => {
+    if (s.closed || s.points.length < 2) return s
+    const P = s.points as Vec[]
+    const arc = [0]
+    for (let i = 1; i < P.length; i++) arc.push(arc[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]))
+    const L = arc[arc.length - 1] || 1
+    const widths = P.map((_, i) => {
+      const f = arc[i] / L
+      let k = pressAt(press, f)
+      if (s.rel.head !== null) k = 1 + (k - 1) * ease(f)
+      if (s.rel.tail !== null) k = 1 + (k - 1) * ease(1 - f)
+      return (s.widths?.[i] ?? s.thickness) * Math.max(0.05, k)
+    })
+    const cap: [number, number] = [s.rel.head === null && press[0] < 0.6 ? 0 : s.cap[0], s.rel.tail === null && press[press.length - 1] < 0.6 ? 0 : s.cap[1]]
+    return { ...s, widths, cap }
+  })
 }
 
 /** ① ② ③ · 개성 규칙을 뼈대에 건다(휨 · 규칙 전) */
@@ -337,7 +400,7 @@ function ringsToMp(rings: Vec[][]): MultiPolygon {
  * 납작 붓 촉(하니무스 12-15 「각도는 시작하는 지점부터 달라져야」): 휜 뒤 마지막 중심선의 점마다 가는 방향 θ를 보고
  * 두께 ×(1 − n + n·|sin(θ − φ)|) / 평균(같은 굵기 느낌 유지). 고리는 옆 벽(세로로 감) · 위아래(가로로 감) 두 값만. [임시]
  */
-export function nibStems(stems: readonly Stem[], nib: number, angleDeg: number): Stem[] {
+export function nibStems(stems: readonly Stem[], nib: number, angleDeg: number, follow = 0): Stem[] {
   if (!nib) return stems as Stem[]
   const phi = (angleDeg * Math.PI) / 180
   const norm = 1 - nib + nib * (2 / Math.PI)
@@ -352,11 +415,14 @@ export function nibStems(stems: readonly Stem[], nib: number, angleDeg: number):
     }
     const P = s.points as Vec[]
     if (P.length < 2) return s
-    const widths = P.map((_, i) => {
+    // 따라 돎: 촉 각 = 처음 각 + 몫 × (지금 방향 − 처음 방향). 방향은 이어 펴서(±π 건너뜀 없이) 잰다
+    const raw = P.map((_, i) => {
       const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)]
-      const theta = Math.atan2(-(b[1] - a[1]), b[0] - a[0])
-      return (s.widths?.[i] ?? s.thickness) * f(theta)
+      return Math.atan2(-(b[1] - a[1]), b[0] - a[0])
     })
+    const th = [raw[0]]
+    for (let i = 1; i < raw.length; i++) { let dt = raw[i] - raw[i - 1]; while (dt > Math.PI) dt -= 2 * Math.PI; while (dt < -Math.PI) dt += 2 * Math.PI; th.push(th[i - 1] + dt) }
+    const widths = P.map((_, i) => (s.widths?.[i] ?? s.thickness) * f(th[i] - follow * (th[i] - th[0])))
     return { ...s, widths }
   })
 }

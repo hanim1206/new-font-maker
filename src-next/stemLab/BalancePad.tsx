@@ -61,7 +61,7 @@ export function BalancePad({ x, y, onChange, onActive }: { x: number; y: number;
  * 네모 안 작은 닿자 칸이 같이 움직이고, 가운데(0, 0)에서 딱 걸림. 값은 u(−max~max), 세로 + = 아래.
  */
 const OW = 160, OH = 120, OR = 40
-export function OffsetPad({ x, y, max, onChange, onActive }: { x: number; y: number; max: number; onChange: (x: number, y: number) => void; onActive?: (on: boolean) => void }) {
+export function OffsetPad({ x, y, max, onChange, onActive, label = '닿자 자리', id = 'offset' }: { x: number; y: number; max: number; onChange: (x: number, y: number) => void; onActive?: (on: boolean) => void; label?: string; id?: string }) {
   const ref = useRef<SVGSVGElement>(null)
   const drag = useRef(false)
   const cx = OW / 2, cy = OH / 2
@@ -80,8 +80,8 @@ export function OffsetPad({ x, y, max, onChange, onActive }: { x: number; y: num
     event.preventDefault()
     onChange(Math.round(Math.max(-max, Math.min(max, x + m[0]))), Math.round(Math.max(-max, Math.min(max, y + m[1]))))
   }
-  return <svg ref={ref} viewBox={`0 0 ${OW} ${OH}`} className={styles.pad} role="slider" tabIndex={0} aria-label="닿자 자리"
-    aria-valuetext={`가로 ${x}u · 세로 ${y}u`} data-testid="stem-offset-pad" data-x={x} data-y={y}
+  return <svg ref={ref} viewBox={`0 0 ${OW} ${OH}`} className={styles.pad} role="slider" tabIndex={0} aria-label={label}
+    aria-valuetext={`가로 ${x}u · 세로 ${y}u`} data-testid={`stem-${id}-pad`} data-x={x} data-y={y}
     onPointerDown={(event) => { drag.current = true; event.currentTarget.setPointerCapture(event.pointerId); onActive?.(true); at(event) }}
     onPointerMove={(event) => { if (drag.current) at(event) }}
     onPointerUp={() => { drag.current = false; onActive?.(false) }}
@@ -93,7 +93,7 @@ export function OffsetPad({ x, y, max, onChange, onActive }: { x: number; y: num
     {/* 처음 자리(점선 칸)와 지금 자리(닿자 칸) */}
     <rect x={cx - 22} y={cy - 18} width={44} height={36} rx={4} fill="none" stroke={EDIT_COLOR.editGuide} strokeDasharray="3 3" />
     <rect x={px - 22} y={py - 18} width={44} height={36} rx={4} fill="none" stroke={EDIT_COLOR.foreground} strokeWidth={2} />
-    <text x={px} y={py + 5} textAnchor="middle" className={styles.label}>닿자</text>
+    <text x={px} y={py + 5} textAnchor="middle" className={styles.label}>{label.replace(' 자리', '')}</text>
     <circle cx={px + 22} cy={py + 18} r={7} fill={EDIT_COLOR.foreground} stroke={EDIT_COLOR.surface} strokeWidth={3} />
   </svg>
 }

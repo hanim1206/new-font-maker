@@ -221,3 +221,28 @@
 .previewNote.previewNote { right: auto; left: 10px; }
 /* 문장 보기 글자 크기는 글자 높이(44px)로만: 칸 크기 CSS(width 100%)가 문장 글자에 걸려 브라우저마다 크기가 출렁이지 않게 */
 .lineGlyph > svg { width: auto; height: auto; flex: none; }
+
+/* 새 구조(하니무스 12-15): 왼쪽 = 형태 · 도구 휠 또는 항목 목록, 오른쪽 = 아이콘 바둑판 또는 막대 판 */
+.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 62px; gap: 6px; align-content: start; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.tiles > [data-row-break] { grid-column-start: 1; }
+.tile { position: relative; display: grid; grid-template-rows: minmax(0, 1fr) auto; justify-items: center; align-items: center; gap: 2px; padding: 4px 2px; border: 1px solid rgb(var(--color-border)); border-radius: var(--radius-md); background: rgb(var(--color-surface)); color: rgb(var(--color-foreground)); font-size: var(--font-11); min-width: 0; }
+.tileIcon { display: grid; place-items: center; width: 36px; height: 36px; }
+.tileIcon > svg { width: 30px; height: 30px; }
+.tileIcon > svg.glyph, .tileIcon > svg[overflow] { width: 36px; height: 36px; }
+.tileName { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: rgb(var(--color-text-3)); }
+.itemDot { position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 999px; background: rgb(var(--color-primary)); }
+.back { justify-content: flex-start; padding-inline: 2px; gap: 2px; font-size: var(--font-12); min-height: 32px; }
+.itemList { display: flex; flex-direction: column; gap: 2px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.itemRow { position: relative; display: flex; align-items: center; gap: 4px; min-height: 30px; padding: 2px 4px; border-radius: var(--radius-sm); color: rgb(var(--color-text-4)); font-size: var(--font-12); }
+.itemRow[data-on] { background: rgb(var(--color-foreground)); color: rgb(var(--color-surface)); font-weight: var(--weight-semibold); }
+.itemRow .itemDot { top: 50%; right: 4px; margin-top: -3px; }
+.itemIcon { flex: none; display: grid; place-items: center; width: 22px; height: 22px; }
+.itemIcon > svg { width: 18px; height: 18px; }
+.itemIcon > svg[overflow] { width: 22px; height: 22px; }
+.itemRow[data-on] .itemIcon :global(path) { fill: currentColor; }
+.itemName { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.paneHead { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 32px; font-size: var(--font-14); }
+.paneHead .reset { margin-block: -4px; }
+.railCol { grid-template-rows: auto minmax(0, 1fr); }
+.railCol > .rail:only-child { grid-row: 1 / -1; }
+.tileName { font-size: 10px; letter-spacing: -0.04em; text-overflow: clip; }

@@ -11,7 +11,7 @@ import type { OpenStem, Stem } from '../stemEngine/types'
  * - 'push' 밀어내기: 뒤에 쓴 자소를 앞 자소에서 멀어지는 쪽으로 옮겨 틈만큼 빈 공간을 낸다(최대 80u)
  * 앞뒤는 필순: 자소 안 가장 앞 줄기 번호가 작은 쪽이 먼저 쓴 자소(「위」 = ㅇ → ㅜ → ㅣ).
  */
-export type GapMode = 'off' | 'cut' | 'push' | 'min'
+export type GapMode = 'off' | 'cut' | 'push' | 'min' | 'on'
 
 type Vec = [number, number]
 
@@ -125,18 +125,40 @@ function trimEnd(s: OpenStem, end: 'head' | 'tail', L: number): OpenStem {
   return { ...s, points: pts, ...(ws ? { widths: ws } : {}) }
 }
 
-export function minGapStems(stems: readonly Stem[], gap: number, round = false): { stems: Stem[]; cuts: [number, number, number][] } {
+/**
+ * within = 한 자소 안 짝만(하니무스 12-15 「자소끼리는 흰 선, 한 자소 안 겹치는 획은 최소 틈」).
+ * orig = 고치기 전 뼈대(같은 줄기 번호): 원래 4u 안으로 붙어 있던 짝은 안 건드리고, 원래 틈이 최소 틈보다 좁았으면 그 원래 틈까지만 지킨다
+ * (원래 디자인을 바꾸지 않게 — ㄹ ㅌ 가로줄기끼리처럼 원래 떨어진 짝이 굵기 · 휨으로 가까워질 때만).
+ */
+export function minGapStems(stems: readonly Stem[], gap: number, round = false, opt: { within?: boolean; orig?: readonly Stem[] } = {}): { stems: Stem[]; cuts: [number, number, number][] } {
   const out = [...stems]
   const cuts: [number, number, number][] = []
   if (gap <= 0) return { stems: out, cuts }
   const one = (s: Stem) => drawStems([s], { round }).ink
   const order = out.map((_, i) => i).sort((i, j) => rankOf(out[j].tag) - rankOf(out[i].tag) || out[i].n - out[j].n)
   const placed: { i: number; ink: MultiPolygon }[] = []
+  const origInk = new Map<number, MultiPolygon>()
+  const oInk = (n: number) => {
+    if (!origInk.has(n)) { const o = opt.orig?.find((x) => x.n === n); origInk.set(n, o ? one(o) : []) }
+    return origInk.get(n)!
+  }
+  /** 이 짝이 지킬 틈(0 = 안 건드림) */
+  const limit = (a: Stem, b: Stem): number => {
+    if (opt.within && jamoKey(a.tag) !== jamoKey(b.tag)) return 0
+    if (linkedPair(a, b)) return 0
+    if (!opt.orig) return gap
+    const oa = oInk(a.n), ob = oInk(b.n)
+    if (!oa.length || !ob.length) return gap
+    if (tooClose(oa, ob, 0.004)) return 0
+    let g = gap
+    while (g > 0.002 && tooClose(oa, ob, g)) g /= 2
+    return g > 0.002 ? g : 0
+  }
   for (const i of order) {
     let s = out[i]
     let ink = one(s)
-    const others = placed.filter((p) => !linkedPair(out[p.i], s))
-    const near = () => others.filter((p) => tooClose(p.ink, ink, gap))
+    const others = placed.map((p) => ({ ...p, g: limit(out[p.i], s) })).filter((p) => p.g > 0)
+    const near = () => others.filter((p) => tooClose(p.ink, ink, p.g))
     let hit = near()
     if (hit.length && !s.closed) {
       const obst = union(hit[0].ink, ...hit.slice(1).map((h) => h.ink))
@@ -149,9 +171,9 @@ export function minGapStems(stems: readonly Stem[], gap: number, round = false):
         const tryL = (L: number) => { const t = trimEnd(s as OpenStem, e, L); return { t, ink: one(t) } }
         const max = total * 0.6
         const far = tryL(max)
-        if (others.some((p) => tooClose(p.ink, far.ink, gap))) continue
+        if (others.some((p) => tooClose(p.ink, far.ink, p.g))) continue
         let lo = 0, hi = max
-        for (let k = 0; k < 10; k++) { const m = (lo + hi) / 2; const r = tryL(m); if (others.some((p) => tooClose(p.ink, r.ink, gap))) lo = m; else hi = m }
+        for (let k = 0; k < 10; k++) { const m = (lo + hi) / 2; const r = tryL(m); if (others.some((p) => tooClose(p.ink, r.ink, p.g))) lo = m; else hi = m }
         const r = tryL(hi)
         s = r.t; ink = r.ink
         break
@@ -160,7 +182,7 @@ export function minGapStems(stems: readonly Stem[], gap: number, round = false):
       hit = near()
     }
     // 줄여도 남는 곳: 앞 줄기에서 틈만큼 일자로 깎기
-    for (const h of hit) cuts.push([out[h.i].n, s.n, gap])
+    for (const h of hit) cuts.push([out[h.i].n, s.n, h.g])
     placed.push({ i, ink })
   }
   return { stems: out, cuts }
