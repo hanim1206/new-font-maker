@@ -1,7 +1,9 @@
 // 전시용 개성체(하니무스 12-15): 마음에 드는 값 묶음을 저장해 모아 보기. 프리셋 아님.
 // 아티팩트 저장소(db)가 있으면 기기 사이에 남고, 없으면(개발 서버) 이 브라우저에만 남음.
 
-export type Saved = { id: string; name: string; at: number; snap: string; box: string; d: string[] }
+/** pretty = ☆ 예쁨, ugly = 구림(랜덤 범위 다듬는 재료) */
+export type Mark = 'pretty' | 'ugly'
+export type Saved = { id: string; name: string; at: number; snap: string; box: string; d: string[]; mark: Mark }
 
 type Snap = { docs: { id: string; data(): Record<string, unknown> | undefined }[] }
 type DocRef = { set(v: Record<string, unknown>): Promise<void>; update(v: Record<string, unknown>): Promise<void>; delete(): Promise<void> }
@@ -17,7 +19,7 @@ const writeLocal = (all: Saved[]) => { try { localStorage.setItem(LOCAL, JSON.st
 
 const asSaved = (id: string, v: Record<string, unknown> | undefined): Saved | null => {
   if (!v || typeof v.snap !== 'string' || !Array.isArray(v.d)) return null
-  return { id, name: typeof v.name === 'string' ? v.name : '', at: typeof v.at === 'number' ? v.at : 0, snap: v.snap, box: typeof v.box === 'string' ? v.box : '0 0 1000 1000', d: v.d.filter((x): x is string => typeof x === 'string') }
+  return { id, name: typeof v.name === 'string' ? v.name : '', at: typeof v.at === 'number' ? v.at : 0, snap: v.snap, box: typeof v.box === 'string' ? v.box : '0 0 1000 1000', d: v.d.filter((x): x is string => typeof x === 'string'), mark: v.mark === 'ugly' ? 'ugly' : 'pretty' }
 }
 
 export type Gallery = {

@@ -259,3 +259,5 @@
 .shelfInk { display: flex; flex-wrap: wrap; gap: 2px; padding: 6px; min-height: 52px; border-radius: var(--radius-md, 8px); background: var(--color-surface, #fff); }
 .shelfRow { display: grid; grid-template-columns: 1fr 44px; gap: 4px; align-items: center; }
 .shelfName { min-width: 0; font-size: 16px; }
+.markTools { position: absolute; top: 6px; right: 6px; z-index: 1; display: flex; flex-direction: column; gap: 4px; }
+.markTools > button { background: rgb(var(--color-surface)); }

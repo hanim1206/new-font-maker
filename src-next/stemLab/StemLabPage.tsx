@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
-import { AlignLeft, AlignVerticalJustifyCenter, ArrowLeftRight, ArrowUpDown, ChevronLeft, AlignVerticalJustifyEnd, Shuffle, AlignVerticalJustifyStart, Check, Copy, Dices, GalleryHorizontalEnd, Info, Star, Trash2, LayoutGrid, PenLine, RotateCcw, Type } from 'lucide-react'
+import { AlignLeft, AlignVerticalJustifyCenter, ArrowLeftRight, ArrowUpDown, ChevronLeft, AlignVerticalJustifyEnd, Shuffle, AlignVerticalJustifyStart, Check, Copy, Dices, GalleryHorizontalEnd, Info, Star, ThumbsDown, Trash2, LayoutGrid, PenLine, RotateCcw, Type } from 'lucide-react'
 import type { PenPoint } from '../../src/services/penStrokeFit'
 import type { MultiPolygon } from '../../src/services/polygonBoolean'
 import { pointsToSvgD } from '../../src/utils/pathUtils'
@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../compon
 import { ChoiceGroup, ChoiceItem } from '../components/ui/choice-group'
 import { Input } from '../components/ui/input'
 import { Pressable } from '../components/ui/pressable'
-import { openGallery, type Saved } from './gallery'
+import { openGallery, type Mark, type Saved } from './gallery'
 import { WheelPicker } from '../components/ui/wheel-picker'
 import { Field } from '../components/ui/range'
 import { LabRange } from './LabRange'
@@ -26,7 +26,7 @@ import { loadAvg, WEIGHTS, type Weight } from './data'
 import { closeLoop } from './closeLoop'
 import { applyEdits, type StemEdit, type StemEdits } from './editStems'
 import { choOf, familyOf, reaches, spreadEdits, type Scope } from './family'
-import { FLAT_PRESS, nibEnds, nibStems, PLAIN_STYLE, pressStems, roundCorners, bleedKeep, serifs, styleBase, textureInk, type GlyphStyle, type SerifMode } from './style'
+import { FLAT_PRESS, keepPoke, nibEnds, nibStems, PLAIN_STYLE, pressStems, roundCorners, bleedKeep, serifs, styleBase, textureInk, type GlyphStyle, type SerifMode } from './style'
 import { ClayPad } from './ClayPad'
 import { FLAT_PTS, ptsToPress, type PressPt } from './pressPts'
 import { difference, union } from '../../src/services/polygonBoolean'
@@ -290,7 +290,8 @@ function makeGlyph(avg: Stem[], bends: DrawnBends, thick: number, gap: number, m
   // 자소 사이 틈은 여기서 안 함: 다 그린 뒤 맨 마지막(inkOf · spacing.ts)
   const out = resolveTouches(bendStems(base, bends, (own) => keepApart(base, own, gap).stems), gap, mode)
   const nibbed = st.nib ? nibStems(out.stems, st.nib, st.nibAngle, st.nibFollow) : out.stems
-  return { ...out, stems: pressStems(nibbed, st.press, st.pressV, st.pressO) }
+  // 곁줄기 · 짧은기둥이 닿은 줄기 속으로 숨지 않게(획은 안 사라짐)
+  return { ...out, stems: keepPoke(pressStems(nibbed, st.press, st.pressV, st.pressO), avg) }
 }
 
 /**
@@ -653,13 +654,14 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
   const [saved, setSaved] = useState<Saved[]>([])
   useEffect(() => gallery.watch(setSaved), [gallery])
   const [shelf, setShelf] = useState(false)
-  const [starred, setStarred] = useState(false)
-  const saveNow = () => {
+  const [starred, setStarred] = useState<Mark | null>(null)
+  const [shelfMark, setShelfMark] = useState<Mark>('pretty')
+  const saveNow = (mark: Mark) => {
     const inks = cells.slice(0, 6).map((c) => inkOfGlyph.get(c.char)).filter((x): x is MultiPolygon => !!x)
     if (!inks.length) return
     const round = (ink: MultiPolygon) => inkD(ink).replace(/(\d+)\.\d/g, '$1')
-    const item: Saved = { id: Date.now().toString(36), name: `개성체 ${saved.length + 1}`, at: Date.now(), snap: snapshot(), box: squareBox(extentOf(inks)), d: inks.map(round) }
-    void gallery.save(item).then(() => { setStarred(true); window.setTimeout(() => setStarred(false), 1500) })
+    const item: Saved = { id: Date.now().toString(36), name: `${mark === 'ugly' ? '구림' : '개성체'} ${saved.filter((x) => x.mark === mark).length + 1}`, mark, at: Date.now(), snap: snapshot(), box: squareBox(extentOf(inks)), d: inks.map(round) }
+    void gallery.save(item).then(() => { setStarred(mark); window.setTimeout(() => setStarred(null), 1500) })
   }
   // 판 전체가 한 테두리(한 글자만 넘쳐도 그 글자만 작아 보이지 않게)
   // 판 테두리는 잉크로 재지 않고 너비 · 기울기로만 정함(하니무스 12-15 「닿자 자리 옮기면 글자 크기 바뀜」 — 나눔 · 자리 · 크기 · 무게 중심 · 굵기 어느 막대로도 판 크기가 출렁이지 않게).
@@ -944,9 +946,13 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
       <Button variant={typing ? 'default' : 'outline'} size="icon" onClick={() => setTyping((t) => !t)} aria-label={typing ? '글자 넣기 닫기' : '글자 넣기'} aria-pressed={typing} data-testid="stem-text-open">{typing ? <Check aria-hidden="true" /> : <Type aria-hidden="true" />}</Button>
       <Button variant="outline" size="icon" onClick={() => setText(rollSentence(avg ? (c) => avg.has(c) : undefined))} aria-label="다른 문장" data-testid="stem-text-dice"><Dices aria-hidden="true" /></Button>
       <Button variant="outline" size="icon" onClick={() => setView(view === 'cells' ? 'line' : 'cells')} aria-label={view === 'cells' ? '문장으로 보기' : '칸으로 보기'} data-testid={view === 'cells' ? 'stem-view-line' : 'stem-view-cells'}>{view === 'cells' ? <AlignLeft aria-hidden="true" /> : <LayoutGrid aria-hidden="true" />}</Button>
-      <Button variant={starred ? 'default' : 'outline'} size="icon" onClick={saveNow} aria-label="전시에 저장" data-testid="stem-save">{starred ? <Check aria-hidden="true" /> : <Star aria-hidden="true" />}</Button>
-      <Button variant="outline" size="icon" onClick={() => setShelf(true)} aria-label="전시 보기" data-testid="stem-shelf-open"><GalleryHorizontalEnd aria-hidden="true" /></Button>
       <Button variant={copied ? 'default' : 'outline'} size="icon" onClick={copyAll} aria-label="값 복사" data-testid="stem-copy">{copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}</Button>
+    </div>}
+    {/* 예쁨 · 구림 · 전시는 미리보기 위에 고정(하니무스 12-15) */}
+    {!opened && <div className={styles.markTools} data-testid="stem-mark-tools">
+      <Button variant={starred === 'pretty' ? 'default' : 'outline'} size="icon" onClick={() => saveNow('pretty')} aria-label="예쁨으로 저장" data-testid="stem-save">{starred === 'pretty' ? <Check aria-hidden="true" /> : <Star aria-hidden="true" />}</Button>
+      <Button variant={starred === 'ugly' ? 'default' : 'outline'} size="icon" onClick={() => saveNow('ugly')} aria-label="구림으로 저장" data-testid="stem-save-ugly">{starred === 'ugly' ? <Check aria-hidden="true" /> : <ThumbsDown aria-hidden="true" />}</Button>
+      <Button variant="outline" size="icon" onClick={() => setShelf(true)} aria-label="전시 보기" data-testid="stem-shelf-open"><GalleryHorizontalEnd aria-hidden="true" /></Button>
     </div>}
     <div className={styles.preview}>
 
@@ -1042,8 +1048,11 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
     <Dialog open={shelf} onOpenChange={setShelf}>
       <DialogContent className={styles.shelfDialog} data-testid="stem-shelf">
         <DialogTitle>전시</DialogTitle>
-        {saved.length === 0 ? <DialogDescription>☆로 저장한 개성체가 여기 모여요.</DialogDescription>
-          : <div className={styles.shelfGrid}>{saved.map((x) => <div key={x.id} className={styles.shelfCard} data-testid="stem-shelf-item">
+        <ChoiceGroup variant="segment" aria-label="예쁨 · 구림" data-testid="stem-shelf-mark">
+          {(['pretty', 'ugly'] as const).map((m) => <ChoiceItem key={m} checked={shelfMark === m} onClick={() => setShelfMark(m)}>{m === 'pretty' ? '예쁨' : '구림'} {saved.filter((x) => x.mark === m).length}</ChoiceItem>)}
+        </ChoiceGroup>
+        {saved.every((x) => x.mark !== shelfMark) ? <DialogDescription>아직 없어요.</DialogDescription>
+          : <div className={styles.shelfGrid}>{saved.filter((x) => x.mark === shelfMark).map((x) => <div key={x.id} className={styles.shelfCard} data-testid="stem-shelf-item">
             <Pressable className={styles.shelfInk} onClick={() => { loadSnapshot(x.snap); setShelf(false) }} aria-label={`${x.name} 불러오기`}>
               {x.d.map((d, i) => <svg key={i} viewBox={x.box} width={40} height={40} aria-hidden="true"><path d={d} fill={EDIT_COLOR.foreground} fillRule="evenodd" /></svg>)}
             </Pressable>

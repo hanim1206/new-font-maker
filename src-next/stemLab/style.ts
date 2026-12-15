@@ -367,9 +367,26 @@ function guardBo(input: readonly Stem[], stems: Stem[]): Stem[] {
 function personality(input: readonly Stem[], st: GlyphStyle): Stem[] {
   let stems = balance(input, st)
   if (st.waist) stems = applyWaist(stems, st.waist / U)
+  // 두 기둥 높이 대비(하니무스 12-15): 왼 기둥을 짧게, 맞춤은 따로
+  if (st.pillar) {
+    const ps = stems.filter((s) => isJU(s) && !s.closed && s.name === '기둥')
+    if (ps.length >= 2) {
+      const left = ps.reduce((a, b) => (meanX(b) < meanX(a) ? b : a))
+      stems = stems.map((s) => {
+        if (s !== left || s.closed) return s
+        const P = s.points as Vec[]
+        const y0 = Math.min(P[0][1], P[P.length - 1][1]), y1 = Math.max(P[0][1], P[P.length - 1][1])
+        // 높이 대비: 길이 × 몫만큼 짧게. 맞춤 a = 1이면 아래 끝 그대로(위에서 줄임), −1이면 위 끝 그대로, 0이면 가운데
+        const cut = (y1 - y0) * st.pillar, a = st.pillarAlign
+        const top = y0 + cut * (1 + a) / 2, bot = y1 - cut * (1 - a) / 2
+        return { ...s, points: P.map(([x, y]): Vec => [x, top + (y - y0) * (bot - top) / ((y1 - y0) || 1)]) }
+      })
+    }
+  }
   // 보 높이: 곁줄기 · 걸침을 위아래로(기둥에 닿은 끝은 기둥을 따라 미끄러짐 — editStems)
   // 보 하나 홀자(ㅏ ㅐ ㅓ …)는 beam, 곁줄기가 둘인 홀자(ㅑ ㅕ ㅒ ㅖ)는 beam2 ± beamGap/2(위 보는 위로, 아래 보는 아래로)
-  if (st.beam || st.beam2 || st.beamGap) {
+  // 기둥을 짧게 했으면 보도 짧아진 기둥 안으로(하니무스 12-15 「계」: ㅖ 아래 곁줄기가 짧아진 기둥 밑에 매달렸음)
+  if (st.beam || st.beam2 || st.beamGap || st.pillar) {
     const e: Record<number, { dx: number; dy: number; k: number }> = {}
     // 보 둘 = 곁줄기 둘(ㅑ ㅕ ㅖ) 또는 걸침 둘(ㅒ, 두 기둥 사이)
     const side0 = stems.filter((s) => isJU(s) && s.name === '곁줄기'), bars = stems.filter((s) => isJU(s) && s.name === '걸침')
@@ -388,7 +405,7 @@ function personality(input: readonly Stem[], st: GlyphStyle): Stem[] {
         need = Math.max(need, h * 1.5 - dist)
       }
       if (need > 0) for (const { s, y } of ys) e[s.n].dy += (y < mid ? -1 : 1) * need / 2
-    } else if (st.beam) {
+    } else {
       for (const s of stems) if (isJU(s) && (s.name === '곁줄기' || s.name === '걸침')) e[s.n] = { dx: 0, dy: st.beam / U, k: 1 }
     }
     // 보가 기둥 끝을 넘지 않게(하니무스 12-15 「보 하나일 때 위아래 움직일 수 있는 폭이 좁다」 → 패드 한도는 넓히고 글자마다 여기서 막음):
@@ -414,22 +431,6 @@ function personality(input: readonly Stem[], st: GlyphStyle): Stem[] {
       if (shift) for (const k in e) e[k].dy += shift
     }
     if (Object.keys(e).length) stems = applyEdits(stems, e as StemEdits)
-  }
-  // 두 기둥 높이 대비(하니무스 12-15): 왼 기둥을 짧게, 맞춤은 따로
-  if (st.pillar) {
-    const ps = stems.filter((s) => isJU(s) && !s.closed && s.name === '기둥')
-    if (ps.length >= 2) {
-      const left = ps.reduce((a, b) => (meanX(b) < meanX(a) ? b : a))
-      stems = stems.map((s) => {
-        if (s !== left || s.closed) return s
-        const P = s.points as Vec[]
-        const y0 = Math.min(P[0][1], P[P.length - 1][1]), y1 = Math.max(P[0][1], P[P.length - 1][1])
-        // 높이 대비: 길이 × 몫만큼 짧게. 맞춤 a = 1이면 아래 끝 그대로(위에서 줄임), −1이면 위 끝 그대로, 0이면 가운데
-        const cut = (y1 - y0) * st.pillar, a = st.pillarAlign
-        const top = y0 + cut * (1 + a) / 2, bot = y1 - cut * (1 - a) / 2
-        return { ...s, points: P.map(([x, y]): Vec => [x, top + (y - y0) * (bot - top) / ((y1 - y0) || 1)]) }
-      })
-    }
   }
   // 쌍닿자 크기 비: ㄲ 묶음 전체 자리(왼 끝 · 오른 끝 · 바닥)는 그대로, 앞뒤 너비 몫만 바꿈(하니무스 12-15 「홀자가 작아지고 보통 글자와 비율 차이」).
   // 앞이 커지면 앞 너비 ×(1+d), 뒤는 남은 너비로. 높이는 작아지는 쪽만 같은 몫으로 줄이고 커지는 쪽은 원래 높이 그대로(바닥 붙듦)
@@ -831,4 +832,47 @@ function mpArea(mp: MultiPolygon): number {
   let A = 0
   for (const poly of mp) poly.forEach((ring, i) => { let a = 0; for (let j = 0; j < ring.length - 1; j++) a += ring[j][0] * ring[j + 1][1] - ring[j + 1][0] * ring[j][1]; A += (i === 0 ? 1 : -1) * Math.abs(a / 2) })
   return A
+}
+
+/** 점 p에서 꺾은선까지 거리 */
+function distToLine(p: Vec, line: readonly Vec[]): number {
+  let best = Infinity
+  for (let i = 0; i + 1 < line.length; i++) {
+    const [ax, ay] = line[i], [bx, by] = line[i + 1], dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy
+    const t = L ? Math.max(0, Math.min(1, ((p[0] - ax) * dx + (p[1] - ay) * dy) / L)) : 0
+    best = Math.min(best, Math.hypot(p[0] - ax - t * dx, p[1] - ay - t * dy))
+  }
+  return line.length === 1 ? Math.hypot(p[0] - line[0][0], p[1] - line[0][1]) : best
+}
+
+/**
+ * 획은 어떤 경우에도 안 사라짐(하니무스 12-15 「한이 힌으로」: 너비를 줄이면 ㅏ 곁줄기가 기둥 두께 안으로 숨었음).
+ * 홀자 곁줄기 · 짧은기둥처럼 한 끝은 다른 줄기에 닿고 한 끝은 열린 줄기: 열린 끝이 닿은 줄기 가장자리 밖으로 나온 길이가
+ * 원래(평균 글자)의 60% 또는 제 두께의 60% 가운데 작은 것보다 짧아지면, 열린 끝을 제 방향으로 그만큼 늘림 [임시]
+ */
+export function keepPoke(stems: readonly Stem[], orig: readonly Stem[]): Stem[] {
+  const poke = (s: Stem, all: readonly Stem[]): { d: number; at: 'head' | 'tail' } | null => {
+    if (s.closed || s.points.length < 2) return null
+    const at = s.rel.head !== null && s.rel.tail === null ? 'tail' : s.rel.tail !== null && s.rel.head === null ? 'head' : null
+    if (!at) return null
+    const p = all.find((o) => o.n === (at === 'tail' ? s.rel.head : s.rel.tail))
+    if (!p || p.closed) return null
+    const P = s.points as Vec[], end = at === 'tail' ? P[P.length - 1] : P[0], prev = at === 'tail' ? P[P.length - 2] : P[1]
+    const L = Math.hypot(end[0] - prev[0], end[1] - prev[1]) || 1, cap = at === 'tail' ? s.cap[1] : s.cap[0]
+    const tip: Vec = [end[0] + (end[0] - prev[0]) / L * cap, end[1] + (end[1] - prev[1]) / L * cap]
+    return { d: distToLine(tip, p.points as Vec[]) - halfT(p), at }
+  }
+  return stems.map((s) => {
+    if (s.closed || !isJU(s) || (s.name !== '곁줄기' && s.name !== '짧은기둥')) return s
+    const o = orig.find((x) => x.n === s.n)
+    const now = poke(s, stems), was = o && poke(o, orig)
+    if (!now || !was || was.d <= 0) return s
+    const want = 0.6 * Math.min(was.d, 2 * halfT(s))
+    if (now.d >= want) return s
+    const P = s.points.map((q): Vec => [q[0], q[1]])
+    const i = now.at === 'tail' ? P.length - 1 : 0, j = now.at === 'tail' ? P.length - 2 : 1
+    const L = Math.hypot(P[i][0] - P[j][0], P[i][1] - P[j][1]) || 1, add = want - now.d
+    P[i] = [P[i][0] + (P[i][0] - P[j][0]) / L * add, P[i][1] + (P[i][1] - P[j][1]) / L * add]
+    return { ...s, points: P }
+  })
 }
