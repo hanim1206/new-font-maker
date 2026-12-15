@@ -94,26 +94,24 @@ function balance(input: readonly Stem[], st: GlyphStyle): Stem[] {
     const ch = boxOf(stems.filter(isCH)), ju = boxOf(stems.filter((s) => s.tag.startsWith('JU')))
     if (ch && ju) {
       const k = st.cho
-      const side = ju.x1 - ch.x1 > 0.08, below = ju.y1 - ch.y1 > 0.08
-      const mixed = side && below && stems.some((s) => s.tag === 'JU_H0')
+      // 홀자 꼴: 가운데가 닿자 오른쪽이면 세로홀자, 닿자 아래면 가로홀자, ㅘ ㅝ ㅢ처럼 두 토막이면 섞임
+      const mixed = stems.some((s) => s.tag === 'JU_H0') && stems.some((s) => s.tag === 'JU_V0')
+      const side = mixed || (ju.x0 + ju.x1) / 2 > ch.x1, below = mixed || (ju.y0 + ju.y1) / 2 > ch.y1
+      if (!side && !below) return stems
       const cx = (ch.x0 + ch.x1) / 2, cy = (ch.y0 + ch.y1) / 2
       const half = 1 + (k - 1) / 2
-      let fc: (p: Vec) => Vec, fj: (p: Vec) => Vec
-      const ax = (b: number, R: number) => { const b2 = ch.x0 + (b - ch.x0) * k; const kk = (R - b2) / ((R - b) || 1); return (x: number) => R - (R - x) * kk }
-      const ay = (b: number, B: number) => { const b2 = ch.y0 + (b - ch.y0) * k; const kk = (B - b2) / ((B - b) || 1); return (y: number) => B - (B - y) * kk }
-      if (mixed) {
-        const gx = ax(ch.x1, ju.x1), gy = ay(ch.y1, ju.y1)
-        fc = ([x, y]) => [ch.x0 + (x - ch.x0) * k, ch.y0 + (y - ch.y0) * k]
-        fj = ([x, y]) => [gx(x), gy(y)]
-      } else if (side) {
-        const gx = ax(ch.x1, ju.x1)
-        fc = ([x, y]) => [ch.x0 + (x - ch.x0) * k, cy + (y - cy) * half]
-        fj = ([x, y]) => [gx(x), y]
-      } else if (below) {
-        const gy = ay(ch.y1, ju.y1)
-        fc = ([x, y]) => [cx + (x - cx) * half, ch.y0 + (y - ch.y0) * k]
-        fj = ([x, y]) => [x, gy(y)]
-      } else return stems
+      // 한 축 조각 옮김: 닿자 자리 [a0, b]는 닿자와 같이 k배, 홀자 자리 [b, R]은 남은 길이로. 이어져 있어 한 줄기가 경계를 넘어도 끊기지 않음
+      const pw = (a0: number, b: number, R: number) => {
+        const b2 = Math.min(a0 + (b - a0) * k, R - 0.3 * (R - b))
+        const kk = (R - b2) / ((R - b) || 1)
+        return (v: number) => v <= a0 ? v : v <= b ? a0 + (v - a0) * (b2 - a0) / ((b - a0) || 1) : v <= R ? R - (R - v) * kk : v
+      }
+      const gx = side ? pw(ch.x0, ch.x1, ju.x1) : (x: number) => x
+      const gy = below ? pw(ch.y0, ch.y1, ju.y1) : (y: number) => y
+      const fc: (p: Vec) => Vec = mixed ? ([x, y]) => [gx(x), gy(y)]
+        : side ? ([x, y]) => [gx(x), cy + (y - cy) * half]
+        : ([x, y]) => [cx + (x - cx) * half, gy(y)]
+      const fj: (p: Vec) => Vec = ([x, y]) => [gx(x), gy(y)]
       stems = stems.map((s) => isCH(s) ? mapPts(s, fc) : s.tag.startsWith('JU') ? mapPts(s, fj) : s)
     }
   }
