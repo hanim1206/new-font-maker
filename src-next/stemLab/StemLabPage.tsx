@@ -407,7 +407,7 @@ function GlyphEditor({ char, base, made, cuts, gap, look, edits, setEdit, sel, s
   const selStem = sel != null ? made.find((s) => s.n === sel) : undefined
   const line = (s: Stem) => s.points.map(([x, y], i) => `${i ? 'L' : 'M'}${(x * VIEW).toFixed(1)} ${(y * VIEW).toFixed(1)}`).join('') + (s.closed ? 'Z' : '')
   return <section className={styles.editor} aria-label={`「${char}」 고치기`} data-testid="stem-editor">
-    <div className={styles.editorHead}><strong>「{char}」</strong><span>줄기를 눌러 끌면 옮겨요</span></div>
+    <div className={styles.editorHead}><strong>「{char}」</strong></div>
     <svg ref={svg} viewBox={box.current} className={styles.editorPad} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onPointerDown={() => setSel(null)}>
       <path d={d} fill={EDIT_COLOR.foreground} fillRule="evenodd" opacity={0.85} />
       {selStem && <path d={line(selStem)} fill="none" stroke={EDIT_COLOR.editSelect} strokeWidth={14} strokeLinecap="round" strokeLinejoin="round" pointerEvents="none" />}
@@ -748,11 +748,11 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
             <ChoiceItem checked={scope === 'family'} onClick={() => setScope('family')} data-testid="stem-scope-family">{familyOf(openCho).join(' ')}</ChoiceItem>
           </ChoiceGroup>
         </Field>}
+        {/* 풀이 글 없음(하니무스 12-15 「이런 텍스트들 빼」): 줄기를 고르면 두께 막대만 */}
         {cur && sel != null
-          ? <Field label={`줄기 두께 · ${selStem?.name ?? ''}`} value={`${Math.round(cur.k * 100)}%`}>
+          && <Field label={`줄기 두께 · ${selStem?.name ?? ''}`} value={`${Math.round(cur.k * 100)}%`}>
             <LabRange onActive={setBusy} min={50} max={200} value={cur.k * 100} detents={[100]} onValue={(x) => setCurEdit(sel, { ...cur, k: x / 100 })} aria-label="줄기 두께" data-testid="stem-edit-thick" />
-          </Field>
-          : <p className={styles.paneNote}>글자에서 줄기를 누르세요</p>}
+          </Field>}
         <div className={styles.actions}>
           <Button onClick={closeGlyph} data-testid="stem-edit-close"><Check aria-hidden="true" />다 고쳤어요</Button>
         </div>
