@@ -208,3 +208,7 @@
 .alignRow { display: flex; justify-content: center; gap: 8px; }
 /* 문장 보기: 문장 상자 테두리 없음(하니무스 12-15) */
 .line { border: 0; }
+/* 홀자 칸: 왼쪽 맞춤 단추 세로 줄 + 큰 패드(하니무스 12-15) */
+.vowelRow { display: flex; align-items: center; gap: 6px; flex: 1; min-height: 0; }
+.alignCol { display: flex; flex-direction: column; justify-content: center; gap: 6px; }
+.vowelRow > svg { flex: 1; min-width: 0; max-width: none; height: 100%; max-height: 200px; }

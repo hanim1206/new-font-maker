@@ -313,14 +313,13 @@ const KNOBS: { id: keyof GlyphStyle; stage: 'tool' | 'form'; label: string; hint
   { id: 'pillarAlign', stage: 'form', label: '기둥 맞춤', hint: '짧은 기둥 맞춤', tid: 'pillar-align', min: -100, max: 100, step: 5, scale: 100, marks: [-100, 100], show: (v) => v <= -0.96 ? '위' : v >= 0.96 ? '아래' : Math.abs(v) < 0.04 ? '가운데' : `${Math.round(v * 100)}`, info: '짧아진 왼 기둥을 위(−100) · 가운데(0) · 아래(100) 중 어디에 맞출지예요. 두 기둥 대비가 0이면 바뀌지 않아요.', sample: '개' },
   { id: 'double', stage: 'form', label: '쌍닿자', hint: '쌍닿자 크기 · ㄲ ㄸ ㅃ ㅆ ㅉ(+ 앞이 큼 · − 뒤가 큼)', tid: 'double', min: -30, max: 30, step: 1, scale: 100, show: (v) => `${Math.round(v * 100) > 0 ? '+' : ''}${Math.round(v * 100)}%`, info: 'ㄲ ㄸ ㅃ ㅆ ㅉ에서 앞(+) · 뒤(−) 닿자 크기 몫을 바꿔요. 묶음 전체 자리는 그대로예요.', sample: '깨' },
 ]
-type Cat = 'pen' | 'brush' | 'split' | 'jong' | 'contrast' | 'texture' | 'whole' | 'vowel' | 'cut' | 'set' | 'stem'
+type Cat = 'pen' | 'ends' | 'brush' | 'split' | 'jong' | 'whole' | 'vowel' | 'cut' | 'set' | 'stem'
 /** 아래 판 왼쪽 세로 분류(하니무스 18:56 「세로로 분류 뎁스, 안으로 그 분류 막대」). 도구 = 붓에 딸린 것, 형태 = 글자 모양 */
 const CATS: { id: Cat; stage: 'tool' | 'form'; label: string; keys?: (keyof GlyphStyle)[] }[] = [
   // 도구는 쓰는 순서대로(하니무스 12-15 「의미 있는 순서로」): 펜을 고르고 → 손이 어떻게 움직이나 → 얼마나 눕혀 쓰나 → 굵기 대비 → 종이 · 잉크
-  { id: 'pen', stage: 'tool', label: '펜', keys: ['end', 'nib', 'nibAngle', 'sharp', 'corner', 'serif'] },
+  { id: 'pen', stage: 'tool', label: '펜', keys: ['end', 'nib', 'nibAngle', 'sharp', 'corner', 'contrast', 'rough', 'bleed'] },
+  { id: 'ends', stage: 'tool', label: '부리', keys: ['serif'] },
   { id: 'brush', stage: 'tool', label: '휨' },
-  { id: 'contrast', stage: 'tool', label: '획 대비', keys: ['contrast'] },
-  { id: 'texture', stage: 'tool', label: '질감', keys: ['rough', 'bleed'] },
   // 흰 선으로 깎기 = 지우개처럼 쓰는 도구(하니무스 12-15 「형태가 아니라 도구」)
   { id: 'cut', stage: 'tool', label: '틈' },
   // 형태는 자리별로 묶음(하니무스 12-15 「묶을 수 있는 애들은 더 묶어서」): 글자 전체 · 홀자 · 닿자 · 줄기 끝 · 조판
@@ -559,11 +558,11 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
     switch (id) {
       case 'brush': return source === 'mine' ? '내 획' : spectrumLabel(spec)
       case 'pen': return PENS.find((x) => x.id === penOf(st))?.label ?? ''
-      case 'texture': return st.rough || st.bleed ? `${Math.round(st.rough)} · ${Math.round(st.bleed)}` : '없음'
       case 'whole': return st.slant ? '바뀜' : knob('width')
       case 'vowel': return st.beam || st.beam2 || st.beamGap || st.pillar ? '바뀜' : '그대로'
       case 'jong': return knob('jong')
       case 'split': return st.splitX || st.splitY || st.cho !== 1 || st.ju !== 1 || st.jong !== 1 || st.choX || st.choY || st.waist || st.double ? '바뀜' : '그대로'
+      case 'ends': return SERIFS.find((e) => e.id === st.serif)?.label ?? ''
       case 'cut': return mode === 'cut' ? `${Math.round(gapU)}u` : '안 함'
       case 'set': return dots ? `${GRIDS.find((g) => g.id === gridKind)?.label} ${Math.round(dots)}u` : track || lead !== 1.3 ? '바뀜' : '그대로'
       case 'stem': return opened ? `「${opened.char}」` : ''
@@ -619,25 +618,38 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
           </Field>
         </div>}
       </>
-      case 'pen': return <>
-        <div className={styles.penTiles} role="radiogroup" aria-label="펜">
-          {PENS.map((x) => <Pressable key={x.id} role="radio" aria-checked={penOf(st) === x.id} className={styles.endTile} data-on={penOf(st) === x.id || undefined}
-            onClick={() => { if (st.nib) setLastNib(st.nib); setSt(withPen(st, x.id, st.nib || lastNib)) }} data-testid={`stem-pen-${x.id}`}>
-            <svg viewBox="0 0 80 48" aria-hidden="true"><path d={x.path} fill="currentColor" /></svg>
-            <span>{x.label}</span>
+      case 'pen': {
+        // 획 대비 · 질감은 펜 안(하니무스 12-15): 납작 촉은 촉이 곧 대비라 따로 막대 없음. 판 안 여러 쪽, 한 쪽씩 딱 걸림
+        const pen = penOf(st)
+        return <>
+          <div className={styles.snapPage} data-testid="stem-pen-page-1">
+            <div className={styles.penTiles} role="radiogroup" aria-label="펜">
+              {PENS.map((x) => <Pressable key={x.id} role="radio" aria-checked={pen === x.id} className={styles.endTile} data-on={pen === x.id || undefined}
+                onClick={() => { if (st.nib) setLastNib(st.nib); const next = withPen(st, x.id, st.nib || lastNib); setSt(x.id === 'nib' ? { ...next, contrast: 0 } : next) }} data-testid={`stem-pen-${x.id}`}>
+                <svg viewBox="0 0 80 48" aria-hidden="true"><path d={x.path} fill="currentColor" /></svg>
+                <span>{x.label}</span>
+              </Pressable>)}
+            </div>
+            {pen === 'pointed' && knobRange('sharp')}
+            {pen === 'nib' && <>{knobRange('nib')}{knobRange('nibAngle')}</>}
+            {pen !== 'nib' && pen !== 'pointed' && knobRange('contrast')}
+          </div>
+          {pen !== 'nib' && <div className={styles.snapPage} data-testid="stem-pen-page-2">
+            {pen === 'pointed' && knobRange('contrast')}
+            {knobRange('corner')}
+          </div>}
+          <div className={styles.snapPage} data-testid="stem-pen-page-texture">{knobRange('rough')}{knobRange('bleed')}</div>
+        </>
+      }
+      case 'ends': return <>
+        <div className={styles.penTiles} role="radiogroup" aria-label="부리">
+          {SERIFS.map((e) => <Pressable key={e.id} role="radio" aria-checked={st.serif === e.id} className={styles.endTile} data-on={st.serif === e.id || undefined}
+            onClick={() => setSt({ ...st, serif: e.id })} data-testid={`stem-serif-${e.id}`}>
+            <svg viewBox="0 0 72 48" aria-hidden="true"><path d={e.path} fill="currentColor" /></svg>
+            <span>{e.label}</span>
           </Pressable>)}
         </div>
-        {penOf(st) === 'pointed' && knobRange('sharp')}
-        {penOf(st) === 'nib' && <>{knobRange('nib')}{knobRange('nibAngle')}</>}
-        {penOf(st) !== 'nib' && knobRange('corner')}
-        <Field label="부리">
-          <ChoiceGroup variant="segment" aria-label="부리">
-            {SERIFS.map((e) => <ChoiceItem key={e.id} checked={st.serif === e.id} onClick={() => setSt({ ...st, serif: e.id })} data-testid={`stem-serif-${e.id}`}>{e.label}</ChoiceItem>)}
-          </ChoiceGroup>
-        </Field>
       </>
-      case 'texture': return <>{knobRange('rough')}{knobRange('bleed')}</>
-      case 'contrast': return knobRange(cat)
       case 'whole': return <>{knobRange('width')}{knobRange('slant')}</>
       case 'jong': return knobRange('jong')
       case 'split': return <>
@@ -666,13 +678,15 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
           <ChoiceItem checked={!vowelTwo} onClick={() => setVowelTwo(false)} data-testid="stem-vowel-one">ㅐ 보 하나</ChoiceItem>
           <ChoiceItem checked={vowelTwo} onClick={() => setVowelTwo(true)} data-testid="stem-vowel-two">ㅒ 보 둘</ChoiceItem>
         </ChoiceGroup>
-        <VowelPad two={vowelTwo} beam={vowelTwo ? st.beam2 : st.beam} gap={st.beamGap} pillar={st.pillar} align={st.pillarAlign} pMax={0.35} onActive={setBusy}
-          onChange={(v) => setSt(vowelTwo ? { ...st, beam2: v.beam, beamGap: v.gap, pillar: v.pillar, pillarAlign: v.align } : { ...st, beam: v.beam, pillar: v.pillar, pillarAlign: v.align })} />
+        <div className={styles.vowelRow}>
         {/* 짧은 기둥 한 번에 맞추기: 위 · 가운데 · 아래(길이는 그대로) */}
-        <div className={styles.alignRow} role="group" aria-label="짧은 기둥 맞춤">
+        <div className={styles.alignCol} role="group" aria-label="짧은 기둥 맞춤">
           {([[-1, '위 맞춤', AlignVerticalJustifyStart], [0, '가운데 맞춤', AlignVerticalJustifyCenter], [1, '아래 맞춤', AlignVerticalJustifyEnd]] as const).map(([a, label, Icon]) =>
             <Button key={a} variant={st.pillar && Math.abs(st.pillarAlign - a) < 0.05 ? 'secondary' : 'ghost'} size="icon" aria-label={label} aria-pressed={!!st.pillar && Math.abs(st.pillarAlign - a) < 0.05}
               onClick={() => setSt({ ...st, pillar: st.pillar || 0.15, pillarAlign: a })} data-testid={`stem-pillar-align-${a}`}><Icon aria-hidden="true" /></Button>)}
+        </div>
+        <VowelPad two={vowelTwo} beam={vowelTwo ? st.beam2 : st.beam} gap={st.beamGap} pillar={st.pillar} align={st.pillarAlign} pMax={0.35} onActive={setBusy}
+          onChange={(v) => setSt(vowelTwo ? { ...st, beam2: v.beam, beamGap: v.gap, pillar: v.pillar, pillarAlign: v.align } : { ...st, beam: v.beam, pillar: v.pillar, pillarAlign: v.align })} />
         </div>
       </>
       case 'cut': return <>
@@ -774,7 +788,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
           value={Math.max(0, cats.findIndex((c) => c.id === cat))} onValueChange={(i) => setCat(cats[i].id)} />
       </div>
       <div className={styles.pane} data-testid={`stem-pane-${cat}`}>
-        <div className={styles.paneBody} data-top={cat === 'pen' || cat === 'brush' || cat === 'cut' || cat === 'split' || cat === 'vowel' || undefined} data-tight={cat === 'split' || undefined}>{pane()}</div>
+        <div className={styles.paneBody} data-top={cat === 'pen' || cat === 'ends' || cat === 'brush' || cat === 'cut' || cat === 'split' || cat === 'vowel' || undefined} data-tight={cat === 'split' || cat === 'pen' || undefined}>{pane()}</div>
         <div className={styles.paneFoot}>
           <Button variant="ghost" size="sm" className={styles.reset} disabled={isDefault()} onClick={resetCat} data-testid="stem-cat-reset"><RotateCcw aria-hidden="true" />{catInfo?.label ?? ''} 처음으로</Button>
         </div>
