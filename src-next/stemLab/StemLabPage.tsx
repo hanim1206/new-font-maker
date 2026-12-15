@@ -552,6 +552,11 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
       const v = k.min + r() * (k.max - k.min), q = Math.round(v / k.step) * k.step
       ;(next as unknown as Record<string, number>)[k.id] = q / k.scale
     }
+    // 질감은 효과라 절반 넘게는 0, 나머지는 약하게
+    for (const id of ['rough', 'bleed'] as const) {
+      const k = KNOBS.find((x) => x.id === id)
+      if (k) (next as unknown as Record<string, number>)[id] = r() < 0.6 ? 0 : Math.round(r() * 0.4 * k.max / k.step) * k.step / k.scale
+    }
     next.splitX = Math.round((r() * 2 - 1) * 100) / 100
     next.splitY = Math.round((r() * 2 - 1) * 100) / 100
     next.beam2 = next.beam
@@ -559,7 +564,8 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
     next.serifHead = pick(['none', 'add', 'twist'] as const)
     next.serifTail = pick(['none', 'add', 'twist'] as const)
     setSt(next)
-    setSource('preset'); setSpec(Math.round(r() * SPECTRUM_MAX * 100) / 100); setSeed(Math.floor(r() * 1000))
+    setWeight(pick(WEIGHTS))
+    setSource('preset'); setSpec(r() < 0.5 ? 0 : Math.round(r() * SPECTRUM_MAX * 100) / 100); setSeed(Math.floor(r() * 1000))
     setTrack(Math.round(-100 + r() * 300)); setLead(Math.round(100 + r() * 100) / 100)
   }
   const glyphs = useMemo(() => [...text].map((char) => {
