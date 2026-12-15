@@ -298,7 +298,7 @@ const sameVal = (a: unknown, b: unknown) => Array.isArray(a) && Array.isArray(b)
  * 평균 글자 줄기 두께(u) 한 굵기 아래의 가장 얇은 줄기 ~ 한 굵기 위의 가장 두꺼운 줄기를 이 굵기 가운데값으로 나눈 몫.
  * 값은 stemLab/data/avg-*.json 줄기 두께(가운데 · 가장 얇은 · 가장 두꺼운)에서 잼.
  */
-const GAP_PCT0 = 40
+const GAP_PCT0 = 20
 const STEM_T: Record<number, [number, number, number]> = { 100: [30, 23, 35], 200: [41, 34, 49], 300: [52, 42, 62], 400: [68, 51, 82], 500: [81, 59, 99], 600: [92, 65, 114], 700: [104, 72, 129], 800: [116, 78, 144], 900: [135, 87, 176] }
 const pressBounds = (w: number): [number, number] => {
   const mid = STEM_T[w][0]
@@ -418,7 +418,7 @@ function GlyphEditor({ char, base, made, cuts, gap, look, edits, setEdit, sel, s
 }) {
   const drag = useRef<{ n: number; x: number; y: number; dx: number; dy: number; k: number } | null>(null)
   const svg = useRef<SVGSVGElement>(null)
-  const ink = useMemo(() => inkOf(made, cuts, gap, look), [made, cuts, gap, look])
+  const ink = useMemo(() => inkOf(made, cuts, gap, look, base), [made, cuts, gap, look, base])
   const d = useMemo(() => inkD(ink), [ink])
   // 끄는 동안은 칸을 그대로(손가락 아래 좌표가 밀리지 않게), 놓으면 넘친 만큼 넓힘
   const [dragging, setDragging] = useState(false)
