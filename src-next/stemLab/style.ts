@@ -486,6 +486,7 @@ export function roundCorners(ink: MultiPolygon, stems: readonly Stem[], corner: 
 export function nibEnds(ink: MultiPolygon, stems: readonly Stem[], nib: number, angleDeg: number, follow: number, skipHead: boolean, skipTail: boolean): MultiPolygon {
   if (!nib || !ink.length) return ink
   const phi0 = (angleDeg * Math.PI) / 180
+  const NIB_ANGLE0 = (PLAIN_STYLE.nibAngle * Math.PI) / 180
   const cut: MultiPolygon = [], add: MultiPolygon = []
   // 깎는 네모 안에 들어온 다른 줄기 잉크는 되살림(하니무스 12-15 「납작함 올리면 겹치는 부분이 하얗게」)
   const keep: MultiPolygon[] = []
@@ -506,10 +507,10 @@ export function nibEnds(ink: MultiPolygon, stems: readonly Stem[], nib: number, 
       const d: Vec = [(p[0] - P[ref][0]) / L, (p[1] - P[ref][1]) / L], n: Vec = [-d[1], d[0]]
       const E: Vec = [p[0] + d[0] * s.cap[end === 'head' ? 0 : 1], p[1] + d[1] * s.cap[end === 'head' ? 0 : 1]]
       const th = Math.atan2(-(p[1] - P[ref][1]) * (end === 'head' ? -1 : 1), (p[0] - P[ref][0]) * (end === 'head' ? -1 : 1))
-      const phi = phi0 + follow * (th - th0)
-      const u: Vec = [Math.cos(phi), -Math.sin(phi)]
-      const un = u[0] * n[0] + u[1] * n[1], ud = u[0] * d[0] + u[1] * d[1]
-      let k = Math.abs(un) < 1e-6 ? 1.5 * h : (h * ud) / un
+      // 끝 = 줄기에 직각인 면을 (촉 각도 − 처음 각도)만큼 돌린 면. 납작함은 끝 모양을 안 바꿈(하니무스 12-15 「네모에서 납작함 80%면 끝이 대각선으로 뾰족해짐」)
+      const rot = phi0 - NIB_ANGLE0 + follow * (th - th0)
+      if (Math.abs(rot) < 1e-3) continue
+      let k = Math.abs(Math.cos(rot)) < 1e-6 ? 1.5 * h : h * Math.tan(rot)
       k = Math.max(-1.5 * h, Math.min(1.5 * h, k))
       const m = Math.abs(k) + 0.004
       const at = (a: number, b: number): Vec => [E[0] + d[0] * a + n[0] * b, E[1] + d[1] * a + n[1] * b]

@@ -298,7 +298,7 @@ const sameVal = (a: unknown, b: unknown) => Array.isArray(a) && Array.isArray(b)
  * 평균 글자 줄기 두께(u) 한 굵기 아래의 가장 얇은 줄기 ~ 한 굵기 위의 가장 두꺼운 줄기를 이 굵기 가운데값으로 나눈 몫.
  * 값은 stemLab/data/avg-*.json 줄기 두께(가운데 · 가장 얇은 · 가장 두꺼운)에서 잼.
  */
-const GAP_PCT0 = 30
+const GAP_PCT0 = 40
 const STEM_T: Record<number, [number, number, number]> = { 100: [30, 23, 35], 200: [41, 34, 49], 300: [52, 42, 62], 400: [68, 51, 82], 500: [81, 59, 99], 600: [92, 65, 114], 700: [104, 72, 129], 800: [116, 78, 144], 900: [135, 87, 176] }
 const pressBounds = (w: number): [number, number] => {
   const mid = STEM_T[w][0]
@@ -477,12 +477,12 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
   // 처음은 곧은 기본 붓(하니무스 12-15 「기본은 내 획 말고 곧은 획」)
   const [source, setSource] = useState<Source>('preset')
   const thick = 100
-  // 틈 = 이 굵기 줄기 두께(가운데값)에 대한 몫(하니무스 12-15 「두께 기준으로」: 900에서 틈이 너무 커져 다른 줄기를 없애지 않게). 처음 30% · 범위 0~60% [임시]
+  // 틈 = 이 굵기 가장 얇은 줄기 두께에 대한 몫(하니무스 12-15 「가장 얇은 획 기준」)(하니무스 12-15 「두께 기준으로」: 900에서 틈이 너무 커져 다른 줄기를 없애지 않게). 처음 30% · 범위 0~60% [임시]
   const [gapPct, setGapPct] = useState(GAP_PCT0)
-  const gapU = (gapPct / 100) * STEM_T[weight][0] * (thick / 100)
+  const gapU = (gapPct / 100) * STEM_T[weight][1] * (thick / 100)
   const mode: TouchMode = 'keep'
   /** 자소 사이 틈 방식(맨 마지막 후보정): 끔 · 흰 선 · 최소 틈 */
-  const [space, setSpace] = useState<GapMode>('off')
+  const [space, setSpace] = useState<GapMode>('on') // 틈은 켠 게 처음(하니무스 12-15)
   const [avg, setAvg] = useState<Map<string, Stem[]> | null>(null)
   useEffect(() => {
     let live = true
@@ -635,7 +635,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
   /** 이 항목이 처음 값인가 */
   const isDefault = (id: Item): boolean => {
     if (id === 'brush') return source === 'preset' && spec === 0 && seed === 0 && mineK === 1
-    if (id === 'gap') return space === 'off' && gapPct === GAP_PCT0
+    if (id === 'gap') return space === 'on' && gapPct === GAP_PCT0
     if (id === 'track') return track === 0
     if (id === 'lead') return lead === 1.3
     if (id === 'grid') return dots === 0 && dotStep === 50
@@ -649,7 +649,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
     if (item === 'lead') { setLead(1.3); return next }
     if (item === 'grid') { setDots(0); setDotStep(50); setGridKind('square'); setSnap(1); return next }
     if (item === 'stem') { clearCurEdits(); setSel(null); return next }
-    if (item === 'gap') { setSpace('off'); setGapPct(GAP_PCT0); return next }
+    if (item === 'gap') { setSpace('on'); setGapPct(GAP_PCT0); return next }
     const out = { ...next }
     if (item === 'press') { setPressPtsAll({ press: FLAT_PTS, pressV: FLAT_PTS, pressO: FLAT_PTS }); return { ...out, press: FLAT_PRESS, pressV: FLAT_PRESS, pressO: FLAT_PRESS } }
     for (const k of ITEMS.find((x) => x.id === item)?.keys ?? []) (out as Record<string, unknown>)[k] = PLAIN_STYLE[k]

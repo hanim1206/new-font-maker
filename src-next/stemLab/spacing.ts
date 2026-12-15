@@ -31,10 +31,12 @@ export function jamoGroups(stems: readonly Stem[]): Stem[][] {
  * 흰 선 앞뒤(누가 그대로 남고 누가 깎이나). 하니무스가 짝마다 정함(12-15 「뭐가 앞으로 가야 될지 내가 한번 정해 볼게」),
  * 표에 없는 짝은 필순(먼저 쓴 자소가 앞). 새 규칙은 이 표에 한 줄 더하면 된다.
  */
-export type JamoKind = 'cho' | 'vowelH' | 'vowelV' | 'jong'
+export type JamoKind = 'cho' | 'vowelH' | 'vowelV' | 'vowelMix' | 'jong'
 export const FRONT_RULES: { front: JamoKind; back: JamoKind; why: string }[] = [
-  // 하니무스 12-15(「가로 홀자가 위」를 뒤집음, 도 · 토를 보고): 닿자와 가로 홀자(ㅗ ㅛ ㅜ ㅠ ㅡ, 섞임 홀자의 가로 쪽 포함)가 만나면 닿자가 앞, 가로 홀자가 깎임
+  // 하니무스 12-15(「가로 홀자가 위」를 뒤집음, 도 · 토를 보고): 닿자와 가로 홀자(ㅗ ㅛ ㅜ ㅠ ㅡ)가 만나면 닿자가 앞, 가로 홀자가 깎임
   { front: 'cho', back: 'vowelH', why: '닿자 · 가로 홀자 → 닿자가 앞' },
+  // 하니무스 12-15: 닿자 · 섞임 홀자(ㅘ ㅝ ㅟ ㅢ …)는 닿자가 뒤(깎이는 쪽)
+  { front: 'vowelMix', back: 'cho', why: '닿자 · 섞임 홀자 → 섞임 홀자가 앞' },
 ]
 const lenOfPts = (P: readonly Vec[]) => { let L = 0; for (let i = 1; i < P.length; i++) L += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); return L }
 /** 자소 묶음이 무엇인지(여럿일 수 있음: 섞임 홀자 = 가로 · 세로 둘 다) */
@@ -44,8 +46,8 @@ export function kindsOf(g: readonly Stem[]): Set<JamoKind> {
   if (tag.startsWith('CH')) k.add('cho')
   else if (tag.startsWith('JO')) k.add('jong')
   else if (tag.startsWith('JU')) {
-    if (g.some((s) => s.tag.startsWith('JU_H'))) k.add('vowelH')
-    if (g.some((s) => s.tag.startsWith('JU_V'))) k.add('vowelV')
+    const h = g.some((s) => s.tag.startsWith('JU_H')), v = g.some((s) => s.tag.startsWith('JU_V'))
+    if (h && v) k.add('vowelMix'); else if (h) k.add('vowelH'); else if (v) k.add('vowelV')
     if (!k.size) {
       // 홑 홀자: 가장 긴 가로 줄기가 가장 긴 세로 줄기보다 길면 가로 홀자(ㅗ ㅜ ㅡ), 아니면 세로 홀자(ㅏ ㅣ)
       let hx = 0, vy = 0
