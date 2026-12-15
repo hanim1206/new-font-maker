@@ -10,17 +10,21 @@ import type { Stem } from './types'
  */
 export type TouchMode = 'keep' | 'cut' | 'shorten'
 
-/** [앞선 줄기 번호, 비키는 줄기 번호] */
-export type Cut = [number, number]
+/** [앞선 줄기 번호, 비키는 줄기 번호, (있으면) 이 자리 틈] */
+export type Cut = [number, number] | [number, number, number]
 
-const rank = (tag: string) => (tag.startsWith('JU') ? 2 : tag.startsWith('CH') ? 1 : 0)
+/** 앞에 오는(안 깎이는) 자소: 'vowel' = 홀자 > 첫닿자 > 받침, 'cons' = 첫닿자 > 받침 > 홀자(하니무스 12-15 「닿자가 앞인 경우도」) */
+export type Front = 'vowel' | 'cons'
+const rank = (tag: string, front: Front = 'vowel') => front === 'cons'
+  ? (tag.startsWith('CH') ? 2 : tag.startsWith('JU') ? 0 : 1)
+  : (tag.startsWith('JU') ? 2 : tag.startsWith('CH') ? 1 : 0)
 
 const linked = (a: Stem, b: Stem) =>
   (!a.closed && (a.rel.head === b.n || a.rel.tail === b.n)) || (!b.closed && (b.rel.head === a.n || b.rel.tail === a.n))
 
 /** 비키는 쪽이 뒤에 오게 두 줄기 차례를 정한다 */
-function order(a: Stem, b: Stem): [Stem, Stem] {
-  const ra = rank(a.tag), rb = rank(b.tag)
+function order(a: Stem, b: Stem, front: Front = 'vowel'): [Stem, Stem] {
+  const ra = rank(a.tag, front), rb = rank(b.tag, front)
   if (ra !== rb) return ra > rb ? [a, b] : [b, a]
   return a.n < b.n ? [a, b] : [b, a]
 }
@@ -57,14 +61,14 @@ function shortenEnd(lead: Stem, s: Stem, gap: number, all: readonly Stem[]): Ste
   return null
 }
 
-export function resolveTouches(stems: readonly Stem[], gap: number, mode: TouchMode): { stems: Stem[]; cuts: Cut[] } {
+export function resolveTouches(stems: readonly Stem[], gap: number, mode: TouchMode, front: Front = 'vowel'): { stems: Stem[]; cuts: Cut[] } {
   const out = [...stems]
   const cuts: Cut[] = []
   if (mode === 'keep') return { stems: out, cuts }
   const at = new Map(stems.map((s, i) => [s.n, i]))
   for (let i = 0; i < stems.length; i++) for (let j = i + 1; j < stems.length; j++) {
     if (linked(stems[i], stems[j])) continue
-    const [lead0, back0] = order(out[i], out[j])
+    const [lead0, back0] = order(out[i], out[j], front)
     if (inkGap(lead0, back0) >= gap) continue
     if (mode === 'shorten') {
       const t = shortenEnd(lead0, back0, gap, out)
@@ -73,4 +77,36 @@ export function resolveTouches(stems: readonly Stem[], gap: number, mode: TouchM
     cuts.push([lead0.n, back0.n])
   }
   return { stems: out, cuts }
+}
+
+/** 원래 디자인(ref)에서 붙어 있던 짝인가: 안 이어진 두 줄기 잉크 틈이 4u 아래 */
+export const TOUCH0 = 0.004
+
+/**
+ * 최소 틈(하니무스 12-15 「진짜 닿을 만한 상황에서만」): 원래 디자인(ref)에서 떨어져 있던 안 이어진 두 줄기가
+ * 굵기 · 레이아웃 · 휨 때문에 min(최소 틈, 원래 틈)보다 가까워졌을 때만, 비키는 줄기를 그 틈만큼 깎는다.
+ * 원래 붙어 있던 짝(흰 선 몫) · 이어진 줄기(ㅐ 보와 기둥처럼 설계로 만나는 곳)는 건드리지 않는다.
+ */
+export function minGapCuts(stems: readonly Stem[], ref: readonly Stem[], minGap: number): Cut[] {
+  if (minGap <= 0) return []
+  const refOf = new Map(ref.map((s) => [s.n, s]))
+  const cuts: Cut[] = []
+  for (let i = 0; i < stems.length; i++) for (let j = i + 1; j < stems.length; j++) {
+    const a = stems[i], b = stems[j]
+    if (linked(a, b)) continue
+    const ra = refOf.get(a.n), rb = refOf.get(b.n)
+    const g0 = ra && rb ? inkGap(ra, rb) : Infinity
+    if (g0 < TOUCH0) continue
+    const want = Math.min(minGap, g0)
+    if (inkGap(a, b) >= want - 0.0005) continue
+    const [lead, back] = order(a, b)
+    cuts.push([lead.n, back.n, want])
+  }
+  return cuts
+}
+
+/** 원래 붙어 있던 짝만 남긴다(흰 선은 원래 디자인에서 붙은 자소에만) */
+export function originalTouches(cuts: readonly Cut[], ref: readonly Stem[]): Cut[] {
+  const refOf = new Map(ref.map((s) => [s.n, s]))
+  return cuts.filter(([a, b]) => { const ra = refOf.get(a), rb = refOf.get(b); return !!ra && !!rb && inkGap(ra, rb) < TOUCH0 })
 }

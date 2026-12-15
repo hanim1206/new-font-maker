@@ -317,7 +317,7 @@ export interface DrawOptions {
   /** 모서리를 띠 겹침으로 잇는다(줄기 시험판). 끄면 P1 다시 그리기와 똑같다 */
   joins?: boolean
   /** [앞선 줄기, 깎이는 줄기]: 앞선 줄기 잉크를 gap만큼 부풀려 깎는다(만나는 자리 흰 선, touch.ts) */
-  cuts?: [number, number][]
+  cuts?: ([number, number] | [number, number, number])[]
   gap?: number
   /** 열린 끝을 둥글게(줄기 시험판 「획 끝」) */
   round?: boolean
@@ -346,10 +346,10 @@ export function drawStems(stems: Stem[], options: DrawOptions = {}): StemInk {
     if (s.points.length < 2) continue
     perStem.set(s.n, s.closed ? ringStem(s) : openStem(s, stems, half, skip, options.joins === true, options.round === true))
   }
-  for (const [a, b] of options.cuts ?? []) {
+  for (const [a, b, g] of options.cuts ?? []) {
     const lead = perStem.get(a), back = perStem.get(b)
     if (!lead?.length || !back?.length) continue
-    perStem.set(b, difference(back, grow(lead, options.gap ?? 0)))
+    perStem.set(b, difference(back, grow(lead, g ?? options.gap ?? 0)))
   }
   const all = [...perStem.values(), ...patches.map((p) => [p] as MultiPolygon)].filter((g) => g.length)
   return { ink: all.length ? union(all[0], ...all.slice(1)) : [], perStem }

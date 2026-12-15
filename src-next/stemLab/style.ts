@@ -1,6 +1,6 @@
 import { EndType, JoinType, inflatePathsD } from 'clipper2-ts'
 import type { MultiPolygon } from '../../src/services/polygonBoolean'
-import { difference, union } from '../../src/services/polygonBoolean'
+import { union } from '../../src/services/polygonBoolean'
 import type { Stem } from '../stemEngine/types'
 import { applyEdits, type StemEdits } from './editStems'
 import { applyWaist } from './waist'
@@ -375,74 +375,3 @@ export function roundCorners(ink: MultiPolygon, stems: readonly Stem[], corner: 
 
 
 
-/**
- * 안쪽 모서리 파기(잉크 트랩, 하니무스 12-15 「세 번째 거」): 굵어져 획이 만나는 안쪽 모서리를 쐐기로 살짝 판다.
- * 두 줄기 이상이 만나 잉크 쪽으로 오목한 모서리(흰 쪽 각 20~140°)를 찾아, 흰 쪽 이등분선 반대로 깊이 d만큼 세모를 뺀다.
- * d = 세기 × 0.45 × 평균 두께 × min(1, 평균 두께 / 120u) — 굵을수록 깊다 [임시].
- */
-export function inkTrap(ink: MultiPolygon, stems: readonly Stem[], trap: number): MultiPolygon {
-  if (trap <= 0 || !ink.length || !stems.length) return ink
-  const ts = stems.map((s) => s.closed ? s.thickness.reduce((a, b) => a + b, 0) / Math.max(1, s.thickness.length) : s.thickness)
-  const mean = ts.reduce((a, b) => a + b, 0) / ts.length
-  const d = trap * 0.45 * mean * Math.min(1, mean / 0.12)
-  if (!(d > 0.002)) return ink
-  const probe = Math.max(0.01, d * 0.5)
-  // 두 줄기 이상이 만나는 자리만(ㅇ 속공간 끝처럼 줄기 하나의 굽은 곳은 파지 않음)
-  const near = (v: Vec, s: Stem) => {
-    const half = s.closed ? Math.max(...s.thickness, s.ring?.tx ?? 0, s.ring?.ty ?? 0) / 2 : Math.max(s.thickness, ...(s.widths ?? [])) / 2
-    const P = s.points, m = s.closed ? P.length : P.length - 1
-    for (let k = 0; k < m; k++) {
-      const a = P[k], b = P[(k + 1) % P.length], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1
-      const t = Math.max(0, Math.min(1, ((v[0] - a[0]) * dx + (v[1] - a[1]) * dy) / L2))
-      if (Math.hypot(v[0] - a[0] - t * dx, v[1] - a[1] - t * dy) <= half + 0.012) return true
-    }
-    return false
-  }
-  const isJoin = (v: Vec) => { let c = 0; for (const s of stems) if (near(v, s) && ++c >= 2) return true; return false }
-  const notches: Vec[][] = []
-  for (const poly of ink) poly.forEach((raw, ri) => {
-    const ring = (raw.length > 1 && raw[0][0] === raw[raw.length - 1][0] && raw[0][1] === raw[raw.length - 1][1] ? raw.slice(0, -1) : raw) as Vec[]
-    const n = ring.length
-    if (n < 4) return
-    let area = 0
-    for (let i = 0; i < n; i++) { const a = ring[i], b = ring[(i + 1) % n]; area += a[0] * b[1] - b[0] * a[1] }
-    const sgn = Math.sign(area) * (ri === 0 ? 1 : -1)
-    // 둘레를 따라 dist만큼 간 점
-    const walk = (i: number, dir: 1 | -1, dist: number): Vec => {
-      let p = ring[i], left = dist
-      for (let k = 1; k < n; k++) {
-        const q = ring[(i + dir * k + n * 4) % n], L = Math.hypot(q[0] - p[0], q[1] - p[1])
-        if (L >= left) return [p[0] + ((q[0] - p[0]) * left) / L, p[1] + ((q[1] - p[1]) * left) / L]
-        left -= L; p = q
-      }
-      return p
-    }
-    const cand: { i: number; th: number }[] = []
-    for (let i = 0; i < n; i++) {
-      const v = ring[i], a = walk(i, -1, probe), b = walk(i, 1, probe)
-      const cross = (v[0] - a[0]) * (b[1] - v[1]) - (v[1] - a[1]) * (b[0] - v[0])
-      if (Math.sign(cross) === sgn || cross === 0) continue // 잉크 쪽으로 볼록 = 바깥 모서리
-      const e1 = [a[0] - v[0], a[1] - v[1]], e2 = [b[0] - v[0], b[1] - v[1]]
-      const th = Math.acos(Math.max(-1, Math.min(1, (e1[0] * e2[0] + e1[1] * e2[1]) / (Math.hypot(...e1) * Math.hypot(...e2) || 1))))
-      if (th > (20 * Math.PI) / 180 && th < (140 * Math.PI) / 180 && isJoin(v)) cand.push({ i, th })
-    }
-    // 같은 모서리에서 하나만(가장 뾰족한 점)
-    cand.sort((x, y) => x.th - y.th)
-    const taken: Vec[] = []
-    for (const { i } of cand) {
-      const v = ring[i]
-      if (taken.some((t) => Math.hypot(t[0] - v[0], t[1] - v[1]) < probe * 1.5)) continue
-      taken.push(v)
-      const w = d * 0.55
-      const p1 = walk(i, -1, w), p2 = walk(i, 1, w)
-      const bx = (p1[0] - v[0]) / w + (p2[0] - v[0]) / w, by = (p1[1] - v[1]) / w + (p2[1] - v[1]) / w
-      const bl = Math.hypot(bx, by) || 1
-      const ux = bx / bl, uy = by / bl // 흰 쪽
-      notches.push([[v[0] + ux * 0.002, v[1] + uy * 0.002], p1, [v[0] - ux * d, v[1] - uy * d], p2])
-    }
-  })
-  if (!notches.length) return ink
-  const polys = notches.map((r): MultiPolygon => [[[...r, r[0]]]])
-  const cut = union(polys[0], ...polys.slice(1))
-  return difference(ink, cut)
-}

@@ -132,8 +132,8 @@
 /* 설명 창: 자리에서 살짝 나타나기만(커지며 비스듬히 오는 움직임 없이, 하니무스 12-15) */
 @keyframes stemFadeIn { from { opacity: 0; } to { opacity: 1; } }
 @keyframes stemFadeOut { from { opacity: 1; } to { opacity: 0; } }
-.infoDialog.infoDialog[data-state=open] { animation: stemFadeIn .16s ease-out; }
-.infoDialog.infoDialog[data-state=closed] { animation: stemFadeOut .12s ease-in; }
+.infoDialog.infoDialog[data-state=open], .drawDialog.drawDialog[data-state=open] { animation: stemFadeIn .16s ease-out; }
+.infoDialog.infoDialog[data-state=closed], .drawDialog.drawDialog[data-state=closed] { animation: stemFadeOut .12s ease-in; }
 /* 막대 이름은 한 줄 */
 .knobLabel { white-space: nowrap; }
 /* 고르기 그림이 있는 판은 위에 고정(고른 것에 따라 아래 막대 수가 바뀌어도 그림 자리는 그대로, 하니무스 12-15) */
