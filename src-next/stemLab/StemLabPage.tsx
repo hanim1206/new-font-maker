@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
-import { AlignLeft, AlignVerticalJustifyCenter, ArrowLeftRight, ArrowUpDown, ChevronLeft, AlignVerticalJustifyEnd, Shuffle, AlignVerticalJustifyStart, Check, Dices, Info, LayoutGrid, PenLine, RotateCcw, Type } from 'lucide-react'
+import { AlignLeft, AlignVerticalJustifyCenter, ArrowLeftRight, ArrowUpDown, ChevronLeft, AlignVerticalJustifyEnd, Shuffle, AlignVerticalJustifyStart, Check, Copy, Dices, Info, LayoutGrid, PenLine, RotateCcw, Type } from 'lucide-react'
 import type { PenPoint } from '../../src/services/penStrokeFit'
 import type { MultiPolygon } from '../../src/services/polygonBoolean'
 import { pointsToSvgD } from '../../src/utils/pathUtils'
@@ -563,7 +563,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
     const some = (p: number, ids: string[]) => { if (r() < p) ids.forEach(far) }
     const fp = g ? 1 : 0.5 // 개성은 형태를 덜
     // 효과 큰 무리: 자주 · 크게
-    some(0.7 * fp, ['width']); some(0.5 * fp, ['slant'])
+    some(0.7 * fp, ['width']); if (r() < 0.2) n.slant = Math.round((r() < 0.5 ? -1 : 1) * (2 + r() * 4)) // 기울기는 가끔 · 작게(하니무스 12-15)
     if (r() < 0.6 * fp) { next.splitX = Math.round((r() < 0.5 ? -1 : 1) * (0.5 + r() * 0.5) * 100) / 100 }
     if (r() < 0.6 * fp) { next.splitY = Math.round((r() < 0.5 ? -1 : 1) * (0.5 + r() * 0.5) * 100) / 100 }
     // 고딕: 네모 펜 · 대비 조금만. 개성: 펜을 크게
@@ -588,6 +588,45 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
     setWeight(pick(WEIGHTS))
     setSource('preset'); setSpec(g || r() < 0.25 ? 0 : Math.round((0.4 + r() * 0.6) * SPECTRUM_MAX * 100) / 100); setSeed(Math.floor(r() * 1000))
     setTrack(!g && r() < 0.6 ? 0 : Math.round(-100 + r() * 300)); setLead(!g && r() < 0.6 ? 1.3 : Math.round(100 + r() * 100) / 100)
+  }
+  // 실험실 「값 복사」(하니무스 12-15): 문장 + 굵기 + 모든 값을 한 덩어리 글로. 채팅에 붙이면 그대로 다시 그려 볼 수 있게.
+  // 거꾸로 글자 넣기 칸에 이 글을 붙여 넣으면 값을 불러옴. 직접 그은 획은 담지 않음
+  const [copied, setCopied] = useState(false)
+  const snapshot = () => JSON.stringify({ stemLab: 1, text, weight, st: { ...st, press: undefined, pressV: undefined, pressO: undefined }, pressPts, source, spec, seed, mineK, gapPct, space, gridKind, snap, track, lead, edits, vowelTwo })
+  const copyAll = () => {
+    const t = snapshot()
+    const done = () => { setCopied(true); window.setTimeout(() => setCopied(false), 1500) }
+    const fallback = () => {
+      const a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select()
+      try { document.execCommand('copy') } finally { a.remove() }
+      done()
+    }
+    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(t).then(done, fallback)
+    else fallback()
+  }
+  const loadSnapshot = (raw: string) => {
+    try {
+      const v = JSON.parse(raw) as Record<string, unknown>
+      if (v.stemLab !== 1) return false
+      if (typeof v.text === 'string') setText(v.text)
+      if (WEIGHTS.includes(v.weight as Weight)) setWeight(v.weight as Weight)
+      const pp = (v.pressPts ?? pressPts) as Record<PressKind, PressPt[]>
+      setPressPtsAll(pp)
+      setSt({ ...PLAIN_STYLE, ...(v.st as Partial<GlyphStyle>), ...pressOf(pp) })
+      if (v.source === 'preset' || v.source === 'mine') setSource(v.source)
+      if (typeof v.spec === 'number') setSpec(v.spec)
+      if (typeof v.seed === 'number') setSeed(v.seed)
+      if (typeof v.mineK === 'number') setMineK(v.mineK)
+      if (typeof v.gapPct === 'number') setGapPct(v.gapPct)
+      if (v.space) setSpace(v.space as GapMode)
+      if (v.gridKind) setGridKind(v.gridKind as GridKind)
+      if (typeof v.snap === 'number') setSnap(v.snap)
+      if (typeof v.track === 'number') setTrack(v.track)
+      if (typeof v.lead === 'number') setLead(v.lead)
+      if (v.edits) setEditsAll(v.edits as Record<string, StemEdits>)
+      if (typeof v.vowelTwo === 'boolean') setVowelTwo(v.vowelTwo)
+      return true
+    } catch { return false }
   }
   const glyphs = useMemo(() => [...text].map((char) => {
     if (!char.trim()) return { char, space: true as const }
@@ -883,10 +922,11 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
     <div className={styles.previewWrap}>
     {/* 보기 조작은 미리보기 모서리 작은 아이콘(하니무스 12-15 「한 줄을 늘 차지할 필요 없다」), 글자 넣기는 누를 때만 펼침 */}
     {!opened && <div className={styles.viewTools} data-testid="stem-view-tools">
-      {typing && <Input autoFocus value={text} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') setTyping(false) }} aria-label="글자 넣기" className={styles.textInput} data-testid="stem-text" />}
+      {typing && <Input autoFocus value={text} onChange={(event) => { const t = event.target.value; if (t.trimStart().startsWith('{') && loadSnapshot(t)) { setTyping(false); return } setText(t) }} onKeyDown={(event) => { if (event.key === 'Enter') setTyping(false) }} aria-label="글자 넣기" className={styles.textInput} data-testid="stem-text" />}
       <Button variant={typing ? 'default' : 'outline'} size="icon" onClick={() => setTyping((t) => !t)} aria-label={typing ? '글자 넣기 닫기' : '글자 넣기'} aria-pressed={typing} data-testid="stem-text-open">{typing ? <Check aria-hidden="true" /> : <Type aria-hidden="true" />}</Button>
       <Button variant="outline" size="icon" onClick={() => setText(rollSentence(avg ? (c) => avg.has(c) : undefined))} aria-label="다른 문장" data-testid="stem-text-dice"><Dices aria-hidden="true" /></Button>
       <Button variant="outline" size="icon" onClick={() => setView(view === 'cells' ? 'line' : 'cells')} aria-label={view === 'cells' ? '문장으로 보기' : '칸으로 보기'} data-testid={view === 'cells' ? 'stem-view-line' : 'stem-view-cells'}>{view === 'cells' ? <AlignLeft aria-hidden="true" /> : <LayoutGrid aria-hidden="true" />}</Button>
+      <Button variant={copied ? 'default' : 'outline'} size="icon" onClick={copyAll} aria-label="값 복사" data-testid="stem-copy">{copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}</Button>
     </div>}
     <div className={styles.preview}>
 
