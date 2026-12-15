@@ -37,8 +37,9 @@ export const FRONT_RULES: { front: JamoKind; back: JamoKind; why: string }[] = [
   // 바닥이 막힌 닿자(ㄴ ㄷ ㄹ ㅁ ㅂ ㅇ ㅌ ㅍ ㅎ)는 닿자가 앞, 바닥이 뚫린 닿자(ㄱ ㅋ ㅅ ㅈ ㅊ, 획이 아래로 뻗음)는 홀자가 앞
   { front: 'choShut', back: 'vowelH', why: '바닥 막힌 닿자 · 가로 홀자 → 닿자가 앞' },
   { front: 'vowelH', back: 'choOpen', why: '바닥 뚫린 닿자 · 가로 홀자 → 홀자가 앞' },
-  // 하니무스 12-15: 닿자 · 섞임 홀자(ㅘ ㅝ ㅟ ㅢ …)는 닿자가 뒤(깎이는 쪽)
-  { front: 'vowelMix', back: 'cho', why: '닿자 · 섞임 홀자 → 섞임 홀자가 앞' },
+  // 하니무스 12-15: 닿자 · 섞임 홀자(ㅘ ㅝ ㅟ ㅢ …)도 아래 가로 쪽과 닿는 곳은 같은 바닥 규칙
+  { front: 'choShut', back: 'vowelMix', why: '바닥 막힌 닿자 · 섞임 홀자 → 닿자가 앞' },
+  { front: 'vowelMix', back: 'choOpen', why: '바닥 뚫린 닿자 · 섞임 홀자 → 홀자가 앞' },
 ]
 const lenOfPts = (P: readonly Vec[]) => { let L = 0; for (let i = 1; i < P.length; i++) L += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); return L }
 /** 닿자 바닥이 막혔나: 고리가 바닥에 닿거나, 바닥 가까이(두께 1.5배 안)에 가로 줄기가 있으면 막힘(ㄴ ㄷ ㄹ ㅁ ㅂ ㅇ ㅌ ㅍ ㅎ) */
