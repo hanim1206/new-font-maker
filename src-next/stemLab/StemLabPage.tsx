@@ -329,7 +329,7 @@ const CATS: { id: Cat; stage: 'tool' | 'form'; label: string; keys?: (keyof Glyp
   // 자소 나눔 네모 패드(하니무스 12-15 「엮인 네모 하나」): 가로 닿자↔홀자 · 세로 위↔받침
   { id: 'split', stage: 'form', label: '자소', keys: ['splitX', 'splitY', 'cho', 'ju', 'jong', 'choX', 'choY', 'waist', 'double'] },
   // 막대 넷은 한 판에 안 들어가 쌍닿자는 따로(판 높이 고정)
-  { id: 'vowel', stage: 'form', label: '홀자', keys: ['beam', 'pillar', 'pillarAlign'] },
+  { id: 'vowel', stage: 'form', label: '홀자', keys: ['beam', 'beam2', 'beamGap', 'pillar', 'pillarAlign'] },
   { id: 'set', stage: 'form', label: '보기' },
   // 바탕 점 격자(하니무스 12-15 「배경 도트부터」). 나중에 동그라미 · 사선 바탕 + 붙기 세기 막대
   // 글자를 눌렀을 때만 맨 끝에(앞 분류 자리가 밀리지 않게)
@@ -416,6 +416,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
   const [snap, setSnap] = useState(1)
   const gridLook = useMemo(() => ({ kind: gridKind, k: snap }), [gridKind, snap])
   const [splitLock, setSplitLock] = useState(true)
+  const [vowelTwo, setVowelTwo] = useState(false)
   const [text, setText] = useState(SAMPLE)
   // 글에 쌍닿자(ㄲ ㄸ ㅃ ㅆ ㅉ) 글자가 있을 때만 쌍닿자 막대
   const hasTwin = useMemo(() => [...text].some((c) => { const k = c.charCodeAt(0) - 0xac00; return k >= 0 && k < 11172 && [1, 4, 8, 10, 13].includes(Math.floor(k / 588)) }), [text])
@@ -560,7 +561,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
       case 'pen': return PENS.find((x) => x.id === penOf(st))?.label ?? ''
       case 'texture': return st.rough || st.bleed ? `${Math.round(st.rough)} · ${Math.round(st.bleed)}` : '없음'
       case 'whole': return st.slant ? '바뀜' : knob('width')
-      case 'vowel': return st.beam || st.pillar ? '바뀜' : '그대로'
+      case 'vowel': return st.beam || st.beam2 || st.beamGap || st.pillar ? '바뀜' : '그대로'
       case 'jong': return knob('jong')
       case 'split': return st.splitX || st.splitY || st.cho !== 1 || st.ju !== 1 || st.jong !== 1 || st.choX || st.choY || st.waist || st.double ? '바뀜' : '그대로'
       case 'cut': return mode === 'cut' ? `${Math.round(gapU)}u` : '안 함'
@@ -660,13 +661,18 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
         <div className={styles.snapPage} data-testid="stem-split-page-bars">{knobRange('waist')}{hasTwin && knobRange('double')}</div>
       </>
       case 'vowel': return <>
-        <VowelPad beam={st.beam} pillar={st.pillar} align={st.pillarAlign} pMax={0.35} onActive={setBusy}
-          onChange={(v) => setSt({ ...st, beam: v.beam, pillar: v.pillar, pillarAlign: v.align })} />
+        {/* 보 하나(ㅐ) · 보 둘(ㅒ) 따로(하니무스 12-15) — 기둥 대비 · 맞춤은 함께 */}
+        <ChoiceGroup variant="segment" aria-label="홀자 꼴">
+          <ChoiceItem checked={!vowelTwo} onClick={() => setVowelTwo(false)} data-testid="stem-vowel-one">ㅐ 보 하나</ChoiceItem>
+          <ChoiceItem checked={vowelTwo} onClick={() => setVowelTwo(true)} data-testid="stem-vowel-two">ㅒ 보 둘</ChoiceItem>
+        </ChoiceGroup>
+        <VowelPad two={vowelTwo} beam={vowelTwo ? st.beam2 : st.beam} gap={st.beamGap} pillar={st.pillar} align={st.pillarAlign} pMax={0.35} onActive={setBusy}
+          onChange={(v) => setSt(vowelTwo ? { ...st, beam2: v.beam, beamGap: v.gap, pillar: v.pillar, pillarAlign: v.align } : { ...st, beam: v.beam, pillar: v.pillar, pillarAlign: v.align })} />
         {/* 짧은 기둥 한 번에 맞추기: 위 · 가운데 · 아래(길이는 그대로) */}
         <div className={styles.alignRow} role="group" aria-label="짧은 기둥 맞춤">
           {([[-1, '위 맞춤', AlignVerticalJustifyStart], [0, '가운데 맞춤', AlignVerticalJustifyCenter], [1, '아래 맞춤', AlignVerticalJustifyEnd]] as const).map(([a, label, Icon]) =>
-            <Button key={a} variant={st.pillar && Math.abs(st.pillarAlign - a) < 0.05 ? 'secondary' : 'ghost'} size="icon" disabled={!st.pillar} aria-label={label} aria-pressed={!!st.pillar && Math.abs(st.pillarAlign - a) < 0.05}
-              onClick={() => setSt({ ...st, pillarAlign: a })} data-testid={`stem-pillar-align-${a}`}><Icon aria-hidden="true" /></Button>)}
+            <Button key={a} variant={st.pillar && Math.abs(st.pillarAlign - a) < 0.05 ? 'secondary' : 'ghost'} size="icon" aria-label={label} aria-pressed={!!st.pillar && Math.abs(st.pillarAlign - a) < 0.05}
+              onClick={() => setSt({ ...st, pillar: st.pillar || 0.15, pillarAlign: a })} data-testid={`stem-pillar-align-${a}`}><Icon aria-hidden="true" /></Button>)}
         </div>
       </>
       case 'cut': return <>

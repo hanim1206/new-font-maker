@@ -28,6 +28,10 @@ export interface GlyphStyle {
   waist: number
   /** 개성 규칙(하니무스 노트 12-15 18:29) — 곁줄기 · 걸침 높이 옮김(u, 아래 +) */
   beam: number
+  /** 보 둘(ㅑ ㅕ ㅒ ㅖ) 홀자: 두 보 가운데 높이(u, 아래 +) — 보 하나 홀자와 따로(하니무스 12-15 「ㅒ인 경우도 나눠서」) */
+  beam2: number
+  /** 보 둘 홀자: 두 보 사이 넓힘(u, + 벌어짐) */
+  beamGap: number
   /** 두 기둥 홀자(ㅐ ㅔ …)의 높이 대비 0~0.35: 왼 기둥을 이만큼 짧게 */
   pillar: number
   /** 짧아진 왼 기둥 맞춤 −1 위 · 0 가운데 · 1 아래 */
@@ -57,7 +61,7 @@ export interface GlyphStyle {
   /** 붓 촉 각도(도, 가로에서 시계 반대로 +). 줄기가 이 방향으로 가면 가늘고, 직각으로 가면 굵다 */
   nibAngle: number
 }
-export const PLAIN_STYLE: GlyphStyle = { end: 'flat', slant: 0, width: 1, contrast: 0, rough: 0, bleed: 0, beam: 0, pillar: 0, double: 0, serif: 'none', nib: 0, nibAngle: 30, sharp: 0.5, cho: 1, jong: 1, splitX: 0, splitY: 0, ju: 1, choX: 0, choY: 0, corner: 0, pillarAlign: 0, waist: 0 }
+export const PLAIN_STYLE: GlyphStyle = { end: 'flat', slant: 0, width: 1, contrast: 0, rough: 0, bleed: 0, beam: 0, beam2: 0, beamGap: 0, pillar: 0, double: 0, serif: 'none', nib: 0, nibAngle: 30, sharp: 0.5, cho: 1, jong: 1, splitX: 0, splitY: 0, ju: 1, choX: 0, choY: 0, corner: 0, pillarAlign: 0, waist: 0 }
 
 type Vec = [number, number]
 const U = 1000
@@ -150,10 +154,19 @@ function personality(input: readonly Stem[], st: GlyphStyle): Stem[] {
   let stems = balance(input, st)
   if (st.waist) stems = applyWaist(stems, st.waist / U)
   // 보 높이: 곁줄기 · 걸침을 위아래로(기둥에 닿은 끝은 기둥을 따라 미끄러짐 — editStems)
-  if (st.beam) {
+  // 보 하나 홀자(ㅏ ㅐ ㅓ …)는 beam, 곁줄기가 둘인 홀자(ㅑ ㅕ ㅒ ㅖ)는 beam2 ± beamGap/2(위 보는 위로, 아래 보는 아래로)
+  if (st.beam || st.beam2 || st.beamGap) {
     const e: Record<number, { dx: number; dy: number; k: number }> = {}
-    for (const s of stems) if (isJU(s) && (s.name === '곁줄기' || s.name === '걸침')) e[s.n] = { dx: 0, dy: st.beam / U, k: 1 }
-    stems = applyEdits(stems, e as StemEdits)
+    const side = stems.filter((s) => isJU(s) && s.name === '곁줄기')
+    if (side.length >= 2) {
+      const ys = side.map((s) => ({ s, y: s.points.reduce((a, p) => a + p[1], 0) / s.points.length })).sort((a, b) => a.y - b.y)
+      const mid = (ys[0].y + ys[ys.length - 1].y) / 2
+      for (const { s, y } of ys) e[s.n] = { dx: 0, dy: (st.beam2 + (y < mid ? -1 : 1) * st.beamGap / 2) / U, k: 1 }
+      for (const s of stems) if (isJU(s) && s.name === '걸침') e[s.n] = { dx: 0, dy: st.beam2 / U, k: 1 }
+    } else if (st.beam) {
+      for (const s of stems) if (isJU(s) && (s.name === '곁줄기' || s.name === '걸침')) e[s.n] = { dx: 0, dy: st.beam / U, k: 1 }
+    }
+    if (Object.keys(e).length) stems = applyEdits(stems, e as StemEdits)
   }
   // 두 기둥 높이 대비(하니무스 12-15): 왼 기둥을 짧게, 맞춤은 따로
   if (st.pillar) {
