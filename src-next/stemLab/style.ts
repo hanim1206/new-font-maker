@@ -447,13 +447,28 @@ export function nibStems(stems: readonly Stem[], nib: number, angleDeg: number, 
     const P = s.points as Vec[]
     if (P.length < 2) return s
     // 따라 돎: 촉 각 = 처음 각 + 몫 × (지금 방향 − 처음 방향). 방향은 이어 펴서(±π 건너뜀 없이) 잰다
+    // 방향은 앞뒤로 약 25u 떨어진 점으로 잼(바로 옆 점만 보면 촘촘한 점의 떨림이 두께로 튀어 사선 가장자리가 우글우글 — 하니무스 12-15)
+    const SPAN = 0.025
     const raw = P.map((_, i) => {
-      const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)]
-      return Math.atan2(-(b[1] - a[1]), b[0] - a[0])
+      let a = i, b = i
+      while (a > 0 && Math.hypot(P[i][0] - P[a][0], P[i][1] - P[a][1]) < SPAN) a--
+      while (b < P.length - 1 && Math.hypot(P[b][0] - P[i][0], P[b][1] - P[i][1]) < SPAN) b++
+      if (a === b) { a = Math.max(0, i - 1); b = Math.min(P.length - 1, i + 1) }
+      return Math.atan2(-(P[b][1] - P[a][1]), P[b][0] - P[a][0])
     })
     const th = [raw[0]]
     for (let i = 1; i < raw.length; i++) { let dt = raw[i] - raw[i - 1]; while (dt > Math.PI) dt -= 2 * Math.PI; while (dt < -Math.PI) dt += 2 * Math.PI; th.push(th[i - 1] + dt) }
-    const widths = P.map((_, i) => (s.widths?.[i] ?? s.thickness) * f(th[i] - follow * (th[i] - th[0])))
+    const mul = P.map((_, i) => f(th[i] - follow * (th[i] - th[0])))
+    // 한 번 더 고르게: 앞뒤 약 40u 길이 안 점들의 삼각 가중 평균(꺾임에서 두께가 툭 바뀌지 않게)
+    const acc = [0]
+    for (let i = 1; i < P.length; i++) acc.push(acc[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]))
+    const WIN = 0.04
+    const sm = mul.map((_, i) => {
+      let sw = 0, sv = 0
+      for (let j = 0; j < P.length; j++) { const dd = Math.abs(acc[j] - acc[i]); if (dd > WIN) continue; const w = 1 - dd / WIN + 1e-3; sw += w; sv += w * mul[j] }
+      return sv / sw
+    })
+    const widths = P.map((_, i) => (s.widths?.[i] ?? s.thickness) * sm[i])
     return { ...s, widths }
   })
 }
@@ -483,8 +498,8 @@ export function roundCorners(ink: MultiPolygon, stems: readonly Stem[], corner: 
  * 촉을 쓰면 열린 끝(다른 줄기가 와 닿지 않은 끝)을 촉 날 방향으로 비스듬히 다시 자른다. 끝 각도는 촉 각도만 따름(납작함은 두께 차만 — 하니무스 12-15 「납작함 올리면 기울기가 돌아가」).
  * 부리를 켠 끝은 부리가 정하므로 건너뜀. 기울기는 줄기 반 두께의 1.5배까지만(촉이 줄기와 거의 나란할 때 끝이 길게 뻗지 않게) [임시]
  */
-export function nibEnds(ink: MultiPolygon, stems: readonly Stem[], nib: number, angleDeg: number, follow: number, skipHead: boolean, skipTail: boolean): MultiPolygon {
-  if (!nib || !ink.length) return ink
+export function nibEnds(ink: MultiPolygon, stems: readonly Stem[], nib: number, angleDeg: number, follow: number, skipHead: boolean, skipTail: boolean, corner = 0): MultiPolygon {
+  if ((!nib && corner <= 0) || !ink.length) return ink
   const phi0 = (angleDeg * Math.PI) / 180
   const NIB_ANGLE0 = (PLAIN_STYLE.nibAngle * Math.PI) / 180
   const cut: MultiPolygon = [], add: MultiPolygon = []
@@ -508,11 +523,13 @@ export function nibEnds(ink: MultiPolygon, stems: readonly Stem[], nib: number, 
       const E: Vec = [p[0] + d[0] * s.cap[end === 'head' ? 0 : 1], p[1] + d[1] * s.cap[end === 'head' ? 0 : 1]]
       const th = Math.atan2(-(p[1] - P[ref][1]) * (end === 'head' ? -1 : 1), (p[0] - P[ref][0]) * (end === 'head' ? -1 : 1))
       // 끝 = 줄기에 직각인 면을 (촉 각도 − 처음 각도)만큼 돌린 면. 납작함은 끝 모양을 안 바꿈(하니무스 12-15 「네모에서 납작함 80%면 끝이 대각선으로 뾰족해짐」)
-      const rot = phi0 - NIB_ANGLE0 + follow * (th - th0)
-      if (Math.abs(rot) < 1e-3) continue
-      let k = Math.abs(Math.cos(rot)) < 1e-6 ? 1.5 * h : h * Math.tan(rot)
+      const rot = nib ? phi0 - NIB_ANGLE0 + follow * (th - th0) : 0
+      if (Math.abs(rot) < 1e-3 && corner <= 0) continue
+      let k = Math.abs(rot) < 1e-3 ? 0 : Math.abs(Math.cos(rot)) < 1e-6 ? 1.5 * h : h * Math.tan(rot)
       k = Math.max(-1.5 * h, Math.min(1.5 * h, k))
-      const m = Math.abs(k) + 0.004
+      // 굴림(촉 모양): 끝 꼴의 두 귀를 제 반 두께 × corner로(줄기마다 제 두께 기준, 1 = 반원) — 비스듬한 끝도 같이 굴림
+      const r = Math.min(1, corner) * h * 0.98
+      const m = Math.abs(k) + r + 0.004
       const at = (a: number, b: number): Vec => [E[0] + d[0] * a + n[0] * b, E[1] + d[1] * a + n[1] * b]
       const H = h * 1.02
       const box: MultiPolygon = [[[at(-m, -H), at(m + 0.004, -H), at(m + 0.004, H), at(-m, H), at(-m, -H)]]]
@@ -522,51 +539,15 @@ export function nibEnds(ink: MultiPolygon, stems: readonly Stem[], nib: number, 
       if (mpArea(piece) > 0.15 * h * h) continue
       cut.push(box[0])
       if (piece.length) keep.push(piece)
-      add.push([[at(-m, -h), at(-k, -h), at(k, h), at(-m, h), at(-m, -h)]])
-    }
-  }
-  if (!cut.length) return ink
-  return union(difference(ink, union(cut[0], ...cut.slice(1))), ...add, ...keep.filter((k) => k.length))
-}
-
-/**
- * 획 끝 굴림(하니무스 12-15 「0~89는 거의 네모인데 100에서 확 둥글어짐」): 열린 끝마다 제 반 두께 × corner 반지름으로 귀를 굴림.
- * corner 1 = 반원 끝. 줄기마다 제 두께 기준이라 굵은 줄기도 같은 몫만큼 둥글어짐. 모서리 · 다른 줄기가 와 닿는 끝은 그대로
- */
-export function roundEnds(ink: MultiPolygon, stems: readonly Stem[], corner: number, skipHead: boolean, skipTail: boolean): MultiPolygon {
-  if (corner <= 0 || !ink.length) return ink
-  const cut: MultiPolygon = [], add: MultiPolygon = [], keep: MultiPolygon[] = []
-  for (const s of stems) {
-    if (s.closed || s.points.length < 2) continue
-    const P = s.points as Vec[]
-    for (const [end, idx, ref] of [['head', 0, 1], ['tail', P.length - 1, P.length - 2]] as const) {
-      if ((end === 'head' ? skipHead : skipTail) || s.rel[end] !== null) continue
-      const p = P[idx], h = (s.widths?.[idx] ?? s.thickness) / 2
-      if (stems.some((y) => y !== s && !y.closed && (['head', 'tail'] as const).some((e2) => {
-        if (y.rel[e2] !== s.n) return false
-        const q = y.points[e2 === 'head' ? 0 : y.points.length - 1] as Vec
-        return Math.hypot(q[0] - p[0], q[1] - p[1]) <= h + y.thickness / 2 + 0.01
-      }))) continue
-      const L = Math.hypot(p[0] - P[ref][0], p[1] - P[ref][1]) || 1
-      const d: Vec = [(p[0] - P[ref][0]) / L, (p[1] - P[ref][1]) / L], n: Vec = [-d[1], d[0]]
-      const c = s.cap[end === 'head' ? 0 : 1]
-      const E: Vec = [p[0] + d[0] * c, p[1] + d[1] * c]
-      const r = Math.min(1, corner) * h
-      const at = (a: number, b: number): Vec => [E[0] + d[0] * a + n[0] * b, E[1] + d[1] * a + n[1] * b]
-      const m = r + 0.003, H = h * 1.02
-      const box: MultiPolygon = [[[at(-m, -H), at(0.006, -H), at(0.006, H), at(-m, H), at(-m, -H)]]]
-      const others = stems.filter((y) => y !== s)
-      const piece = others.length ? intersection(drawStems(others, { joins: true }).ink, box) : []
-      if (mpArea(piece) > 0.15 * h * h) continue
-      cut.push(box[0])
-      if (piece.length) keep.push(piece)
-      // 끝 모양: 네모 끝의 두 귀를 반지름 r로 굴린 꼴
-      const ring: Vec[] = [at(-m, -h), at(-r, -h)]
-      const N = 10
-      for (let i = 1; i <= N; i++) { const t = (Math.PI / 2) * (i / N); ring.push(at(-r + r * Math.sin(t), -(h - r) - r * Math.cos(t))) }
-      for (let i = 0; i <= N; i++) { const t = (Math.PI / 2) * (i / N); ring.push(at(-r + r * Math.cos(t), (h - r) + r * Math.sin(t))) }
-      ring.push(at(-m, h), at(-m, -h))
-      add.push([ring])
+      const back = m + 1.5 * h
+      let quad: Vec[] = [at(-back, -h), at(-k, -h), at(k, h), at(-back, h), at(-back, -h)]
+      if (r > 1e-4) {
+        const path = quad.slice(0, -1).map(([x, y]) => ({ x, y }))
+        const inn = inflatePathsD([path], -r, JoinType.Miter, EndType.Polygon, 4, 8, 0.0005)
+        const out = inflatePathsD(inn, r, JoinType.Round, EndType.Polygon, 2, 8, 0.0005)
+        if (out.length) { const q = out[0].map((v): Vec => [v.x, v.y]); quad = [...q, q[0]] }
+      }
+      add.push([quad])
     }
   }
   if (!cut.length) return ink
