@@ -1,6 +1,7 @@
 import { EndType, JoinType, inflatePathsD } from 'clipper2-ts'
 import type { MultiPolygon } from '../../src/services/polygonBoolean'
-import { difference, union } from '../../src/services/polygonBoolean'
+import { difference, intersection, union } from '../../src/services/polygonBoolean'
+import { drawStems } from '../stemEngine/draw'
 import type { Stem } from '../stemEngine/types'
 import { applyEdits, type StemEdits } from './editStems'
 import { applyWaist } from './waist'
@@ -485,6 +486,8 @@ export function nibEnds(ink: MultiPolygon, stems: readonly Stem[], nib: number, 
   if (!nib || !ink.length) return ink
   const phi0 = (angleDeg * Math.PI) / 180
   const cut: MultiPolygon = [], add: MultiPolygon = []
+  // 깎는 네모 안에 들어온 다른 줄기 잉크는 되살림(하니무스 12-15 「납작함 올리면 겹치는 부분이 하얗게」)
+  const keep: MultiPolygon[] = []
   for (const s of stems) {
     if (s.closed || s.points.length < 2) continue
     const P = s.points as Vec[]
@@ -510,10 +513,13 @@ export function nibEnds(ink: MultiPolygon, stems: readonly Stem[], nib: number, 
       const m = Math.abs(k) + 0.004
       const at = (a: number, b: number): Vec => [E[0] + d[0] * a + n[0] * b, E[1] + d[1] * a + n[1] * b]
       const H = h * 1.02
-      cut.push([[at(-m, -H), at(m + 0.004, -H), at(m + 0.004, H), at(-m, H), at(-m, -H)]])
+      const box: MultiPolygon = [[[at(-m, -H), at(m + 0.004, -H), at(m + 0.004, H), at(-m, H), at(-m, -H)]]]
+      cut.push(box[0])
+      const others = stems.filter((y) => y !== s)
+      if (others.length) keep.push(intersection(drawStems(others, { joins: true }).ink, box))
       add.push([[at(-m, -h), at(-k, -h), at(k, h), at(-m, h), at(-m, -h)]])
     }
   }
   if (!cut.length) return ink
-  return union(difference(ink, union(cut[0], ...cut.slice(1))), ...add)
+  return union(difference(ink, union(cut[0], ...cut.slice(1))), ...add, ...keep.filter((k) => k.length))
 }
