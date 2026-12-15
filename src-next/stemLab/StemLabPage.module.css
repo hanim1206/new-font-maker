@@ -63,7 +63,10 @@
 .editorHead { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: var(--font-13); }
 .editorHead span { color: rgb(var(--color-text-4)); }
 .editorPad { width: 100%; height: auto; touch-action: none; user-select: none; -webkit-user-select: none; border: 1px solid rgb(var(--color-border)); border-radius: var(--radius-sm); background: rgb(var(--color-surface)); }
-/* 꼴 바꾸기: 접어 두는 칸 */
-.styleBox { display: grid; gap: 8px; padding: 8px 10px; border: 1px solid rgb(var(--color-border)); border-radius: var(--radius-sm); }
-.styleBox > summary { cursor: pointer; font-size: var(--font-13); font-weight: var(--weight-semibold); }
-.styleBox[open] > summary { margin-bottom: 6px; }
+/* 꼴 바꾸기: 단추 여섯 한 줄 + 고른 것 막대 한 줄. 무엇을 골라도 높이가 같다 */
+.styleBox { display: grid; gap: 6px; }
+.styleTabs { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+.styleTabs > button { min-width: 0; padding-inline: 0; justify-content: center; }
+.styleTabs > button[aria-selected='true'] { border-color: rgb(var(--color-foreground)); }
+.styleTabs > button[data-changed]:not([aria-selected='true']) { color: rgb(var(--color-edit-select)); }
+.styleRow { min-height: 76px; display: grid; align-content: center; }
