@@ -660,10 +660,10 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
         {/* 자소 한 칸(하니무스 12-15 「쌍닿자 · 닿자 자리를 휠에 따로 둘 필요 없음」): 나눔 | 닿자 자리, 쌍닿자 글자가 있을 때만 쌍닿자 막대 */}
         {/* 세 쪽: 나눔 패드 · 닿자 자리 패드 · 막대, 판 안에서 위아래로 넘기면 한 쪽씩 딱 걸림(하니무스 12-15 「네모 너무 작다 · 스냅되는 스크롤」) */}
         <div className={styles.snapPage} data-testid="stem-split-page-pads">
-          {/* 엮어서 나눔 · 따로 크기 = 위 탭(하니무스 12-15) */}
+          {/* 함께 · 따로(옛 「엮어서 나눔 · 따로 크기」) = 위 탭(하니무스 12-15) */}
           <ChoiceGroup variant="segment" aria-label="나눔 방식">
-            <ChoiceItem checked={splitLock} onClick={() => setSplitLock(true)} data-testid="stem-split-lock">엮어서 나눔</ChoiceItem>
-            <ChoiceItem checked={!splitLock} onClick={() => setSplitLock(false)} data-testid="stem-split-free">따로 크기</ChoiceItem>
+            <ChoiceItem checked={splitLock} onClick={() => setSplitLock(true)} data-testid="stem-split-lock">함께</ChoiceItem>
+            <ChoiceItem checked={!splitLock} onClick={() => setSplitLock(false)} data-testid="stem-split-free">따로</ChoiceItem>
           </ChoiceGroup>
           {splitLock
             ? <BalancePad x={st.splitX} y={st.splitY} onActive={setBusy} onChange={(x, y) => setSt({ ...st, splitX: x, splitY: y })} />
