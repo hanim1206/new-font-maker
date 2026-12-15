@@ -200,10 +200,41 @@ function trimEnd(s: OpenStem, end: 'head' | 'tail', L: number): OpenStem {
  * orig = 고치기 전 뼈대(같은 줄기 번호): 원래 4u 안으로 붙어 있던 짝은 안 건드리고, 원래 틈이 최소 틈보다 좁았으면 그 원래 틈까지만 지킨다
  * (원래 디자인을 바꾸지 않게 — ㄹ ㅌ 가로줄기끼리처럼 원래 떨어진 짝이 굵기 · 휨으로 가까워질 때만).
  */
+/**
+ * 한 자소 안 나란한 줄기(ㄹ ㅌ ㅌ의 가로줄기 셋 등)가 납작해져 최소 틈보다 가까우면 둘 다 가늘게(하니무스 12-15
+ * 「받침 ㄹ이 납작해지면 ㅁ처럼 되고 가운데 선이 생김」). 끝을 줄여서는 안 풀리는 짝이라 두께로 맞춤, 원래 두께의 35%까지.
+ */
+function thinParallel(stems: Stem[], gap: number, orig?: readonly Stem[]): Stem[] {
+  const lay = (s: Stem) => {
+    if (s.closed || typeof s.thickness !== 'number') return null
+    const P = s.points as Vec[], a = P[0], b = P[P.length - 1]
+    const h = Math.abs(b[0] - a[0]) >= Math.abs(b[1] - a[1]), ax = h ? 0 : 1, cr = h ? 1 : 0
+    const lo = Math.min(...P.map((p) => p[ax])), hi = Math.max(...P.map((p) => p[ax]))
+    return { h, lo, hi, at: P.reduce((m, p) => m + p[cr], 0) / P.length, t: s.thickness }
+  }
+  const info = stems.map(lay)
+  const k = stems.map(() => 1)
+  for (let i = 0; i < stems.length; i++) for (let j = i + 1; j < stems.length; j++) {
+    const A = info[i], B = info[j], a = stems[i], b = stems[j]
+    if (!A || !B || A.h !== B.h || jamoKey(a.tag) !== jamoKey(b.tag) || linkedPair(a, b)) continue
+    if (Math.min(A.hi, B.hi) - Math.max(A.lo, B.lo) <= 0) continue
+    const d = Math.abs(A.at - B.at), half = ((a.thickness as number) + (b.thickness as number)) / 2
+    // 원래 틈이 최소 틈보다 좁았으면 그 원래 틈까지만(ㅐ 두 기둥 · 굵은 ㅌ처럼 원래 빽빽한 곳은 그대로)
+    let g = gap
+    const oa = orig?.find((x) => x.n === a.n), ob = orig?.find((x) => x.n === b.n)
+    const OA = oa && lay(oa), OB = ob && lay(ob)
+    if (OA && OB) g = Math.min(g, Math.abs(OA.at - OB.at) - (OA.t + OB.t) / 2)
+    if (g <= 0.002 || half + g <= d) continue
+    const f = Math.max(0.35, (d - g) / half)
+    k[i] = Math.min(k[i], f); k[j] = Math.min(k[j], f)
+  }
+  return stems.map((s, i) => k[i] < 1 ? { ...s, thickness: (s.thickness as number) * k[i] } as Stem : s)
+}
+
 export function minGapStems(stems: readonly Stem[], gap: number, round = false, opt: { within?: boolean; orig?: readonly Stem[] } = {}): { stems: Stem[]; cuts: [number, number, number][] } {
-  const out = [...stems]
   const cuts: [number, number, number][] = []
-  if (gap <= 0) return { stems: out, cuts }
+  if (gap <= 0) return { stems: [...stems], cuts }
+  const out = opt.within ? thinParallel([...stems], gap, opt.orig) : [...stems]
   const one = (s: Stem) => drawStems([s], { round }).ink
   // 같은 차례면 긴 줄기가 먼저(짧은 줄기가 양보) — 위의 ㅣ가 ㅜ 보 때문에 1/3 줄던 흠(하니무스 12-15 「틈 이슈」)
   const order = out.map((_, i) => i).sort((i, j) => rankOf(out[j].tag) - rankOf(out[i].tag) || lenOf(out[j].points as Vec[]) - lenOf(out[i].points as Vec[]) || out[i].n - out[j].n)
