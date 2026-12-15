@@ -169,8 +169,11 @@ export function settleGaps(inks: readonly MultiPolygon[], gap: number, mode: Gap
         // 흰 선은 실제로 닿은 곳만(하니무스 12-15 「틈 이슈」 화 · 지 · 위 · 피): 떨어진 자소는 안 깎고,
         // 닿은 자리 둘레(틈 거리 안)만 앞 자소에서 틈만큼 떼어 낸다 — 옛 꼴은 가깝기만 해도 뒤 자소를 앞 자소 꼴로 크게 파먹었음
         const front = union(near[0], ...near.slice(1))
-        const touch = intersection(grow(front, TOUCH_TOL), ink)
-        if (area(touch) > 1e-7) { const w = gap * LINE_K; ink = difference(ink, intersection(grow(front, w), grow(touch, w))) }
+        // 하니무스 12-15 「마처럼 닿는 면이 일자인 애들도 침범한 애들과 같은 흰 띠」: 겹친 곳 · 맞닿은 곳뿐 아니라 틈보다 가까운 곳도
+        // 앞 자소에서 틈만큼 떨어지게(흰 띠 폭이 어디서나 같게)
+        const w = gap * LINE_K
+        const touch = intersection(grow(front, Math.max(TOUCH_TOL, w * 0.98)), ink)
+        if (area(touch) > 1e-7) ink = difference(ink, intersection(grow(front, w), grow(touch, w)))
       } else if (near.length && mode === 'push') {
         // 앞 자소들 가운데에서 이 자소 가운데로 가는 쪽으로 민다
         const a = boxOf(union(near[0], ...near.slice(1))), b = boxOf(ink)
