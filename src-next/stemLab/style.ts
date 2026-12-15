@@ -284,14 +284,41 @@ function personality(input: readonly Stem[], st: GlyphStyle): Stem[] {
   // 보 하나 홀자(ㅏ ㅐ ㅓ …)는 beam, 곁줄기가 둘인 홀자(ㅑ ㅕ ㅒ ㅖ)는 beam2 ± beamGap/2(위 보는 위로, 아래 보는 아래로)
   if (st.beam || st.beam2 || st.beamGap) {
     const e: Record<number, { dx: number; dy: number; k: number }> = {}
-    const side = stems.filter((s) => isJU(s) && s.name === '곁줄기')
+    // 보 둘 = 곁줄기 둘(ㅑ ㅕ ㅖ) 또는 걸침 둘(ㅒ, 두 기둥 사이)
+    const side0 = stems.filter((s) => isJU(s) && s.name === '곁줄기'), bars = stems.filter((s) => isJU(s) && s.name === '걸침')
+    const side = side0.length >= 2 ? side0 : bars.length >= 2 ? bars : side0
     if (side.length >= 2) {
       const ys = side.map((s) => ({ s, y: s.points.reduce((a, p) => a + p[1], 0) / s.points.length })).sort((a, b) => a.y - b.y)
       const mid = (ys[0].y + ys[ys.length - 1].y) / 2
       for (const { s, y } of ys) e[s.n] = { dx: 0, dy: (st.beam2 + (y < mid ? -1 : 1) * st.beamGap / 2) / U, k: 1 }
-      for (const s of stems) if (isJU(s) && s.name === '걸침') e[s.n] = { dx: 0, dy: st.beam2 / U, k: 1 }
+      if (side === side0) for (const s of stems) if (isJU(s) && s.name === '걸침') e[s.n] = { dx: 0, dy: st.beam2 / U, k: 1 }
+      // 두 보는 순서만 안 바뀌면 붙을 수 있음(하니무스 12-15 「아래 보가 위로 안 올라감」): 사이(가장자리)는 보 두께 반까지,
+      // 더 좁으면 두 보를 같은 몫으로 벌림. 더 가까운 틈은 「틈」 단계(thinParallel)가 보를 가늘게 해서 지킴
+      let need = 0
+      for (const a of ys) for (const b of ys) {
+        if (!(a.y < mid && b.y >= mid)) continue
+        const h = halfT(a.s) + halfT(b.s), dist = (b.y + e[b.s.n].dy) - (a.y + e[a.s.n].dy)
+        need = Math.max(need, h * 1.5 - dist)
+      }
+      if (need > 0) for (const { s, y } of ys) e[s.n].dy += (y < mid ? -1 : 1) * need / 2
     } else if (st.beam) {
       for (const s of stems) if (isJU(s) && (s.name === '곁줄기' || s.name === '걸침')) e[s.n] = { dx: 0, dy: st.beam / U, k: 1 }
+    }
+    // 보가 기둥 끝을 넘지 않게(하니무스 12-15 「보 하나일 때 위아래 움직일 수 있는 폭이 좁다」 → 패드 한도는 넓히고 글자마다 여기서 막음):
+    // 보 가운데는 기둥 위 끝 · 아래 끝에서 보 두께만큼 안쪽까지. 기둥이 둘이면 두 기둥이 겹치는 높이 안
+    const pil = stems.filter((s) => isJU(s) && !s.closed && s.name === '기둥')
+    if (pil.length) {
+      const p0 = Math.max(...pil.map((s) => Math.min(...s.points.map((q) => q[1])))), p1 = Math.min(...pil.map((s) => Math.max(...s.points.map((q) => q[1]))))
+      // 보들을 같이 옮김(보 둘이면 사이 · 순서 그대로): 위로 넘친 만큼 내리고, 아래로 넘친 만큼 올림
+      let up = 0, dn = 0
+      for (const s of stems) {
+        const v = e[s.n]
+        if (!v || s.closed) continue
+        const y = s.points.reduce((a, q) => a + q[1], 0) / s.points.length + v.dy, m = 2 * halfT(s)
+        up = Math.max(up, p0 + m - y); dn = Math.max(dn, y - (p1 - m))
+      }
+      const shift = up > 0 && dn > 0 ? 0 : up > 0 ? up : -dn
+      if (shift) for (const k in e) e[k].dy += shift
     }
     if (Object.keys(e).length) stems = applyEdits(stems, e as StemEdits)
   }
@@ -518,6 +545,38 @@ export function textureInk(ink: MultiPolygon, roughU: number, bleedU: number, se
     }))
   }
   return out
+}
+
+const growMp = (mp: MultiPolygon, d: number): MultiPolygon => {
+  const paths = mp.flatMap((poly) => poly.map((ring) => ring.slice(0, -1).map(([x, y]) => ({ x, y }))))
+  return paths.length ? ringsToMp(inflatePathsD(paths, d, JoinType.Round, EndType.Polygon, 2, 8, 0.001).map((path) => path.map((q): Vec => [q.x, q.y]))) : []
+}
+/**
+ * 번짐이 메우면 안 되는 틈 자리(하니무스 12-15 「번짐을 가장 높이 해도 틈은 지켜」): 서로 직접 이어지지 않은 두 줄기 사이
+ * (ㅐ 두 기둥 · ㅑ 두 보 · 나란한 가로줄기) 가운데, 두 줄기 모두에서 번짐 + 틈 거리 안인 빈 곳. 이어진 줄기 모서리(뭉근해지는 자리)는 안 막음
+ */
+export function bleedKeep(ink: MultiPolygon, stems: readonly Stem[], bleedU: number, gap: number): MultiPolygon {
+  const D = bleedU / U + gap
+  const one = stems.map((s) => ({ s, ink: drawStems([s], { joins: false }).ink }))
+  const box = (mp: MultiPolygon) => {
+    const pts = mp.flatMap((poly) => poly[0] ?? [])
+    return pts.length ? [Math.min(...pts.map((p) => p[0])), Math.min(...pts.map((p) => p[1])), Math.max(...pts.map((p) => p[0])), Math.max(...pts.map((p) => p[1]))] : null
+  }
+  const boxes = one.map((o) => box(o.ink))
+  const linked = (a: Stem, b: Stem) => (!a.closed && a.rel && (a.rel.head === b.n || a.rel.tail === b.n)) || (!b.closed && b.rel && (b.rel.head === a.n || b.rel.tail === a.n))
+  const grown = new Map<number, MultiPolygon>()
+  const g = (i: number) => { if (!grown.has(i)) grown.set(i, growMp(one[i].ink, D)); return grown.get(i)! }
+  const zones: MultiPolygon[] = []
+  for (let i = 0; i < one.length; i++) for (let j = i + 1; j < one.length; j++) {
+    const a = boxes[i], b = boxes[j]
+    if (!a || !b || a[0] > b[2] + 2 * D || b[0] > a[2] + 2 * D || a[1] > b[3] + 2 * D || b[1] > a[3] + 2 * D) continue
+    if (linked(one[i].s, one[j].s) || intersection(one[i].ink, one[j].ink).length) continue
+    const z = intersection(g(i), g(j))
+    if (z.length) zones.push(z)
+  }
+  if (!zones.length) return []
+  const z = zones.length > 1 ? union(zones[0], ...zones.slice(1)) : zones[0]
+  return difference(z, ink)
 }
 
 /** 방향 섞인 고리 묶음 → 바깥 · 구멍 짝 MultiPolygon(겹침은 합침) */

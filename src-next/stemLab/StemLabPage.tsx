@@ -25,10 +25,10 @@ import { loadAvg, WEIGHTS, type Weight } from './data'
 import { closeLoop } from './closeLoop'
 import { applyEdits, type StemEdit, type StemEdits } from './editStems'
 import { choOf, familyOf, reaches, spreadEdits, type Scope } from './family'
-import { FLAT_PRESS, nibEnds, nibStems, PLAIN_STYLE, pressStems, roundCorners, serifs, styleBase, textureInk, type GlyphStyle, type SerifMode } from './style'
+import { FLAT_PRESS, nibEnds, nibStems, PLAIN_STYLE, pressStems, roundCorners, bleedKeep, serifs, styleBase, textureInk, type GlyphStyle, type SerifMode } from './style'
 import { ClayPad } from './ClayPad'
 import { FLAT_PTS, ptsToPress, type PressPt } from './pressPts'
-import { union } from '../../src/services/polygonBoolean'
+import { difference, union } from '../../src/services/polygonBoolean'
 import { PRESETS, previewPath, spectrumBends, spectrumLabel, spectrumPreview, SPECTRUM_MAX, strengthBends } from './presets'
 import styles from './StemLabPage.module.css'
 
@@ -116,7 +116,11 @@ function finishInk(stems: Stem[], cuts: Cut[] | undefined, gap: number | undefin
   const sf = look ? serifs(stems, look.serifHead, look.serifTail, look.serifSize, look.serifLen) : []
   if (sf.length && ink.length) ink = union(ink, sf)
   if (look?.corner) ink = roundCorners(ink, stems, look.corner)
-  return look && (look.rough || look.bleed) ? textureInk(ink, look.rough, look.bleed) : ink
+  if (!look || !(look.rough || look.bleed)) return ink
+  // 번짐은 틈을 메우지 않게: 이어지지 않은 줄기 사이 빈 곳은 번진 뒤 다시 비움 → 거칠기는 그 뒤에
+  let out = look.bleed ? textureInk(ink, 0, look.bleed) : ink
+  if (look.bleed) { const keep = bleedKeep(ink, stems, look.bleed, gap ?? 0); if (keep.length) out = difference(out, keep) }
+  return look.rough ? textureInk(out, look.rough, 0) : out
 }
 /**
  * 틈은 맨 마지막 후보정(하니무스 12-15 「그렇게 하자」): ① 한 자소 안에서 원래 떨어진 획끼리는 최소 틈(열린 끝을 짧게, 안 되면 얇은 일자로 깎음,
@@ -332,7 +336,7 @@ const KNOBS: { id: keyof GlyphStyle; stage: 'tool' | 'form'; label: string; hint
   { id: 'jongX', stage: 'form', label: '받침 가로', hint: '받침 가로 자리', tid: 'jong-x', min: -60, max: 60, step: 1, scale: 1, show: (v) => `${Math.round(v)}u` },
   { id: 'jongY', stage: 'form', label: '받침 세로', hint: '받침 세로 자리', tid: 'jong-y', min: -60, max: 60, step: 1, scale: 1, show: (v) => `${Math.round(v)}u` },
   { id: 'choY', stage: 'form', label: '닿자 세로', hint: '닿자 세로 자리', tid: 'cho-y', min: -60, max: 60, step: 1, scale: 1, show: (v) => `${Math.round(v) > 0 ? '+' : ''}${Math.round(v)}u`, info: '닿자를 위(−) · 아래(+)로 옮겨요.', sample: '가' },
-  { id: 'beam', stage: 'form', label: '보 높이', hint: '보 높이 · ㅏ ㅐ 가운데 가로(− 위 · + 아래)', tid: 'beam', min: -80, max: 80, step: 5, scale: 1, show: (v) => `${Math.round(v) > 0 ? '+' : ''}${Math.round(v)}u`, info: 'ㅏ ㅐ ㅓ처럼 기둥에 붙은 곁줄기 높이를 위(−) · 아래(+)로 옮겨요.', sample: '개' },
+  { id: 'beam', stage: 'form', label: '보 높이', hint: '보 높이 · ㅏ ㅐ 가운데 가로(− 위 · + 아래)', tid: 'beam', min: -360, max: 440, step: 5, scale: 1, show: (v) => `${Math.round(v) > 0 ? '+' : ''}${Math.round(v)}u`, info: 'ㅏ ㅐ ㅓ처럼 기둥에 붙은 곁줄기 높이를 위(−) · 아래(+)로 옮겨요.', sample: '개' },
   { id: 'pillar', stage: 'form', label: '두 기둥 대비', hint: '두 기둥 높이 대비', tid: 'pillar', min: 0, max: 35, step: 1, scale: 100, show: (v) => `${Math.round(v * 100)}%`, info: 'ㅐ ㅔ처럼 기둥이 둘인 홀자에서 두 기둥의 높이 차이를 키워요(왼 기둥이 짧아져요). 어디에 맞출지는 「기둥 맞춤」에서요.', sample: '개' },
   { id: 'pillarAlign', stage: 'form', label: '기둥 맞춤', hint: '짧은 기둥 맞춤', tid: 'pillar-align', min: -100, max: 100, step: 5, scale: 100, marks: [-100, 100], show: (v) => v <= -0.96 ? '위' : v >= 0.96 ? '아래' : Math.abs(v) < 0.04 ? '가운데' : `${Math.round(v * 100)}`, info: '짧아진 왼 기둥을 위(−100) · 가운데(0) · 아래(100) 중 어디에 맞출지예요. 두 기둥 대비가 0이면 바뀌지 않아요.', sample: '개' },
   { id: 'double', stage: 'form', label: '쌍닿자', hint: '쌍닿자 크기 · ㄲ ㄸ ㅃ ㅆ ㅉ(+ 앞이 큼 · − 뒤가 큼)', tid: 'double', min: -30, max: 30, step: 1, scale: 100, show: (v) => `${Math.round(v * 100) > 0 ? '+' : ''}${Math.round(v * 100)}%`, info: 'ㄲ ㄸ ㅃ ㅆ ㅉ에서 앞(+) · 뒤(−) 닿자 크기 몫을 바꿔요. 묶음 전체 자리는 그대로예요.', sample: '깨' },
