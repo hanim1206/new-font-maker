@@ -112,9 +112,12 @@ export function VowelPad({ beam, pillar, align, pMax, onChange, onActive }: { be
   const top = pillar * (1 + align) / 2, bot = pillar * (1 - align) / 2
   const yTop = VT + top * len, yBot = VB - bot * len
   const yBeam = (VT + VB) / 2 + (beam / BEAM_MAX) * len * 0.32
-  const put = (t: number, b: number, bm = beam) => {
-    t = Math.max(0, Math.min(pMax, t)); b = Math.max(0, Math.min(pMax, b))
-    if (t + b > pMax) { const k = pMax / (t + b); t *= k; b *= k }
+  // 끄는 끝만 움직임: 합이 pMax를 넘으면 끄는 쪽만 멈춤(다른 끝은 그대로, 하니무스 12-15 「위를 끄는데 아래가 같이 움직임」)
+  const put = (t: number, b: number, bm = beam, moving: 'top' | 'bot' | null = null) => {
+    t = Math.max(0, t); b = Math.max(0, b)
+    if (moving === 'top') t = Math.min(t, pMax - b)
+    else if (moving === 'bot') b = Math.min(b, pMax - t)
+    else if (t + b > pMax) { const k = pMax / (t + b); t *= k; b *= k }
     const p = t + b
     onChange({ beam: Math.round(bm), pillar: Math.round(p * 100) / 100, align: p > 0.005 ? Math.round((t - b) / p * 100) / 100 : align })
   }
@@ -130,10 +133,10 @@ export function VowelPad({ beam, pillar, align, pMax, onChange, onActive }: { be
       put(top, bot, Math.max(-BEAM_MAX, Math.min(BEAM_MAX, v)))
     } else if (grab.current === 'top') {
       const t = (sy - VT) / len
-      put(t < 0.02 ? 0 : t, bot)
+      put(t < 0.02 ? 0 : t, bot, beam, 'top')
     } else if (grab.current === 'bot') {
       const b = (VB - sy) / len
-      put(top, b < 0.02 ? 0 : b)
+      put(top, b < 0.02 ? 0 : b, beam, 'bot')
     }
   }
   const down = (event: ReactPointerEvent<SVGSVGElement>) => {
@@ -148,7 +151,7 @@ export function VowelPad({ beam, pillar, align, pMax, onChange, onActive }: { be
   const key = (event: KeyboardEvent<SVGSVGElement>) => {
     const k: Record<string, () => void> = {
       ArrowUp: () => put(top, bot, Math.max(-BEAM_MAX, beam - 5)), ArrowDown: () => put(top, bot, Math.min(BEAM_MAX, beam + 5)),
-      ArrowRight: () => put(top + 0.02, bot), ArrowLeft: () => put(Math.max(0, top - 0.02), bot),
+      ArrowRight: () => put(top + 0.02, bot, beam, 'top'), ArrowLeft: () => put(Math.max(0, top - 0.02), bot, beam, 'top'),
     }
     const f = k[event.key]
     if (!f) return

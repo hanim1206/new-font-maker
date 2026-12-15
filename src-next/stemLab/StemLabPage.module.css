@@ -205,3 +205,4 @@
 .paneBody[data-tight] { display: block; scroll-snap-type: y mandatory; scrollbar-width: thin; }
 .snapPage { scroll-snap-align: start; scroll-snap-stop: always; min-height: 100%; box-sizing: border-box; padding-block: 4px; display: flex; flex-direction: column; justify-content: center; gap: 6px; }
 .snapPage > svg { max-height: calc(100% - 24px); width: auto; max-width: 100%; }
+.alignRow { display: flex; justify-content: center; gap: 8px; }

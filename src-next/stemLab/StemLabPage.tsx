@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
-import { AlignLeft, Check, Dices, Info, LayoutGrid, Lock, LockOpen, PenLine, RotateCcw, Type } from 'lucide-react'
+import { AlignLeft, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart, Check, Dices, Info, LayoutGrid, Lock, LockOpen, PenLine, RotateCcw, Type } from 'lucide-react'
 import type { PenPoint } from '../../src/services/penStrokeFit'
 import type { MultiPolygon } from '../../src/services/polygonBoolean'
 import { pointsToSvgD } from '../../src/utils/pathUtils'
@@ -657,7 +657,12 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
       case 'vowel': return <>
         <VowelPad beam={st.beam} pillar={st.pillar} align={st.pillarAlign} pMax={0.35} onActive={setBusy}
           onChange={(v) => setSt({ ...st, beam: v.beam, pillar: v.pillar, pillarAlign: v.align })} />
-        <p className={styles.paneNote}>{st.beam || st.pillar ? `보 ${st.beam > 0 ? '+' : ''}${st.beam}u · 기둥 대비 ${Math.round(st.pillar * 100)}%` : '처음 꼴'}</p>
+        {/* 짧은 기둥 한 번에 맞추기: 위 · 가운데 · 아래(길이는 그대로) */}
+        <div className={styles.alignRow} role="group" aria-label="짧은 기둥 맞춤">
+          {([[-1, '위 맞춤', AlignVerticalJustifyStart], [0, '가운데 맞춤', AlignVerticalJustifyCenter], [1, '아래 맞춤', AlignVerticalJustifyEnd]] as const).map(([a, label, Icon]) =>
+            <Button key={a} variant={st.pillar && Math.abs(st.pillarAlign - a) < 0.05 ? 'secondary' : 'ghost'} size="icon" disabled={!st.pillar} aria-label={label} aria-pressed={!!st.pillar && Math.abs(st.pillarAlign - a) < 0.05}
+              onClick={() => setSt({ ...st, pillarAlign: a })} data-testid={`stem-pillar-align-${a}`}><Icon aria-hidden="true" /></Button>)}
+        </div>
       </>
       case 'cut': return <>
         <Field label="획이 만날 때">
