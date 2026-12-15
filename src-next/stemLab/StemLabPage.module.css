@@ -24,9 +24,16 @@
 .stems > button { min-width: 0; justify-content: center; }
 .stems > button[data-done]:not([aria-selected='true']) { color: rgb(var(--color-success)); }
 .stemNo { font-variant-numeric: tabular-nums; opacity: .6; }
+.padGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.padCell { display: grid; gap: 4px; min-width: 0; }
+.padHead { display: flex; align-items: center; justify-content: space-between; min-height: 28px; gap: 2px; }
+.padLabel { display: inline-flex; align-items: center; gap: 4px; min-width: 0; white-space: nowrap; font-size: var(--font-13); font-weight: var(--weight-semibold); }
+.padLabel svg { width: 14px; height: 14px; }
+.padCell[data-state='done'] .padLabel { color: rgb(var(--color-success)); }
+.padCell[data-state='warn'] .padLabel { color: rgb(var(--color-warning)); }
+.padCell[data-state='warn'] .pad { border-color: rgb(var(--color-warning)); }
 .pad {
   width: 100%;
-  max-height: 38dvh;
   aspect-ratio: 3 / 4;
   justify-self: center;
   border: 1px solid rgb(var(--color-border));
@@ -139,3 +146,15 @@
 .viewRow input { height: 36px; }
 .viewToggle > * { min-height: 34px; }
 .weights > * { min-height: 34px; }
+/* 미리보기 + 모서리 보기 아이콘(글자 넣기 · 다른 문장 · 칸/문장) */
+.previewWrap { position: relative; display: grid; grid-template-rows: minmax(0, 1fr); min-height: 0; }
+.viewTools { position: absolute; top: 6px; right: 6px; z-index: 1; display: flex; gap: 4px; align-items: center; }
+.viewTools > button { background: rgb(var(--color-surface)); }
+.textInput { width: min(220px, 52vw); height: 36px; background: rgb(var(--color-surface)); }
+/* 왼쪽 분류 줄: 맨 위 큰 분류(형태 · 도구), 아래 휠 */
+.railCol { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 6px; min-height: 0; }
+.stageSwitch { display: grid; grid-template-columns: 1fr 1fr; }
+.stageSwitch > * { min-width: 0; min-height: 34px; padding-inline: 0; }
+.drawOpen { align-self: flex-start; }
+.drawDialog { max-width: 440px; }
+.drawDialog .panel { border: 0; padding: 0; }

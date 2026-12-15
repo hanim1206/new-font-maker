@@ -309,3 +309,4 @@ export function roundCorners(ink: MultiPolygon, stems: readonly Stem[], corner: 
   const back = inflatePathsD(shrunk, r, JoinType.Round, EndType.Polygon, 2, 8, 0.0005)
   return ringsToMp(back.map((path) => path.map((q): Vec => [q.x, q.y])))
 }
+

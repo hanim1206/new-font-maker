@@ -21,7 +21,7 @@ export interface P1PackStem {
  * 머리 두께: 꺾임 점(kn)에서 두께가 바뀌게 점을 촘촘히 다시 놓는다
  * (julgi/p16_toS.py와 같음: 고른 간격 max(12, 길이/5u) 점 + 꺾임 자리 한 점, 꺾임 앞 = ht, 꺾임부터 = t)
  */
-function headSplit(P: [number, number][], kn: number, ht: number, t: number): { points: [number, number][]; widths: number[] } {
+export function headSplit(P: [number, number][], kn: number, ht: number, t: number): { points: [number, number][]; widths: number[] } {
   const arc = [0]
   for (let i = 1; i < P.length; i++) arc.push(arc[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]))
   const L = arc[arc.length - 1]
