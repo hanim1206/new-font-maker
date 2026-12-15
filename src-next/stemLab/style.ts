@@ -164,9 +164,15 @@ function balance(input: readonly Stem[], st: GlyphStyle): Stem[] {
     const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2
     stems = stems.map((s) => pick(s) ? mapPts(s, ([x, y]) => [cx + (x - cx) * k + dx, cy + (y - cy) * k + dy]) : s)
   }
-  if (st.cho !== 1 || st.choX || st.choY) around(isCH, st.cho, st.choX / U, st.choY / U)
+  // 자리 패드 값 하나를 모든 짜임에 씀(하니무스 12-15): 패드 가로 = 닿자→홀자 축, 세로 = 그 옆 축.
+  // 세로 홀자 짜임(한)은 화면 그대로, 가로 홀자 짜임(도)은 두 축을 맞바꿈(닿자는 위아래 = 보 쪽, 홀자는 보 높이).
+  // 섞임은 나눔과 같이 닿자 · 홀자 가운데 차이가 큰 축. 받침은 어느 짜임에서나 아래라 그대로.
+  const ch0 = boxOf(stems.filter(isCH)), ju0 = boxOf(stems.filter(isJU))
+  const across = !!(ch0 && ju0) && ((ju0.y0 + ju0.y1) / 2 - (ch0.y0 + ch0.y1) / 2) > ((ju0.x0 + ju0.x1) / 2 - (ch0.x0 + ch0.x1) / 2)
+  const ax = (x: number, y: number): [number, number] => across ? [y / U, x / U] : [x / U, y / U]
+  if (st.cho !== 1 || st.choX || st.choY) around(isCH, st.cho, ...ax(st.choX, st.choY))
   if (st.jong !== 1 || st.jongX || st.jongY) around(isJO, st.jong, st.jongX / U, st.jongY / U)
-  if (st.ju !== 1 || st.juX || st.juY) around(isJU, st.ju, st.juX / U, st.juY / U)
+  if (st.ju !== 1 || st.juX || st.juY) around(isJU, st.ju, ...ax(st.juX, st.juY))
   return stems
 }
 
