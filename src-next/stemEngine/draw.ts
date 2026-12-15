@@ -86,6 +86,7 @@ function openStem(s: OpenStem, all: Stem[], half: Map<number, number>, skip: Rea
   const P = s.points as Vec[]
   const hs = P.map((_, i) => (s.widths?.[i] ?? s.thickness) / 2)
   const parts: Polygon[] = []
+  const cutters: MultiPolygon[] = []
   const body = openBody(P, hs)
   const ends: [keyof OpenStem['rel'], number, number, number][] = [
     ['head', 0, 1, s.cap[0]],
@@ -126,9 +127,14 @@ function openStem(s: OpenStem, all: Stem[], half: Map<number, number>, skip: Rea
       }
     }
     if (round && target === null) {
-      // 둥근 끝: 반 두께 원으로 맺는다(원 가운데는 내민 끝에서 반 두께 안쪽, 길이는 거의 그대로)
-      const c = Math.max(0, ext - h)
+      // 둥근 끝: 반 두께 원으로 맺는다. 원 가운데 = 내민 끝에서 반 두께 안쪽 → 끝 길이는 뭉툭할 때와 같다
+      // (하니무스 12-15 「둥글게 해도 네모일 때와 같은 길이로」). 내밈이 반 두께보다 짧으면 몸통 귀를 원 밖만큼 깎는다
+      const c = ext - h
       const o: Vec = [p[0] + u0[0] * c, p[1] + u0[1] * c]
+      if (c < -1e-6) {
+        const m = h * 1.02, f = -c + h * 0.02
+        cutters.push(difference([[closeRing([[o[0] + v[0] * m, o[1] + v[1] * m], [o[0] + v[0] * m + u0[0] * f, o[1] + v[1] * m + u0[1] * f], [o[0] - v[0] * m + u0[0] * f, o[1] - v[1] * m + u0[1] * f], [o[0] - v[0] * m, o[1] - v[1] * m]])]], circle(o, h)))
+      }
       if (c > 1e-6) parts.push([closeRing([[p[0] + v[0] * h, p[1] + v[1] * h], [o[0] + v[0] * h, o[1] + v[1] * h], [o[0] - v[0] * h, o[1] - v[1] * h], [p[0] - v[0] * h, p[1] - v[1] * h]])])
       parts.push(circle(o, h))
       continue
@@ -138,7 +144,8 @@ function openStem(s: OpenStem, all: Stem[], half: Map<number, number>, skip: Rea
     const b: Vec = [p[0] - v[0] * h, p[1] - v[1] * h]
     parts.push([closeRing([a, [a[0] + u0[0] * ext, a[1] + u0[1] * ext], [b[0] + u0[0] * ext, b[1] + u0[1] * ext], b])])
   }
-  return parts.length ? union(body, ...parts) : body
+  const trimmed = cutters.length ? difference(body, union(cutters[0], ...cutters.slice(1))) : body
+  return parts.length ? union(trimmed, ...parts) : trimmed
 }
 
 /** p에서 u 방향 반직선이 꺾은선과 처음 만나는 거리(뒤로 back까지 봄). 못 만나면 null */

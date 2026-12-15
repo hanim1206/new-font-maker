@@ -189,6 +189,19 @@ function bendRing(stem: RingStem, loop: LoopPoint[]): RingStem {
 }
 
 /** 휜 줄기 위에서 점 p에 가장 가까운 자리가 얼마나 옮겨졌나 */
+/** 점에서 꺾은선까지 가장 짧은 거리 */
+function distToLine(p: Vec, line: Vec[]): number {
+  let d = Infinity
+  for (let i = 1; i < line.length; i++) {
+    const a = line[i - 1], b = line[i]
+    const ab: Vec = [b[0] - a[0], b[1] - a[1]]
+    const L = ab[0] * ab[0] + ab[1] * ab[1] || 1e-12
+    const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * ab[0] + (p[1] - a[1]) * ab[1]) / L))
+    d = Math.min(d, Math.hypot(p[0] - a[0] - ab[0] * t, p[1] - a[1] - ab[1] * t))
+  }
+  return d
+}
+
 function shiftNear(before: Vec[], after: Vec[], p: Vec): Vec {
   let best = 0, d = Infinity
   for (let i = 0; i < before.length; i++) {
@@ -223,10 +236,21 @@ function follow(stems: readonly Stem[], bent: Stem[]): Stem[] {
       return Math.hypot(d[0], d[1]) > 1e-9 ? d : null
     }
     const pts = stem.points
-    const head = end(stem.rel.head, orig[0]), tail = end(stem.rel.tail, orig[orig.length - 1])
+    // 열린 끝이 다른 줄기 몸통 위에 얹혀 있으면(글 ㄱ 내림 끝이 ㅡ 안) 그 줄기를 따라간다 — 안 그러면 ㅡ가 휘어 비킨 자리로 ㄱ이 삐져나온다(하니무스 12-15)
+    const lying = (at: Vec): number | null => {
+      let best: number | null = null, bd = Infinity
+      stems.forEach((y, j) => {
+        if (j === i || y.closed || y.points.length < 2) return
+        const d = distToLine(at, y.points as Vec[])
+        if (d <= y.thickness / 2 + 0.004 && d < bd) { bd = d; best = y.n }
+      })
+      return best
+    }
+    const headT = stem.rel.head ?? lying(orig[0]), tailT = stem.rel.tail ?? lying(orig[orig.length - 1])
+    const head = end(headT, orig[0]), tail = end(tailT, orig[orig.length - 1])
     if (!head && !tail) return stem
-    const h = head ?? (stem.rel.head == null ? tail! : [0, 0])
-    const t = tail ?? (stem.rel.tail == null ? head! : [0, 0])
+    const h = head ?? (headT == null ? tail! : [0, 0])
+    const t = tail ?? (tailT == null ? head! : [0, 0])
     const last = pts.length - 1 || 1
     return { ...stem, points: pts.map((p, k) => {
       const u = k / last
