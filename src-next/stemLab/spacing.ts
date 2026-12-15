@@ -31,19 +31,32 @@ export function jamoGroups(stems: readonly Stem[]): Stem[][] {
  * 흰 선 앞뒤(누가 그대로 남고 누가 깎이나). 하니무스가 짝마다 정함(12-15 「뭐가 앞으로 가야 될지 내가 한번 정해 볼게」),
  * 표에 없는 짝은 필순(먼저 쓴 자소가 앞). 새 규칙은 이 표에 한 줄 더하면 된다.
  */
-export type JamoKind = 'cho' | 'vowelH' | 'vowelV' | 'vowelMix' | 'jong'
+export type JamoKind = 'cho' | 'choShut' | 'choOpen' | 'vowelH' | 'vowelV' | 'vowelMix' | 'jong'
 export const FRONT_RULES: { front: JamoKind; back: JamoKind; why: string }[] = [
-  // 하니무스 12-15(「가로 홀자가 위」를 뒤집음, 도 · 토를 보고): 닿자와 가로 홀자(ㅗ ㅛ ㅜ ㅠ ㅡ)가 만나면 닿자가 앞, 가로 홀자가 깎임
-  { front: 'cho', back: 'vowelH', why: '닿자 · 가로 홀자 → 닿자가 앞' },
+  // 하니무스 12-15(도 · 토 · 고를 보고): 닿자와 가로 홀자(ㅗ ㅛ ㅜ ㅠ ㅡ)가 만나면
+  // 바닥이 막힌 닿자(ㄴ ㄷ ㄹ ㅁ ㅂ ㅇ ㅌ ㅍ ㅎ)는 닿자가 앞, 바닥이 뚫린 닿자(ㄱ ㅋ ㅅ ㅈ ㅊ, 획이 아래로 뻗음)는 홀자가 앞
+  { front: 'choShut', back: 'vowelH', why: '바닥 막힌 닿자 · 가로 홀자 → 닿자가 앞' },
+  { front: 'vowelH', back: 'choOpen', why: '바닥 뚫린 닿자 · 가로 홀자 → 홀자가 앞' },
   // 하니무스 12-15: 닿자 · 섞임 홀자(ㅘ ㅝ ㅟ ㅢ …)는 닿자가 뒤(깎이는 쪽)
   { front: 'vowelMix', back: 'cho', why: '닿자 · 섞임 홀자 → 섞임 홀자가 앞' },
 ]
 const lenOfPts = (P: readonly Vec[]) => { let L = 0; for (let i = 1; i < P.length; i++) L += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); return L }
+/** 닿자 바닥이 막혔나: 고리가 바닥에 닿거나, 바닥 가까이(두께 1.5배 안)에 가로 줄기가 있으면 막힘(ㄴ ㄷ ㄹ ㅁ ㅂ ㅇ ㅌ ㅍ ㅎ) */
+function shutBottom(g: readonly Stem[]): boolean {
+  let bottom = -Infinity
+  for (const s of g) for (const p of s.points) bottom = Math.max(bottom, p[1])
+  return g.some((s) => {
+    const P = s.points as Vec[], t = typeof s.thickness === 'number' ? s.thickness : Math.max(...s.thickness)
+    if (s.closed) return Math.max(...P.map((p) => p[1])) >= bottom - t
+    const a = P[0], b = P[P.length - 1]
+    return Math.abs(b[0] - a[0]) >= Math.abs(b[1] - a[1]) && P.reduce((m, p) => m + p[1], 0) / P.length >= bottom - 1.5 * t
+  })
+}
 /** 자소 묶음이 무엇인지(여럿일 수 있음: 섞임 홀자 = 가로 · 세로 둘 다) */
 export function kindsOf(g: readonly Stem[]): Set<JamoKind> {
   const k = new Set<JamoKind>()
   const tag = g[0]?.tag ?? ''
-  if (tag.startsWith('CH')) k.add('cho')
+  if (tag.startsWith('CH')) { k.add('cho'); k.add(shutBottom(g) ? 'choShut' : 'choOpen') }
   else if (tag.startsWith('JO')) k.add('jong')
   else if (tag.startsWith('JU')) {
     const h = g.some((s) => s.tag.startsWith('JU_H')), v = g.some((s) => s.tag.startsWith('JU_V'))
