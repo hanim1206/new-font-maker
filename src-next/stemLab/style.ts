@@ -29,6 +29,10 @@ export interface GlyphStyle {
   pillar: number
   /** 쌍닿자 크기 비: 앞 닿자 몫 −0.3~0.3(+ = 앞이 크고 뒤가 작음) */
   double: number
+  /** 자소 비율(하니무스 12-15 「닿자랑 홀자의 비율, 자소 밸런스」) — 닿자 몫 1 = 그대로. 커지면 홀자 쪽이 그만큼 좁아짐 */
+  cho: number
+  /** 받침 몫 1 = 그대로. 커지면 받침이 위로 자라고 위(닿자 + 홀자)가 그만큼 낮아짐 */
+  jong: number
   /** 부리: 세로줄기 머리 · 가로줄기 왼끝 */
   serif: SerifKind
   /** 납작 붓 촉 0~0.8(0 = 둥근 촉, 방향 상관없이 같은 두께) */
@@ -38,7 +42,7 @@ export interface GlyphStyle {
   /** 붓 촉 각도(도, 가로에서 시계 반대로 +). 줄기가 이 방향으로 가면 가늘고, 직각으로 가면 굵다 */
   nibAngle: number
 }
-export const PLAIN_STYLE: GlyphStyle = { end: 'flat', slant: 0, width: 1, contrast: 0, rough: 0, bleed: 0, beam: 0, pillar: 0, double: 0, serif: 'none', nib: 0, nibAngle: 30, sharp: 0.5 }
+export const PLAIN_STYLE: GlyphStyle = { end: 'flat', slant: 0, width: 1, contrast: 0, rough: 0, bleed: 0, beam: 0, pillar: 0, double: 0, serif: 'none', nib: 0, nibAngle: 30, sharp: 0.5, cho: 1, jong: 1 }
 
 type Vec = [number, number]
 const U = 1000
@@ -59,9 +63,66 @@ function horizontalness(points: readonly Vec[]): number {
 const isJU = (s: Stem) => s.tag.startsWith('JU')
 const meanX = (s: Stem) => s.points.reduce((a, p) => a + p[0], 0) / s.points.length
 
+type Box = { x0: number; x1: number; y0: number; y1: number }
+const boxOf = (stems: readonly Stem[]): Box | null => {
+  const pts = stems.flatMap((s) => s.points)
+  if (!pts.length) return null
+  return { x0: Math.min(...pts.map((p) => p[0])), x1: Math.max(...pts.map((p) => p[0])), y0: Math.min(...pts.map((p) => p[1])), y1: Math.max(...pts.map((p) => p[1])) }
+}
+const mapPts = (s: Stem, f: (p: Vec) => Vec): Stem => ({ ...s, points: s.points.map((p) => f(p as Vec)) }) as Stem
+
+/**
+ * 자소 비율 [임시]: 닿자 몫 · 받침 몫. 묶음마다 같은 꼴 옮김(아핀)이라 한 자소 안 닿음은 그대로.
+ * - 닿자 몫 k: 세로홀자(ㅏ)면 닿자가 왼 끝을 잡고 옆으로 k배(높이는 반만큼, 가운데 기준), 홀자는 오른 끝을 잡고 남은 폭으로 줄어듦.
+ *   가로홀자(ㅗ)면 닿자가 위 끝을 잡고 아래로 k배, 홀자는 아래 끝을 잡고 남은 높이로. 섞임홀자(ㅘ)는 둘 다.
+ * - 받침 몫 m: 받침이 바닥을 잡고 위로 m배, 위(닿자 + 홀자)는 꼭대기를 잡고 남은 높이로.
+ */
+function balance(input: readonly Stem[], st: GlyphStyle): Stem[] {
+  let stems = input as Stem[]
+  const isCH = (s: Stem) => s.tag.startsWith('CH'), isJO = (s: Stem) => s.tag.startsWith('JO')
+  if (st.jong !== 1) {
+    const jo = boxOf(stems.filter(isJO)), up = boxOf(stems.filter((s) => !isJO(s)))
+    if (jo && up && jo.y0 > up.y0) {
+      const t2 = jo.y1 - (jo.y1 - jo.y0) * st.jong
+      const ku = (t2 - up.y0) / (jo.y0 - up.y0)
+      stems = stems.map((s) => isJO(s)
+        ? mapPts(s, ([x, y]) => [x, jo.y1 - (jo.y1 - y) * st.jong])
+        : mapPts(s, ([x, y]) => [x, up.y0 + (y - up.y0) * ku]))
+    }
+  }
+  if (st.cho !== 1) {
+    const ch = boxOf(stems.filter(isCH)), ju = boxOf(stems.filter((s) => s.tag.startsWith('JU')))
+    if (ch && ju) {
+      const k = st.cho
+      const side = ju.x1 - ch.x1 > 0.08, below = ju.y1 - ch.y1 > 0.08
+      const mixed = side && below && stems.some((s) => s.tag === 'JU_H0')
+      const cx = (ch.x0 + ch.x1) / 2, cy = (ch.y0 + ch.y1) / 2
+      const half = 1 + (k - 1) / 2
+      let fc: (p: Vec) => Vec, fj: (p: Vec) => Vec
+      const ax = (b: number, R: number) => { const b2 = ch.x0 + (b - ch.x0) * k; const kk = (R - b2) / ((R - b) || 1); return (x: number) => R - (R - x) * kk }
+      const ay = (b: number, B: number) => { const b2 = ch.y0 + (b - ch.y0) * k; const kk = (B - b2) / ((B - b) || 1); return (y: number) => B - (B - y) * kk }
+      if (mixed) {
+        const gx = ax(ch.x1, ju.x1), gy = ay(ch.y1, ju.y1)
+        fc = ([x, y]) => [ch.x0 + (x - ch.x0) * k, ch.y0 + (y - ch.y0) * k]
+        fj = ([x, y]) => [gx(x), gy(y)]
+      } else if (side) {
+        const gx = ax(ch.x1, ju.x1)
+        fc = ([x, y]) => [ch.x0 + (x - ch.x0) * k, cy + (y - cy) * half]
+        fj = ([x, y]) => [gx(x), y]
+      } else if (below) {
+        const gy = ay(ch.y1, ju.y1)
+        fc = ([x, y]) => [cx + (x - cx) * half, ch.y0 + (y - ch.y0) * k]
+        fj = ([x, y]) => [x, gy(y)]
+      } else return stems
+      stems = stems.map((s) => isCH(s) ? mapPts(s, fc) : s.tag.startsWith('JU') ? mapPts(s, fj) : s)
+    }
+  }
+  return stems
+}
+
 /** 개성 규칙 셋(보 높이 · 두 기둥 높이 · 쌍닿자 크기)을 뼈대에 건다 */
 function personality(input: readonly Stem[], st: GlyphStyle): Stem[] {
-  let stems = input as Stem[]
+  let stems = balance(input, st)
   // 보 높이: 곁줄기 · 걸침을 위아래로(기둥에 닿은 끝은 기둥을 따라 미끄러짐 — editStems)
   if (st.beam) {
     const e: Record<number, { dx: number; dy: number; k: number }> = {}
