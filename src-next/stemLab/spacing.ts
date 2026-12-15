@@ -80,11 +80,35 @@ const mustFront = (a: readonly Stem[], b: readonly Stem[]) => {
   const ka = kindsOf(a), kb = kindsOf(b)
   return FRONT_RULES.some((r) => ka.has(r.front) && kb.has(r.back))
 }
-/** 흰 선 차례: 필순에서 시작해, 표가 앞이라 한 자소는 그 상대보다 앞으로 */
-export function frontOrder(groups: readonly Stem[][]): Stem[][] {
+/**
+ * 크기 몫이 많이 기울면 덜 받은 쪽이 앞(하니무스 12-15 「홀자가 닿자에 비해 너무 밀렸으면 홀자를 앞으로, 반대면 반대로 · 닿자랑 받침도」).
+ * 두 자소 넓이 비를 원래 뼈대의 비와 견줘 SHARE_TIP배 넘게 벌어지면 표보다 이것이 먼저 [임시]. null = 표대로
+ */
+const SHARE_TIP = 1.15
+const areaOf = (g: readonly Stem[]) => {
+  const P = g.flatMap((s) => s.points)
+  if (!P.length) return 0
+  const xs = P.map((p) => p[0]), ys = P.map((p) => p[1])
+  return Math.max(1e-4, (Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys)))
+}
+function shareFront(a: readonly Stem[], b: readonly Stem[], orig?: readonly Stem[]): boolean | null {
+  if (!orig) return null
+  const ka = jamoKey(a[0]?.tag ?? ''), kb = jamoKey(b[0]?.tag ?? '')
+  const cho = (k: string) => k.startsWith('CH')
+  if (!((cho(ka) && (kb === 'JU' || kb.startsWith('JO'))) || (cho(kb) && (ka === 'JU' || ka.startsWith('JO'))))) return null
+  const oa = orig.filter((s) => jamoKey(s.tag) === ka), ob = orig.filter((s) => jamoKey(s.tag) === kb)
+  if (!oa.length || !ob.length) return null
+  const r = (areaOf(a) / areaOf(b)) / (areaOf(oa) / areaOf(ob))
+  if (r < 1 / SHARE_TIP) return true
+  if (r > SHARE_TIP) return false
+  return null
+}
+/** 흰 선 차례: 필순에서 시작해, 표가 앞이라 한 자소는 그 상대보다 앞으로. orig가 있으면 크기 몫이 기운 짝은 덜 받은 쪽이 앞 */
+export function frontOrder(groups: readonly Stem[][], orig?: readonly Stem[]): Stem[][] {
   const out: Stem[][] = []
+  const before = (g: readonly Stem[], x: readonly Stem[]) => shareFront(g, x, orig) ?? mustFront(g, x)
   for (const g of groups) {
-    const at = out.findIndex((x) => mustFront(g, x))
+    const at = out.findIndex((x) => before(g, x))
     if (at < 0) out.push(g); else out.splice(at, 0, g)
   }
   return out
@@ -203,7 +227,7 @@ function trimEnd(s: OpenStem, end: 'head' | 'tail', L: number): OpenStem {
  */
 /**
  * 한 자소 안 나란한 줄기(ㄹ ㅌ ㅌ의 가로줄기 셋 등)가 납작해져 최소 틈보다 가까우면 둘 다 가늘게(하니무스 12-15
- * 「받침 ㄹ이 납작해지면 ㅁ처럼 되고 가운데 선이 생김」). 끝을 줄여서는 안 풀리는 짝이라 두께로 맞춤, 원래 두께의 35%까지.
+ * 「받침 ㄹ이 납작해지면 ㅁ처럼 되고 가운데 선이 생김」). 끝을 줄여서는 안 풀리는 짝이라 두께로 맞춤, 원래 두께의 75%까지(하니무스 「획이 너무 얇아지지 않게」).
  */
 function thinParallel(stems: Stem[], gap: number, orig?: readonly Stem[]): Stem[] {
   const lay = (s: Stem) => {
@@ -230,7 +254,7 @@ function thinParallel(stems: Stem[], gap: number, orig?: readonly Stem[]): Stem[
     const pillars = a.name === '기둥' && b.name === '기둥' && !A.h
     if (pillars) g = Math.min(g, Math.max(PILLAR_GAP, d - half))
     if (half + g <= d) continue
-    const f = Math.max(pillars ? PILLAR_KEEP : 0.35, (d - g) / half)
+    const f = Math.max(PILLAR_KEEP, (d - g) / half)
     k[i] = Math.min(k[i], f); k[j] = Math.min(k[j], f)
   }
   // ㅎ 둘째 가로줄기 ↔ 동그라미처럼 가로줄기 바로 밑에 고리가 있으면, 가로줄기를 짧게 말고 가늘게(하니무스 12-15 「한 ㅎ 가로줄기가 짧아짐」)
@@ -248,7 +272,7 @@ function thinParallel(stems: Stem[], gap: number, orig?: readonly Stem[]): Stem[
       if (OA && or?.closed) g = Math.min(g, Math.min(...(or.points as Vec[]).map((p) => p[1])) - Math.max(...(or.thickness as number[])) / 2 - (OA.at + OA.t / 2))
       const t = a.thickness as number * k[i]
       if (g <= 0.002 || A.at + t / 2 + g <= top) continue
-      k[i] = Math.min(k[i], Math.max(0.35, 2 * (top - g - A.at) / (a.thickness as number)))
+      k[i] = Math.min(k[i], Math.max(PILLAR_KEEP, 2 * (top - g - A.at) / (a.thickness as number)))
     }
   }
   return stems.map((s, i) => k[i] < 1 ? { ...s, thickness: (s.thickness as number) * k[i] } as Stem : s)

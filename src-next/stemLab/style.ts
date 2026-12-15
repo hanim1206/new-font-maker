@@ -194,8 +194,10 @@ function balance(input: readonly Stem[], st: GlyphStyle): Stem[] {
     stems = stems.map((s) => pick(s) ? mapPts(s, ([x, y]) => [cx + (x - cx) * k + dx, cy + (y - cy) * k + dy]) : s)
   }
   // 자리 패드는 화면 방향 그대로(하니무스 12-15: 축을 맞바꾸니 「조」에서 끈 쪽과 반대로 감)
-  if (st.cho !== 1 || st.choX || st.choY) around(isCH, st.cho, st.choX / U, st.choY / U)
-  if (st.jong !== 1 || st.jongX || st.jongY) around(isJO, st.jong, st.jongX / U, st.jongY / U)
+  // 크기는 자리 · 길이만 줄이고 두께는 그대로(하니무스 12-15 「닿자 크기만 줄지 획이 얇아지지 않게」): 속공간이 메워질 만큼은 안 줄임
+  const sizeFloor = (pick: (s: Stem) => boolean) => { const g = stems.filter(pick); return Math.max(parFloor(g, 0), parFloor(g, 1)) }
+  if (st.cho !== 1 || st.choX || st.choY) around(isCH, st.cho < 1 ? Math.max(st.cho, sizeFloor(isCH)) : st.cho, st.choX / U, st.choY / U)
+  if (st.jong !== 1 || st.jongX || st.jongY) around(isJO, st.jong < 1 ? Math.max(st.jong, sizeFloor(isJO)) : st.jong, st.jongX / U, st.jongY / U)
   if (st.ju !== 1) around(isJU, Math.max(st.ju, pillarFloor(stems)))
   // 홀자 자리는 세로 쪽 · 가로 쪽 따로(하니무스 12-15): 섞임은 JU_V · JU_H 꼬리표로, 홑 홀자는 가장 긴 줄기 방향으로 가름
   if (st.juX || st.juY || st.juHX || st.juHY) {

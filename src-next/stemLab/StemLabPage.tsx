@@ -125,7 +125,7 @@ function finishInk(stems: Stem[], cuts: Cut[] | undefined, gap: number | undefin
 const inkOf = (stems: Stem[], cuts: Cut[] | undefined, gap: number | undefined, look?: Look, orig?: readonly Stem[]) => {
   if (!look?.space || look.space === 'off' || !gap) return finishInk(stems, cuts, gap, look)
   const m = minGapStems(stems, gap, look.end === 'round', { within: true, orig })
-  return settleGaps(frontOrder(jamoGroups(m.stems)).map((g) => {
+  return settleGaps(frontOrder(jamoGroups(m.stems), orig).map((g) => {
     const ns = new Set(g.map((x) => x.n))
     const own = [...(cuts ?? []), ...m.cuts].filter((c) => ns.has(c[0]) && ns.has(c[1]))
     return finishInk(g, own, gap, look)
@@ -342,8 +342,9 @@ const KNOBS: { id: keyof GlyphStyle; stage: 'tool' | 'form'; label: string; hint
  * 왼쪽 휠 = 큰 분류 둘(형태 · 도구)만, 오른쪽 = 그 분류의 아이콘 바둑판. 칸을 누르면 왼쪽이 그 분류 항목 목록(아이콘 + 이름)으로,
  * 오른쪽이 그 항목 막대 판으로 바뀐다. 왼쪽 맨 위 「‹ 형태 · 도구」로 돌아감.
  */
-type Group = 'form' | 'tool'
-const GROUP_NAME: Record<Group, string> = { form: '형태', tool: '도구' }
+type Group = 'form' | 'tool' | 'type'
+// 조판은 따로 큰 분류(하니무스 12-15 「조판 파트를 형태 · 도구 · 조판 이렇게 밖으로」)
+const GROUP_NAME: Record<Group, string> = { form: '형태', tool: '도구', type: '조판' }
 type Item = 'track' | 'lead' | 'width' | 'slant' | 'split' | 'waist' | 'pos' | 'twin' | 'beam' | 'pillar'
   | 'pen' | 'angle' | 'press' | 'serif' | 'brush' | 'texture' | 'gap' | 'grid' | 'stem'
 /** 칸 그림: 형태는 그 값을 한쪽 끝으로 민 글자(엔진이 그림), 도구는 작은 그림 */
@@ -353,8 +354,8 @@ const ic = (d: string, fill = true) => <svg viewBox="0 0 48 48" aria-hidden="tru
 const ONE_BAR = new Set<string>(['track', 'lead', 'width', 'slant', 'waist', 'twin'])
 const ITEMS: ItemDef[] = [
   // 형태 첫 줄 = 조판(자간 · 줄 높이), 고르면 문장 보기
-  { id: 'track', group: 'form', label: '자간', icon: <ArrowLeftRight aria-hidden="true" /> },
-  { id: 'lead', group: 'form', label: '줄 높이', icon: <ArrowUpDown aria-hidden="true" /> },
+  { id: 'track', group: 'type', label: '자간', icon: <ArrowLeftRight aria-hidden="true" /> },
+  { id: 'lead', group: 'type', label: '줄 높이', icon: <ArrowUpDown aria-hidden="true" /> },
   { id: 'width', group: 'form', label: '너비', keys: ['width'], sample: { char: '가', patch: { width: 1.25 } } },
   { id: 'slant', group: 'form', label: '기울기', keys: ['slant'], sample: { char: '가', patch: { slant: 12 } } },
   { id: 'split', group: 'form', label: '자소 나눔', keys: ['splitX', 'splitY', 'cho', 'ju', 'jong'], sample: { char: '가', patch: { splitX: 1 } } },
@@ -384,7 +385,7 @@ const PRESS_KINDS: { id: PressKind; label: string }[] = [{ id: 'press', label: '
  */
 type Mid = { id: string; group: Group; label: string; items: Item[] }
 const MIDS: Mid[] = [
-  { id: 'typeset', group: 'form', label: '조판', items: ['track', 'lead'] },
+  { id: 'typeset', group: 'type', label: '조판', items: ['track', 'lead'] },
   { id: 'whole', group: 'form', label: '전체', items: ['width', 'slant'] },
   { id: 'size', group: 'form', label: '자소 크기', items: ['split', 'waist', 'twin'] },
   { id: 'place', group: 'form', label: '자소 자리', items: ['pos'] },
@@ -870,10 +871,10 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
       <div className={styles.railCol}>
         {mid == null
           ? <WheelPicker className={styles.rail} aria-label="분류" data-testid="stem-rail"
-            items={(['form', 'tool'] as const).map((g) => ({ id: g, label: GROUP_NAME[g], detail: groupDetail(g) }))}
-            value={group === 'form' ? 0 : 1} onValueChange={(i) => setGroup(i === 0 ? 'form' : 'tool')} />
+            items={(['form', 'tool', 'type'] as const).map((g) => ({ id: g, label: GROUP_NAME[g], detail: groupDetail(g) }))}
+            value={(['form', 'tool', 'type'] as const).indexOf(group)} onValueChange={(i) => setGroup((['form', 'tool', 'type'] as const)[i] ?? 'form')} />
           : <>
-            <Button variant="ghost" size="sm" className={styles.back} onClick={() => { if (opened) closeGlyph(); setMid(null) }} data-testid="stem-back"><ChevronLeft aria-hidden="true" />형태 · 도구</Button>
+            <Button variant="ghost" size="sm" className={styles.back} onClick={() => { if (opened) closeGlyph(); setMid(null) }} data-testid="stem-back"><ChevronLeft aria-hidden="true" />분류</Button>
             {/* 큰 분류 휠과 같은 휠(하니무스 12-15 「여기도 형태 도구 쪽과 같은 UI로」): 중간 무리들 */}
             {(() => {
               const list = mid.id === 'stem' ? [STEM_MID] : MIDS.filter((m) => m.group === mid.group)
