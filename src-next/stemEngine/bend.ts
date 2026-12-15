@@ -284,13 +284,15 @@ export function densify(stems: readonly Stem[], step = 0.02): Stem[] {
     const n = Math.max(P.length, Math.ceil(total / step) + 1)
     if (n === P.length || total <= 0) return stem
     const out: Vec[] = []
+    const widths: number[] = []
     let j = 0
     for (let k = 0; k < n; k++) {
       const s = (k / (n - 1)) * total
       while (j < P.length - 2 && arc[j + 1] < s) j++
       const f = arc[j + 1] > arc[j] ? (s - arc[j]) / (arc[j + 1] - arc[j]) : 0
       out.push([P[j][0] + (P[j + 1][0] - P[j][0]) * f, P[j][1] + (P[j + 1][1] - P[j][1]) * f])
+      if (stem.widths) widths.push(stem.widths[j] + (stem.widths[j + 1] - stem.widths[j]) * f)
     }
-    return { ...stem, points: out }
+    return { ...stem, points: out, ...(stem.widths ? { widths } : {}) }
   })
 }

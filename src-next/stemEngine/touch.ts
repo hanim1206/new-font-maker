@@ -31,7 +31,8 @@ function trimmed(s: Stem, end: 'head' | 'tail', k: number): Stem {
   if (s.closed || k <= 0) return s
   const P = s.points
   const points = end === 'head' ? P.slice(k) : P.slice(0, P.length - k)
-  return { ...s, points, cap: end === 'head' ? [0, s.cap[1]] : [s.cap[0], 0] }
+  const widths = s.widths && (end === 'head' ? s.widths.slice(k) : s.widths.slice(0, s.widths.length - k))
+  return { ...s, points, ...(widths ? { widths } : {}), cap: end === 'head' ? [0, s.cap[1]] : [s.cap[0], 0] }
 }
 
 /** 한 끝을 줄여 틈을 내 본다. 된 줄기 또는 null */

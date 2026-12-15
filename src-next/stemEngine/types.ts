@@ -16,6 +16,8 @@ export interface OpenStem {
   points: [number, number][]
   /** 두께 하나 */
   thickness: number
+  /** 점마다 두께(P1 p23 삐침 머리 두께 ht: 꺾임 점 kn 앞은 ht, 뒤는 thickness). 없으면 모두 thickness */
+  widths?: number[]
   /** 열린 끝을 중심선 끝에서 더 내민 길이(머리, 맺음) */
   cap: [number, number]
   /** 끝이 닿는 줄기 번호(이음 · 닿음). null = 열린 끝 */

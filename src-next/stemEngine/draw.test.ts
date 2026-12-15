@@ -35,4 +35,12 @@ describe('줄기 엔진 그리기', () => {
     expect(ink).toHaveLength(1)
     expect(ink[0]).toHaveLength(2)
   })
+  it('삐침 머리 두께(ht · kn): 꺾임 점까지는 ht, 그 뒤는 t로 칠한다', () => {
+    const base = { n: 0, tag: 'CH0', nm: '삐침', closed: false as const, P: line(100, 200, 500, 200), t: 40, cap: [0, 0] as [number, number], rel: { 머리: null, 맺음: null } }
+    const a = area(drawStems(stemsFromP1([base])).ink)
+    const b = area(drawStems(stemsFromP1([{ ...base, kn: 4, ht: 60 }])).ink)
+    // 앞 절반(200u)이 20u 더 두꺼움 → 약 200 × 20 = 4,000u² 늘어남
+    expect((b - a) * 1e6).toBeGreaterThan(3000)
+    expect((b - a) * 1e6).toBeLessThan(5000)
+  })
 })

@@ -66,33 +66,34 @@ function circle(c: Vec, r: number): Polygon {
   return [closeRing(pts)]
 }
 
-const polyline = (pts: Vec[]): number => pts.slice(1).reduce((s, p, i) => s + Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]), 0)
 
 /** 중심선 양쪽 반 두께 몸통. 윤곽이 제 몸을 가로지르면(심하게 휜 줄기) 토막 네모 + 마디 원으로 메운다 */
-function openBody(points: Vec[], h: number): MultiPolygon {
+function openBody(points: Vec[], hs: number[]): MultiPolygon {
   const nv = normals(points, false)
-  const left = points.map((p, i): Vec => [p[0] + nv[i][0] * h, p[1] + nv[i][1] * h])
-  const right = points.map((p, i): Vec => [p[0] - nv[i][0] * h, p[1] - nv[i][1] * h])
+  const left = points.map((p, i): Vec => [p[0] + nv[i][0] * hs[i], p[1] + nv[i][1] * hs[i]])
+  const right = points.map((p, i): Vec => [p[0] - nv[i][0] * hs[i], p[1] - nv[i][1] * hs[i]])
   const outline = [...left, ...right.reverse()]
   right.reverse()
-  if (Math.abs(shoelace(outline)) >= 0.85 * polyline(points) * 2 * h) return union([closeRing(outline)])
+  const want = points.slice(1).reduce((a, q, i) => a + Math.hypot(q[0] - points[i][0], q[1] - points[i][1]) * (hs[i] + hs[i + 1]), 0)
+  if (Math.abs(shoelace(outline)) >= 0.85 * want) return union([closeRing(outline)])
   const pieces: Polygon[] = []
   for (let i = 0; i < points.length - 1; i += 1) pieces.push([closeRing([left[i], left[i + 1], right[i + 1], right[i]])])
-  for (let i = 1; i < points.length - 1; i += 1) pieces.push(circle(points[i], h))
+  for (let i = 1; i < points.length - 1; i += 1) pieces.push(circle(points[i], hs[i]))
   return union(pieces[0], ...pieces.slice(1))
 }
 
 function openStem(s: OpenStem, all: Stem[], half: Map<number, number>, skip: ReadonlySet<string>, joins = false): MultiPolygon {
   const P = s.points as Vec[]
-  const h = s.thickness / 2
+  const hs = P.map((_, i) => (s.widths?.[i] ?? s.thickness) / 2)
   const parts: Polygon[] = []
-  const body = openBody(P, h)
+  const body = openBody(P, hs)
   const ends: [keyof OpenStem['rel'], number, number, number][] = [
     ['head', 0, 1, s.cap[0]],
     ['tail', P.length - 1, P.length - 2, s.cap[1]],
   ]
   for (const [end, idx, ref, ce] of ends) {
     if (skip.has(`${s.n}:${end}`)) continue
+    const h = hs[idx]
     const p = P[idx]
     const u0 = unit(sub(p, P[ref]))
     const v: Vec = [-u0[1], u0[0]]
@@ -251,7 +252,7 @@ function hull(pts: Vec[]): Vec[] {
 function endOf(s: OpenStem, end: 'head' | 'tail'): { p: Vec; u: Vec; h: number } {
   const P = s.points as Vec[]
   const [i, j] = end === 'head' ? [0, 1] : [P.length - 1, P.length - 2]
-  return { p: P[i], u: unit(sub(P[i], P[j])), h: s.thickness / 2 }
+  return { p: P[i], u: unit(sub(P[i], P[j])), h: (s.widths?.[i] ?? s.thickness) / 2 }
 }
 
 /**
