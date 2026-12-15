@@ -573,6 +573,10 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
   const mid: Mid | null = opened ? STEM_MID : MIDS.find((m) => m.id === midNow) ?? null
   // 바둑판에서 누른 항목: 오른쪽 판을 그 항목 자리로 굴림
   const [focus, setFocus] = useState<Item | null>(null)
+  // 고른 항목으로 한 번만 스크롤(하니무스 12-15 「획 대비 끌면 계속 위로 올라가」: 예전엔 그릴 때마다 다시 스크롤해 막대를 끌 수 없었음)
+  const focusRef = useRef<HTMLElement | null>(null)
+  const focusEl = (el: HTMLElement | null) => { focusRef.current = el }
+  useEffect(() => { focusRef.current?.scrollIntoView({ block: 'start' }) }, [focus, midNow])
   const pickItem = (id: Item) => { const m = midOf(id); setGroup(m.group); setMid(m.id); setFocus(id); if (m.id === 'typeset') setView('line') }
   const pickMid = (m: Mid) => { setMid(m.id); setFocus(m.items[0]); if (m.id === 'typeset') setView('line') }
   const [posKind, setPosKind] = useState<PosKind>('cho')
@@ -898,7 +902,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
           </div>
           <div className={styles.paneBody}>
             {mid.items.map((it) => <section key={it} className={styles.paneItem} data-testid={`stem-pane-${it}`}
-              ref={it === focus ? (el: HTMLElement | null) => { if (el && mid.items.length > 1) el.scrollIntoView({ block: 'start' }) } : undefined}>
+              ref={it === focus ? focusEl : undefined}>
               {mid.items.length > 1 && !ONE_BAR.has(it) && <span className={styles.paneItemName}>{ITEMS.find((x) => x.id === it)?.label}</span>}
               {paneOf(it)}
             </section>)}
