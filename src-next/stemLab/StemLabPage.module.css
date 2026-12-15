@@ -74,7 +74,7 @@
 
 /* 도구 · 형태: 한 화면 고정(세로 스크롤 없음). 위 글자 미리보기(남는 높이) · 아래 판(왼 분류 세로 줄 · 오른 막대) · 맨 아래 단추 */
 .page[data-fixed] { height: 100dvh; min-height: 0; overflow: hidden; grid-template-rows: auto minmax(0, 1fr); }
-.board { display: grid; grid-template-rows: minmax(0, 1fr) auto auto; gap: 8px; min-height: 0; }
+.board { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 8px; min-height: 0; }
 .preview { position: relative; min-height: 0; overflow: auto; border: 1px solid rgb(var(--color-border)); border-radius: var(--radius-lg); background: rgb(var(--color-surface)); padding: 6px; overscroll-behavior: contain; }
 .previewNote { position: absolute; right: 8px; bottom: 6px; font-size: var(--font-11); color: rgb(var(--color-text-4)); background: rgb(var(--color-surface)); padding: 0 4px; border-radius: var(--radius-sm); }
 .dock { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 8px; height: 268px; padding: 8px; border: 1px solid rgb(var(--color-border)); border-radius: var(--radius-lg); background: rgb(var(--color-surface)); }
@@ -82,6 +82,17 @@
 .pane { display: grid; align-content: center; gap: 10px; min-width: 0; padding-inline: 4px; }
 .pane .sources { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .paneNote { color: rgb(var(--color-text-4)); font-size: var(--font-13); text-align: center; }
-.weights { flex-wrap: wrap; }
+.weights { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); }
+.weights > * { min-width: 0; padding-inline: 0; }
 .page[data-fixed] .editor { border: 0; padding: 0; background: transparent; }
 .page[data-fixed] .editorPad { max-height: 100%; }
+
+/* 보기 줄(글자 · 칸/문장 · 굵기): 도구 · 형태 모두 위에 고정 */
+.viewBar { display: grid; gap: 6px; }
+.viewRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: center; }
+/* 붓 스펙트럼 */
+.brushRow { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 10px; align-items: center; }
+.brushPreview { width: 40px; height: 60px; color: rgb(var(--color-text)); }
+.brushRange { display: grid; gap: 2px; min-width: 0; }
+.ticks { display: flex; justify-content: space-between; font-size: var(--font-11); color: rgb(var(--color-text-4)); }
+.viewToggle > * { white-space: nowrap; }

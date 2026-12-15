@@ -91,3 +91,49 @@ export function previewPath(bends: DrawnBends, w = 1, h = 1): string {
   if (!shape) return ''
   return shape.map((p, i) => `${i ? 'L' : 'M'}${((0.5 + p.r * 3) * w).toFixed(1)} ${((0.1 + 0.8 * p.t) * h).toFixed(1)}`).join('')
 }
+
+/** 붓 스펙트럼 눈금(0 곧게 · 1 살짝 휨 · 2 물결 · 3 흔들림) */
+export const SPECTRUM_MAX = PRESET_IDS.length - 1
+
+/** 스펙트럼 v의 이웃 두 붓과 몫 */
+function neighbors(v: number, seed: number): { a: Preset; b: Preset; f: number } {
+  const x = Math.max(0, Math.min(SPECTRUM_MAX, v))
+  const i = Math.min(SPECTRUM_MAX - 1, Math.floor(x))
+  return { a: makePreset(PRESET_IDS[i], seed), b: makePreset(PRESET_IDS[i + 1], seed), f: x - i }
+}
+
+/**
+ * 붓 스펙트럼(하니무스 12-15 「버튼 말고 스펙트럼, 주사위로 다시」): 이웃 두 붓을 몫대로 섞는다.
+ * 휨(shape)은 살짝 휨 몫만, 물결 · 흔들림(wave)은 em 기준 그대로 몫만큼 더함, 고리는 점끼리 섞음. 눈금 위(정수)면 그 붓과 같다.
+ */
+export function spectrumBends(v: number, seed = 0): DrawnBends {
+  const { a, b, f } = neighbors(v, seed)
+  if (f < 1e-6) return a.bends
+  if (f > 1 - 1e-6) return b.bends
+  const out: DrawnBends = {}
+  const wOf = (p: Preset, w: number) => ({ p, w, wave: p.id === 'wave' || p.id === 'shaky' })
+  const parts = [wOf(a, 1 - f), wOf(b, f)]
+  for (const kind of KINDS) {
+    const shapes = parts.filter((x) => !x.wave)
+    const waves = parts.filter((x) => x.wave)
+    const shape = line((t) => shapes.reduce((sum, x) => sum + x.w * (x.p.bends[kind]!.shape!.find((q) => Math.abs(q.t - t) < 1e-9)?.r ?? 0), 0))
+    const wave = waves.length ? (s: number) => waves.reduce((sum, x) => sum + x.w * x.p.bends[kind]!.wave!(s), 0) : undefined
+    out[kind] = { shape, ...(wave ? { wave, stack: true } : {}) }
+  }
+  const la = a.bends.circle!.loop!, lb = b.bends.circle!.loop!
+  out.circle = { loop: la.map((p, i) => ({ x: p.x * (1 - f) + lb[i].x * f, y: p.y * (1 - f) + lb[i].y * f })) }
+  return out
+}
+
+/** 스펙트럼 미리보기 선: 이웃 두 붓의 보이는 선(세로 줄기)을 섞음 */
+export function spectrumPreview(v: number, seed: number, w = 1, h = 1): string {
+  const { a, b, f } = neighbors(v, seed)
+  const sa = a.bends.vertical!.shape!, sb = b.bends.vertical!.shape!
+  return sa.map((p, i) => `${i ? 'L' : 'M'}${((0.5 + (p.r * (1 - f) + sb[i].r * f) * 3) * w).toFixed(1)} ${((0.1 + 0.8 * p.t) * h).toFixed(1)}`).join('')
+}
+
+/** 스펙트럼 값 이름(가까운 붓) */
+export function spectrumLabel(v: number): string {
+  const i = Math.round(Math.max(0, Math.min(SPECTRUM_MAX, v)))
+  return makePreset(PRESET_IDS[i]).label
+}

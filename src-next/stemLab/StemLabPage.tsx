@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
-import { Check, ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react'
+import { Check, ChevronRight, Dices, RotateCcw } from 'lucide-react'
 import type { PenPoint } from '../../src/services/penStrokeFit'
 import type { MultiPolygon } from '../../src/services/polygonBoolean'
 import { pointsToSvgD } from '../../src/utils/pathUtils'
@@ -23,7 +23,7 @@ import { closeLoop } from './closeLoop'
 import { applyEdits, type StemEdits } from './editStems'
 import { PLAIN_STYLE, serifs, sharpenEnds, styleBase, textureInk, type EndShape, type GlyphStyle, type SerifKind } from './style'
 import { union } from '../../src/services/polygonBoolean'
-import { makePreset, PRESETS, previewPath, type PresetId } from './presets'
+import { PRESETS, previewPath, spectrumBends, spectrumLabel, spectrumPreview, SPECTRUM_MAX } from './presets'
 import styles from './StemLabPage.module.css'
 
 /**
@@ -175,7 +175,7 @@ function DrawStep({ raws, setRaws, stems, onDone }: { raws: Raws; setRaws: (upda
   </section>
 }
 
-type Source = 'mine' | PresetId
+type Source = 'mine' | 'preset'
 
 /** 굵기 몫을 모든 줄기 두께에 곱한다 */
 function thicken(stems: Stem[], k: number): Stem[] {
@@ -210,10 +210,9 @@ const KNOBS: { id: keyof GlyphStyle; stage: 'tool' | 'form'; label: string; hint
   { id: 'pillar', stage: 'form', label: '두 기둥', hint: '두 기둥 높이 대비 · ㅐ ㅔ 왼 기둥 짧게', tid: 'pillar', min: 0, max: 35, step: 1, scale: 100, show: (v) => `${Math.round(v * 100)}%` },
   { id: 'double', stage: 'form', label: '쌍닿자', hint: '쌍닿자 크기 · ㄲ ㄸ ㅃ ㅆ ㅉ(+ 앞이 큼 · − 뒤가 큼)', tid: 'double', min: -30, max: 30, step: 1, scale: 100, show: (v) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}%` },
 ]
-type Cat = 'text' | 'brush' | 'end' | 'slant' | 'contrast' | 'texture' | 'width' | 'touch' | 'serif' | 'beam' | 'pillar' | 'double' | 'stem'
+type Cat = 'brush' | 'end' | 'slant' | 'contrast' | 'texture' | 'width' | 'touch' | 'serif' | 'beam' | 'pillar' | 'double' | 'stem'
 /** 아래 판 왼쪽 세로 분류(하니무스 18:56 「세로로 분류 뎁스, 안으로 그 분류 막대」). 도구 = 붓에 딸린 것, 형태 = 글자 모양 */
-const CATS: { id: Cat; stage: 'tool' | 'form' | 'both'; label: string; keys?: (keyof GlyphStyle)[] }[] = [
-  { id: 'text', stage: 'both', label: '글자' },
+const CATS: { id: Cat; stage: 'tool' | 'form'; label: string; keys?: (keyof GlyphStyle)[] }[] = [
   { id: 'brush', stage: 'tool', label: '붓' },
   { id: 'end', stage: 'tool', label: '맺음', keys: ['end'] },
   { id: 'slant', stage: 'tool', label: '기울기', keys: ['slant'] },
@@ -238,15 +237,6 @@ const TOUCH: { mode: TouchMode; label: string }[] = [
   { mode: 'keep', label: '그대로' },
   { mode: 'cut', label: '흰 선으로 깎기' },
 ]
-
-function SourceCard({ label, path, selected, disabled, onClick, testId }: { label: string; path: string; selected: boolean; disabled?: boolean; onClick: () => void; testId: string }) {
-  return <Button variant="chip" size="chip" className={styles.source} aria-pressed={selected} disabled={disabled} onClick={onClick} data-testid={testId}>
-    <svg viewBox="0 0 40 60" className={styles.sourcePreview} aria-hidden="true">
-      {path && <path d={path} fill="none" stroke="currentColor" strokeWidth={5} strokeLinecap="round" />}
-    </svg>
-    <span>{label}</span>
-  </Button>
-}
 
 /** 판에서 글자 하나 고치기: 줄기를 눌러 고르고 끌어 옮긴다, 두께는 막대. 휨 · 규칙은 고친 뼈대 위에 다시 건다 */
 function GlyphEditor({ char, base, made, cuts, gap, look, edits, setEdits, sel, setSel }: {
@@ -296,11 +286,11 @@ function GlyphEditor({ char, base, made, cuts, gap, look, edits, setEdits, sel, 
   </section>
 }
 
-function Board({ bends, stage, onBack, onNext }: { bends: DrawnBends; stage: 'tool' | 'form'; onBack: () => void; onNext: () => void }) {
+function Board({ bends, stage }: { bends: DrawnBends; stage: 'tool' | 'form' }) {
   const [text, setText] = useState(SAMPLE)
   const [weight, setWeight] = useState<Weight>(400)
   const mine = Object.keys(bends).length > 0
-  const [source, setSource] = useState<Source>(mine ? 'mine' : 'bow')
+  const [source, setSource] = useState<Source>(mine ? 'mine' : 'preset')
   const thick = 100
   const [gapU, setGapU] = useState(20)
   const [mode, setMode] = useState<TouchMode>('keep')
@@ -312,9 +302,9 @@ function Board({ bends, stage, onBack, onNext }: { bends: DrawnBends; stage: 'to
     return () => { live = false }
   }, [weight])
   const [seed, setSeed] = useState(0)
-  const used = useMemo(() => source === 'mine' ? bends : makePreset(source, seed).bends, [source, seed, bends])
-  // 고른 붓을 또 누르면(물결 · 흔들림) 다른 파장으로
-  const pick = (id: Source) => { if (id === source) setSeed((n) => n + 1); else { setSource(id); setSeed(0) } }
+  // 붓 스펙트럼 0 곧게 · 1 살짝 휨 · 2 물결 · 3 흔들림(사이 값은 섞음), 주사위 = seed+1(같은 자리 다른 파장 · 세기)
+  const [spec, setSpec] = useState(1)
+  const used = useMemo(() => source === 'mine' ? bends : spectrumBends(spec, seed), [source, spec, seed, bends])
   const [st, setSt] = useState<GlyphStyle>(PLAIN_STYLE)
   const look = useMemo<Look>(() => ({ end: st.end, rough: st.rough, bleed: st.bleed, serif: st.serif }), [st.end, st.rough, st.bleed, st.serif])
   const [view, setView] = useState<'cells' | 'line'>('cells')
@@ -332,7 +322,7 @@ function Board({ bends, stage, onBack, onNext }: { bends: DrawnBends; stage: 'to
 
   const [sel, setSel] = useState<number | null>(null)
   const [catOf, setCatOf] = useState<Record<'tool' | 'form', Cat>>({ tool: 'brush', form: 'width' })
-  const cats = CATS.filter((c) => c.stage === stage || c.stage === 'both').filter((c) => c.id !== 'stem' || (stage === 'form' && opened))
+  const cats = CATS.filter((c) => c.stage === stage).filter((c) => c.id !== 'stem' || (stage === 'form' && opened))
   const cat = cats.some((c) => c.id === catOf[stage]) ? catOf[stage] : cats[0].id
   const setCat = (id: Cat) => setCatOf((all) => ({ ...all, [stage]: id }))
   const openGlyph = (char: string) => { if (stage !== 'form') return; setOpen(char); setSel(null); setCat('stem') }
@@ -352,8 +342,7 @@ function Board({ bends, stage, onBack, onNext }: { bends: DrawnBends; stage: 'to
   const catDetail = (id: Cat): string => {
     const knob = (k: keyof GlyphStyle) => KNOBS.find((x) => x.id === k)!.show(st[k] as number)
     switch (id) {
-      case 'text': return `${weight} · ${view === 'cells' ? '칸' : '문장'}`
-      case 'brush': return source === 'mine' ? '내가 그은' : PRESETS.find((p) => p.id === source)?.label ?? ''
+      case 'brush': return source === 'mine' ? '내가 그은' : spectrumLabel(spec)
       case 'end': return ENDS.find((e) => e.id === st.end)?.label ?? ''
       case 'texture': return `${st.rough}u · ${st.bleed}u`
       case 'serif': return SERIFS.find((e) => e.id === st.serif)?.label ?? ''
@@ -364,20 +353,29 @@ function Board({ bends, stage, onBack, onNext }: { bends: DrawnBends; stage: 'to
   }
   const pane = (): ReactNode => {
     switch (cat) {
-      case 'text': return <>
-        <Input value={text} onChange={(event) => setText(event.target.value)} aria-label="글자 넣기" data-testid="stem-text" />
-        <ChoiceGroup variant="segment" aria-label="평균 글자 굵기" className={styles.weights}>
-          {WEIGHTS.map((w) => <ChoiceItem key={w} checked={weight === w} onClick={() => setWeight(w)} data-testid={`stem-weight-${w}`}>{w}</ChoiceItem>)}
+      case 'brush': return <>
+        <ChoiceGroup variant="segment" aria-label="붓 고르기">
+          <ChoiceItem checked={source === 'preset'} onClick={() => setSource('preset')} data-testid="stem-source-preset">기본 붓</ChoiceItem>
+          <ChoiceItem checked={source === 'mine'} disabled={!mine} onClick={() => setSource('mine')} data-testid="stem-source-mine">내가 그은</ChoiceItem>
         </ChoiceGroup>
-        <ChoiceGroup variant="segment" aria-label="보기">
-          <ChoiceItem checked={view === 'cells'} onClick={() => setView('cells')} data-testid="stem-view-cells">칸으로</ChoiceItem>
-          <ChoiceItem checked={view === 'line'} onClick={() => setView('line')} data-testid="stem-view-line">문장으로</ChoiceItem>
-        </ChoiceGroup>
+        {source === 'preset' ? <>
+          <div className={styles.brushRow}>
+            <svg viewBox="0 0 40 60" className={styles.brushPreview} aria-hidden="true">
+              <path d={spectrumPreview(spec, seed, 40, 60)} fill="none" stroke="currentColor" strokeWidth={5} strokeLinecap="round" />
+            </svg>
+            <div className={styles.brushRange}>
+              <LabRange min={0} max={SPECTRUM_MAX * 100} step={5} value={Math.round(spec * 100)} onChange={(event) => setSpec(Number(event.target.value) / 100)} aria-label="붓 스펙트럼" data-testid="stem-brush" />
+              <div className={styles.ticks} aria-hidden="true">{PRESETS.map((p) => <span key={p.id}>{p.label}</span>)}</div>
+            </div>
+          </div>
+          <Button variant="outline" onClick={() => setSeed((n) => n + 1)} data-testid="stem-dice"><Dices aria-hidden="true" />다시 뽑기</Button>
+        </> : <div className={styles.brushRow}>
+          <svg viewBox="0 0 40 60" className={styles.brushPreview} aria-hidden="true">
+            <path d={previewPath(bends, 40, 60)} fill="none" stroke="currentColor" strokeWidth={5} strokeLinecap="round" />
+          </svg>
+          <p className={styles.paneNote}>1 긋기에서 그은 줄기 꼴</p>
+        </div>}
       </>
-      case 'brush': return <div className={styles.sources} role="group" aria-label="붓">
-        <SourceCard label="내가 그은" path={previewPath(bends, 40, 60)} selected={source === 'mine'} disabled={!mine} onClick={() => pick('mine')} testId="stem-source-mine" />
-        {PRESETS.map((p) => <SourceCard key={p.id} label={p.label} path={previewPath(source === p.id ? used : p.bends, 40, 60)} selected={source === p.id} onClick={() => pick(p.id)} testId={`stem-source-${p.id}`} />)}
-      </div>
       case 'end': return <ChoiceGroup variant="segment" aria-label="맺음">
         {ENDS.map((e) => <ChoiceItem key={e.id} checked={st.end === e.id} onClick={() => setSt({ ...st, end: e.id })} data-testid={`stem-end-${e.id}`}>{e.label}</ChoiceItem>)}
       </ChoiceGroup>
@@ -409,7 +407,20 @@ function Board({ bends, stage, onBack, onNext }: { bends: DrawnBends; stage: 'to
   }
 
   return <section className={styles.board} aria-label={stage === 'tool' ? '도구' : '형태'}>
+    <div className={styles.viewBar} data-testid="stem-viewbar">
+      <div className={styles.viewRow}>
+        <Input value={text} onChange={(event) => setText(event.target.value)} aria-label="글자 넣기" data-testid="stem-text" />
+        <ChoiceGroup variant="segment" aria-label="보기" className={styles.viewToggle}>
+          <ChoiceItem checked={view === 'cells'} onClick={() => setView('cells')} data-testid="stem-view-cells">칸</ChoiceItem>
+          <ChoiceItem checked={view === 'line'} onClick={() => setView('line')} data-testid="stem-view-line">문장</ChoiceItem>
+        </ChoiceGroup>
+      </div>
+      <ChoiceGroup variant="segment" aria-label="평균 글자 굵기" className={styles.weights}>
+        {WEIGHTS.map((w) => <ChoiceItem key={w} checked={weight === w} onClick={() => setWeight(w)} data-testid={`stem-weight-${w}`}>{w}</ChoiceItem>)}
+      </ChoiceGroup>
+    </div>
     <div className={styles.preview}>
+
       {stage === 'form' && opened?.base && opened.made
         ? <GlyphEditor key={opened.char} char={opened.char} base={opened.base} made={opened.made.stems} cuts={opened.made.cuts} gap={gapU / 1000} look={look}
           edits={curEdits} setEdits={setCurEdits} sel={sel} setSel={setSel} />
@@ -434,10 +445,6 @@ function Board({ bends, stage, onBack, onNext }: { bends: DrawnBends; stage: 'to
         items={cats.map((c) => ({ id: c.id, label: c.label, detail: catDetail(c.id) }))}
         value={Math.max(0, cats.findIndex((c) => c.id === cat))} onValueChange={(i) => setCat(cats[i].id)} />
       <div className={styles.pane} data-testid={`stem-pane-${cat}`}>{pane()}</div>
-    </div>
-    <div className={styles.actions}>
-      <Button variant="outline" onClick={onBack} data-testid="stem-back"><ChevronLeft aria-hidden="true" />{stage === 'tool' ? '다시 긋기' : '도구로'}</Button>
-      {stage === 'tool' ? <Button onClick={onNext} data-testid="stem-to-form">형태 다듬기<ChevronRight aria-hidden="true" /></Button> : <span />}
     </div>
   </section>
 }
@@ -469,6 +476,6 @@ export function StemLabPage() {
     </header>
     {step === 'draw'
       ? <DrawStep raws={raws} setRaws={setRaws} stems={stems} onDone={() => setStep('tool')} />
-      : <Board bends={bends} stage={step} onBack={() => setStep(step === 'tool' ? 'draw' : 'tool')} onNext={() => setStep('form')} />}
+      : <Board bends={bends} stage={step} />}
   </main>
 }

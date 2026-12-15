@@ -26,6 +26,8 @@ export interface DrawnBend {
   loop?: LoopPoint[]
   /** 기본 붓 물결 · 흔들림: 줄기 길이와 상관없이 em 기준(같은 간격 · 같은 세기). 있으면 shape 대신 쓴다 */
   wave?: EmWave
+  /** true면 shape로 휜 뒤 wave를 그 위에 더 얹는다(붓 스펙트럼 섞임). 없으면 wave가 있을 때 shape는 안 씀 */
+  stack?: boolean
 }
 
 /** 중심선을 따라 잰 거리 s(em)에서 옆 어긋남(em) */
@@ -268,7 +270,8 @@ function bendOwn(stems: readonly Stem[], drawn: DrawnBends): Stem[] {
     const pts = flip ? [...stem.points].reverse() : stem.points
     const j = joinedEnds(stem, stems)
     const ends: [boolean, boolean] = flip ? [j[1], j[0]] : j
-    const bent = bend.wave ? waveOpen(pts, bend.wave, how.mirror === true, ends) : bendOpen(pts, bend.shape!, how.mirror === true, ends)
+    const shaped = bend.shape && (!bend.wave || bend.stack) ? bendOpen(pts, bend.shape, how.mirror === true, ends) : pts
+    const bent = bend.wave ? waveOpen(shaped, bend.wave, how.mirror === true, ends) : shaped
     return { ...stem, points: flip ? bent.reverse() : bent }
   })
 }
