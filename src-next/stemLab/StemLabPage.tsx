@@ -602,7 +602,6 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
         {/* 자물쇠: 잠금 = 엮인 나눔(한쪽이 커지면 다른 쪽이 작아짐), 풀면 세 자소 크기를 따로(하니무스 12-15) */}
         {splitLock ? <>
         <BalancePad x={st.splitX} y={st.splitY} onActive={setBusy} onChange={(x, y) => setSt({ ...st, splitX: x, splitY: y })} />
-        <p className={styles.paneNote}>옆 = 닿자 · 홀자 몫, 위아래 = 받침 몫</p>
         </> : <>{knobRange('cho')}{knobRange('ju')}{knobRange('jong')}</>}
       </>
       case 'vowel': return <>{knobRange('beam')}{knobRange('pillar')}{knobRange('pillarAlign')}</>
