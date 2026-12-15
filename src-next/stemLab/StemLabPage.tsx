@@ -641,20 +641,18 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
       case 'jong': return knobRange('jong')
       case 'split': return <>
         {/* 자소 한 칸(하니무스 12-15 「쌍닿자 · 닿자 자리를 휠에 따로 둘 필요 없음」): 나눔 | 닿자 자리, 쌍닿자 글자가 있을 때만 쌍닿자 막대 */}
-        <div className={styles.padRow}>
-          <div className={styles.padCell}>
-            {splitLock
-              ? <BalancePad x={st.splitX} y={st.splitY} onActive={setBusy} onChange={(x, y) => setSt({ ...st, splitX: x, splitY: y })} />
-              : <>{knobRange('cho')}{knobRange('ju')}{knobRange('jong')}</>}
-            <span className={styles.padCap}>나눔</span>
-          </div>
-          <div className={styles.padCell}>
-            <OffsetPad x={st.choX} y={st.choY} max={60} onActive={setBusy} onChange={(x, y) => setSt({ ...st, choX: x, choY: y })} />
-            <span className={styles.padCap}>닿자 자리</span>
-          </div>
+        {/* 세 쪽: 나눔 패드 · 닿자 자리 패드 · 막대, 판 안에서 위아래로 넘기면 한 쪽씩 딱 걸림(하니무스 12-15 「네모 너무 작다 · 스냅되는 스크롤」) */}
+        <div className={styles.snapPage} data-testid="stem-split-page-pads">
+          {splitLock
+            ? <BalancePad x={st.splitX} y={st.splitY} onActive={setBusy} onChange={(x, y) => setSt({ ...st, splitX: x, splitY: y })} />
+            : <>{knobRange('cho')}{knobRange('ju')}{knobRange('jong')}</>}
+          <span className={styles.padCap}>나눔</span>
         </div>
-        {knobRange('waist')}
-        {hasTwin && knobRange('double')}
+        <div className={styles.snapPage} data-testid="stem-split-page-offset">
+          <OffsetPad x={st.choX} y={st.choY} max={60} onActive={setBusy} onChange={(x, y) => setSt({ ...st, choX: x, choY: y })} />
+          <span className={styles.padCap}>닿자 자리</span>
+        </div>
+        <div className={styles.snapPage} data-testid="stem-split-page-bars">{knobRange('waist')}{hasTwin && knobRange('double')}</div>
       </>
       case 'vowel': return <>
         <VowelPad beam={st.beam} pillar={st.pillar} align={st.pillarAlign} pMax={0.35} onActive={setBusy}
