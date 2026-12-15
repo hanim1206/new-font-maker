@@ -155,6 +155,64 @@ const SPLIT = 0.15
  * 자소 나눔 [임시]: 바깥 테두리는 그대로 두고 닿자↔홀자 경계(가로 모임은 가로, 세로 모임은 세로)와 윗부분↔받침 경계를 옮긴다.
  * 한쪽이 커지면 다른 쪽이 그만큼 작아진다(엮인 값). 짜임은 닿자 · 홀자 가운데 차이로 가름(섞임은 더 긴 쪽 축).
  */
+/**
+ * 위아래로 쌓인 두 자소 나눔(하니무스 12-15 「한: 받침을 납작하게 하면 ㄴ이 일자」 · 「자소 사이 간격이 먼저 조절되고, 자소 안 최소 틈은 최후의 보루」):
+ * 커지는 쪽은 그대로 늘리고, 줄어드는 쪽은 먼저 두 자소 사이 틈을 내준다(위아래로 겹친 줄기 짝마다 최소 틈까지).
+ * 그래도 모자랄 때만 줄어드는 쪽을 제 바깥 끝 기준으로 납작하게(원래 키의 55% · 줄기 키 ≥ 가장 굵은 두께까지). lo · hi = 판 위아래, b → b2 = 나눔 줄
+ */
+function stackSplit(stems: Stem[], isUp: (s: Stem) => boolean, isDown: (s: Stem) => boolean, lo: number, b: number, hi: number, b2: number): Stem[] {
+  if (b2 === b) return stems
+  const tMin = Math.min(...stems.map((s) => (typeof s.thickness === 'number' ? s.thickness : Math.min(...s.thickness))))
+  const gMin = Math.max(0.004, 0.25 * tMin)
+  // 줄기 잉크 상자: 점마다 줄기에 직각으로 반 두께만큼(끝 쪽으로는 안 늘림 — ㄴ 세로줄기 머리가 위로 두께만큼 올라간 셈이 되지 않게)
+  const bx = (s: Stem) => {
+    const h = halfT(s), P = s.points, n = P.length, xs: number[] = [], ys: number[] = []
+    for (let i = 0; i < n; i++) {
+      const a = P[Math.max(0, i - 1)], c = P[Math.min(n - 1, i + 1)], dx = c[0] - a[0], dy = c[1] - a[1], L = Math.hypot(dx, dy) || 1
+      const ox = (-dy / L) * h, oy = (dx / L) * h
+      xs.push(P[i][0] + ox, P[i][0] - ox); ys.push(P[i][1] + oy, P[i][1] - oy)
+    }
+    return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) }
+  }
+  const ups = stems.filter(isUp), downs = stems.filter(isDown)
+  // 위아래로 겹친(가로로 같은 자리인) 짝과 원래 틈. 원래 겹쳐 있던 짝은 안 봄(흰 선 · 최소 틈이 맡음)
+  const pairs: { u: number; d: number; need: number }[] = []
+  ups.forEach((u, i) => downs.forEach((d, k) => {
+    const a = bx(u), c = bx(d), c0 = c.y0 - a.y1
+    if (Math.min(a.x1, c.x1) - Math.max(a.x0, c.x0) > 0 && c0 >= 0) pairs.push({ u: i, d: k, need: Math.min(gMin, c0) })
+  }))
+  const grow = b2 > b
+  // t = 나눔 줄을 끈 만큼 중 얼마나 쓰나(1 = 다)
+  const stretch = (s: Stem, t: number) => { const c = b + (b2 - b) * t; return grow ? mapPts(s, ([x, y]) => [x, lo + (y - lo) * (c - lo) / ((b - lo) || 1)]) : mapPts(s, ([x, y]) => [x, hi - (hi - y) * (hi - c) / ((hi - b) || 1)]) }
+  const squash = (s: Stem, k: number) => grow ? mapPts(s, ([x, y]) => [x, hi - (hi - y) * k]) : mapPts(s, ([x, y]) => [x, lo + (y - lo) * k])
+  const bigs = grow ? ups : downs, smalls = grow ? downs : ups
+  const fits = (k: number, t: number) => {
+    const big = bigs.map((s) => stretch(s, t)), small = smalls.map((s) => squash(s, k))
+    const U2 = grow ? big : small, D2 = grow ? small : big
+    return pairs.every((p) => bx(D2[p.d]).y0 - bx(U2[p.u]).y1 >= p.need - 1e-6)
+  }
+  let k = 1, t = 1
+  if (!pairs.length) k = grow ? (hi - b2) / ((hi - b) || 1) : (b2 - lo) / ((b - lo) || 1) // 겹친 짝이 없으면(옆으로 놓인 꼴) 옛 꼴대로
+  else if (!fits(1, 1)) {
+    // 바닥: 원래 키의 55%, 그리고 줄기 키(점 사이)가 가장 굵은 줄기 두께보다는 크게(ㄴ 세로줄기가 가로줄기 위로 보이게)
+    const ys = smalls.flatMap((s) => s.points.map((p) => p[1])), H = Math.max(...ys) - Math.min(...ys)
+    const floor = Math.min(1, Math.max(0.55, H > 0 ? Math.max(...smalls.map((s) => 2 * halfT(s))) / H : 1))
+    if (fits(floor, 1)) {
+      let a = floor, z = 1
+      for (let i = 0; i < 14; i++) { const m = (a + z) / 2; if (fits(m, 1)) a = m; else z = m }
+      k = a
+    } else {
+      // 바닥까지 눌러도 모자라면 커지는 쪽을 거기서 멈춤(자소끼리 겹치지 않게)
+      k = floor
+      let a = 0, z = 1
+      for (let i = 0; i < 14; i++) { const m = (a + z) / 2; if (fits(k, m)) a = m; else z = m }
+      t = a
+    }
+  }
+  const big2 = new Map(bigs.map((s) => [s, stretch(s, t)]))
+  return stems.map((s) => big2.get(s) ?? (smalls.includes(s) ? squash(s, k) : s))
+}
+
 function split(input: readonly Stem[], st: GlyphStyle): Stem[] {
   let stems = input as Stem[]
   const isCH = (s: Stem) => s.tag.startsWith('CH'), isJO = (s: Stem) => s.tag.startsWith('JO')
@@ -164,7 +222,7 @@ function split(input: readonly Stem[], st: GlyphStyle): Stem[] {
     const top = boxOf(stems.filter((s) => !isJO(s))), jo = boxOf(stems.filter(isJO))
     if (top && jo && roomy(all.y0, (top.y1 + jo.y0) / 2, all.y1)) {
       const b = (top.y1 + jo.y0) / 2, b2 = b - st.splitY * SPLIT * (all.y1 - all.y0)
-      stems = stems.map((s) => mapPts(s, ([x, y]) => [x, slide(y, all.y0, b, all.y1, b2)]))
+      stems = stackSplit(stems, (s) => !isJO(s), isJO, all.y0, b, all.y1, b2)
     }
   }
   if (st.splitX) {
@@ -177,7 +235,7 @@ function split(input: readonly Stem[], st: GlyphStyle): Stem[] {
         if (roomy(top.x0, b, top.x1)) stems = stems.map((s) => isJO(s) ? s : mapPts(s, ([x, y]) => [slide(x, top.x0, b, top.x1, b2), y]))
       } else {
         const b = (ch.y1 + Math.max(ch.y1, ju.y0)) / 2, b2 = b + st.splitX * SPLIT * (top.y1 - top.y0)
-        if (roomy(top.y0, b, top.y1)) stems = stems.map((s) => isJO(s) ? s : mapPts(s, ([x, y]) => [x, slide(y, top.y0, b, top.y1, b2)]))
+        if (roomy(top.y0, b, top.y1)) stems = stackSplit(stems, isCH, isJU, top.y0, b, top.y1, b2)
       }
     }
   }
