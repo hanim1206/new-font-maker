@@ -395,7 +395,13 @@ function personality(input: readonly Stem[], st: GlyphStyle): Stem[] {
     // 보 가운데는 기둥 위 끝 · 아래 끝에서 보 두께만큼 안쪽까지. 기둥이 둘이면 두 기둥이 겹치는 높이 안
     const pil = stems.filter((s) => isJU(s) && !s.closed && s.name === '기둥')
     if (pil.length) {
-      const p0 = Math.max(...pil.map((s) => Math.min(...s.points.map((q) => q[1])))), p1 = Math.min(...pil.map((s) => Math.max(...s.points.map((q) => q[1]))))
+      let p0 = Math.max(...pil.map((s) => Math.min(...s.points.map((q) => q[1])))), p1 = Math.min(...pil.map((s) => Math.max(...s.points.map((q) => q[1]))))
+      // 닿자 키 안에서만(하니무스 12-15 「보 높이 최대 · 최소가 함께 있는 닿자 높이를 넘지 않게」): 보 가장자리가 닿자 잉크 위 끝 ~ 아래 끝 안
+      const cho = stems.filter((s) => s.tag.startsWith('CH'))
+      if (cho.length) {
+        const h = Math.max(...Object.keys(e).map((k) => stems.find((s) => s.n === Number(k))).filter((s): s is Stem => !!s).map(halfT))
+        p0 = Math.max(p0, topOfS(cho) - h); p1 = Math.min(p1, lowOfS(cho) + h)
+      }
       // 보들을 같이 옮김(보 둘이면 사이 · 순서 그대로): 위로 넘친 만큼 내리고, 아래로 넘친 만큼 올림
       let up = 0, dn = 0
       for (const s of stems) {
