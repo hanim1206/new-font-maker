@@ -3,6 +3,7 @@ import type { MultiPolygon } from '../../src/services/polygonBoolean'
 import { difference, intersection, union } from '../../src/services/polygonBoolean'
 import { drawStems } from '../stemEngine/draw'
 import type { OpenStem, Stem } from '../stemEngine/types'
+import { PILLAR_GAP, PILLAR_KEEP } from './style'
 
 /**
  * 자소 사이 틈 = 모든 계산(형태 · 펜 · 촉 · 대비 · 휨 · 부리 · 모서리 · 질감) 뒤 맨 마지막 후보정(하니무스 12-15).
@@ -225,7 +226,11 @@ function thinParallel(stems: Stem[], gap: number, orig?: readonly Stem[]): Stem[
     const OA = oa && lay(oa), OB = ob && lay(ob)
     if (OA && OB) g = Math.min(g, Math.abs(OA.at - OB.at) - (OA.t + OB.t) / 2)
     if (g <= 0.002 || half + g <= d) continue
-    const f = Math.max(0.35, (d - g) / half)
+    // 두 기둥 홀자(ㅐ ㅔ …): 기둥 두께는 지키고 사이 틈부터 얇은 틈까지 줄임, 그래도 모자라면 기둥을 75%까지만 가늘게
+    const pillars = a.name === '기둥' && b.name === '기둥' && !A.h
+    if (pillars) g = Math.min(g, Math.max(PILLAR_GAP, d - half))
+    if (half + g <= d) continue
+    const f = Math.max(pillars ? PILLAR_KEEP : 0.35, (d - g) / half)
     k[i] = Math.min(k[i], f); k[j] = Math.min(k[j], f)
   }
   // ㅎ 둘째 가로줄기 ↔ 동그라미처럼 가로줄기 바로 밑에 고리가 있으면, 가로줄기를 짧게 말고 가늘게(하니무스 12-15 「한 ㅎ 가로줄기가 짧아짐」)

@@ -122,6 +122,18 @@ const mapPts = (s: Stem, f: (p: Vec) => Vec): Stem => ({ ...s, points: s.points.
 // 어느 자소인지 말고 자리로만 나눈다(한 줄 위 고른 늘임): 경계 너머로 삐친 줄기(ㅟ 기둥 위 끝 등)도 밖으로 튀지 않게
 const slide = (v: number, lo: number, b: number, hi: number, b2: number) =>
   v <= b ? lo + (v - lo) * (b2 - lo) / (b - lo) : b2 + (v - b) * (hi - b2) / (hi - b)
+/** 두 기둥 홀자(ㅐ ㅔ ㅒ ㅖ …)를 좁힐 수 있는 한도(하니무스 12-15 「홀자를 좁히면 ㅐ 두 기둥이 너무 얇아짐」):
+ * 기둥 사이가 얇은 틈 PILLAR_GAP + 기둥 두께 PILLAR_KEEP배 아래로는 안 좁힘. 1 = 못 좁힘 */
+export const PILLAR_GAP = 0.004, PILLAR_KEEP = 0.75
+function pillarFloor(stems: readonly Stem[]): number {
+  const ps = stems.filter((s) => isJU(s) && !s.closed && s.name === '기둥').map((s) => ({ x: meanX(s), t: s.thickness as number })).sort((a, b) => a.x - b.x)
+  let f = 0
+  for (let i = 1; i < ps.length; i++) {
+    const d = ps[i].x - ps[i - 1].x, t = (ps[i].t + ps[i - 1].t) / 2
+    if (d > 0) f = Math.max(f, (PILLAR_KEEP * t + PILLAR_GAP) / d)
+  }
+  return Math.min(1, f)
+}
 /** 경계 양쪽이 모두 넉넉할 때만 옮긴다(한쪽이 거의 없으면 나눌 것이 없음 — 값이 튀지 않게) */
 const roomy = (lo: number, b: number, hi: number) => b - lo > 0.12 && hi - b > 0.12
 /** 나눔 몫: 경계가 움직이는 최대 거리 = 글자 폭(높이)의 15% [임시] */
@@ -147,7 +159,8 @@ function split(input: readonly Stem[], st: GlyphStyle): Stem[] {
     if (ch && ju && top) {
       const dx = (ju.x0 + ju.x1) / 2 - (ch.x0 + ch.x1) / 2, dy = (ju.y0 + ju.y1) / 2 - (ch.y0 + ch.y1) / 2
       if (dx >= dy) {
-        const b = (ch.x1 + Math.max(ch.x1, ju.x0)) / 2, b2 = b + st.splitX * SPLIT * (all.x1 - all.x0)
+        const b = (ch.x1 + Math.max(ch.x1, ju.x0)) / 2, fmin = pillarFloor(stems)
+        const b2 = Math.min(b + st.splitX * SPLIT * (all.x1 - all.x0), Math.max(b, top.x1 - fmin * (top.x1 - b)))
         if (roomy(top.x0, b, top.x1)) stems = stems.map((s) => isJO(s) ? s : mapPts(s, ([x, y]) => [slide(x, top.x0, b, top.x1, b2), y]))
       } else {
         const b = (ch.y1 + Math.max(ch.y1, ju.y0)) / 2, b2 = b + st.splitX * SPLIT * (top.y1 - top.y0)
@@ -170,7 +183,7 @@ function balance(input: readonly Stem[], st: GlyphStyle): Stem[] {
   // 자리 패드는 화면 방향 그대로(하니무스 12-15: 축을 맞바꾸니 「조」에서 끈 쪽과 반대로 감)
   if (st.cho !== 1 || st.choX || st.choY) around(isCH, st.cho, st.choX / U, st.choY / U)
   if (st.jong !== 1 || st.jongX || st.jongY) around(isJO, st.jong, st.jongX / U, st.jongY / U)
-  if (st.ju !== 1) around(isJU, st.ju)
+  if (st.ju !== 1) around(isJU, Math.max(st.ju, pillarFloor(stems)))
   // 홀자 자리는 세로 쪽 · 가로 쪽 따로(하니무스 12-15): 섞임은 JU_V · JU_H 꼬리표로, 홑 홀자는 가장 긴 줄기 방향으로 가름
   if (st.juX || st.juY || st.juHX || st.juHY) {
     const ju = stems.filter(isJU)
