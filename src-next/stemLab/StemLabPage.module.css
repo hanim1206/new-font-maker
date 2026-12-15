@@ -1,0 +1,48 @@
+/* 줄기 시험판. 폰 한 손 화면 — 위 단계 고르기, 아래 긋기 판 또는 글자 판. 빚기 시험판과 같은 틀이지만 따로 둔다. */
+.page {
+  display: grid;
+  gap: 12px;
+  width: min(480px, 100%);
+  min-height: 100dvh;
+  margin-inline: auto;
+  padding: max(16px, env(safe-area-inset-top)) 16px max(20px, env(safe-area-inset-bottom));
+  background: rgb(var(--color-background));
+  color: rgb(var(--color-foreground));
+  align-content: start;
+}
+.header { display: grid; gap: 6px; }
+.eyebrow { color: rgb(var(--color-primary)); font-size: var(--font-11); font-weight: var(--weight-heavy); letter-spacing: .08em; }
+.panel {
+  display: grid;
+  gap: 10px;
+  padding: 14px 12px;
+  border: 1px solid rgb(var(--color-border));
+  border-radius: var(--radius-lg);
+  background: rgb(var(--color-surface));
+}
+.stems { display: flex; gap: 6px; overflow-x: auto; margin-inline: -12px; padding-inline: 12px; scrollbar-width: none; }
+.stems::-webkit-scrollbar { display: none; }
+.stems > button { flex: none; }
+.stems > button[data-done]:not([aria-selected='true']) { color: rgb(var(--color-success)); }
+.stemNo { font-variant-numeric: tabular-nums; opacity: .6; }
+.pad {
+  width: 100%;
+  max-height: 38dvh;
+  aspect-ratio: 3 / 4;
+  justify-self: center;
+  border: 1px solid rgb(var(--color-border));
+  border-radius: var(--radius-lg);
+  background: rgb(var(--color-background));
+  touch-action: none;
+  cursor: crosshair;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.padNote { min-height: 20px; color: rgb(var(--color-text-4)); font-size: var(--font-13); text-align: center; }
+.padNote[data-state='done'] { color: rgb(var(--color-foreground)); font-weight: var(--weight-semibold); }
+.padNote[data-state='warn'] { color: rgb(var(--color-warning)); font-weight: var(--weight-semibold); }
+.actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.cell { display: grid; place-items: center; aspect-ratio: 1; border: 1px solid rgb(var(--color-border)); border-radius: var(--radius-sm); background: rgb(var(--color-background)); }
+.glyph { width: 100%; height: auto; }

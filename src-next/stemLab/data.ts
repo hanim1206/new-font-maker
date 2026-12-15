@@ -1,0 +1,43 @@
+import type { Stem } from '../stemEngine/types'
+
+/**
+ * 줄기 시험판 뼈대: P1 평균 글자 줄기(typetalog julgi/p20 avg_stems, 본문 고딕 평균).
+ * P1 통과선(칸마다 3u)을 모든 폰트 · 굵기에서 넘지 않은 글자 823자 × 굵기 9.
+ * 만드는 법: typetalog `study/engine-fit/bottom-up/p7/stemlab_data.py`(정수 u로 줄임).
+ *
+ * 한 줄기 = 열린 [n, 이름, 점 x y …, 두께, 머리 내밈, 맺음 내밈, 머리 닿음, 맺음 닿음]
+ *         고리 [n, 이름, 점 x y …, 점마다 두께[], [가로 두께, 세로 두께] | 0]
+ */
+type Packed = [number, number, number[], number | number[], ...unknown[]]
+interface AvgFile { nm: string[]; g: Record<string, Packed[]> }
+
+export const WEIGHTS = [100, 200, 300, 400, 500, 600, 700, 800, 900] as const
+export type Weight = typeof WEIGHTS[number]
+
+const files = import.meta.glob<AvgFile>('./data/avg-*.json', { import: 'default' })
+const cache = new Map<Weight, Promise<Map<string, Stem[]>>>()
+
+const U = 1000
+
+function unpack(nm: string[], s: Packed): Stem {
+  const [n, name, flat, t] = s
+  const points: [number, number][] = []
+  for (let i = 0; i < flat.length; i += 2) points.push([flat[i] / U, flat[i + 1] / U])
+  if (Array.isArray(t)) {
+    const tt = s[4] as [number, number] | 0
+    return { closed: true, n, tag: '', name: nm[name], points, thickness: t.map((v) => v / U), ring: tt ? { tx: tt[0] / U, ty: tt[1] / U } : undefined }
+  }
+  const [capH, capT, head, tail] = s.slice(4) as [number, number, number | null, number | null]
+  return { closed: false, n, tag: '', name: nm[name], points, thickness: t / U, cap: [capH / U, capT / U], rel: { head, tail } }
+}
+
+/** 굵기 하나의 평균 글자 줄기(글자 → 줄기 목록, em 0–1) */
+export function loadAvg(weight: Weight): Promise<Map<string, Stem[]>> {
+  let got = cache.get(weight)
+  if (!got) {
+    const load = files[`./data/avg-${weight}.json`]
+    got = load().then((file) => new Map(Object.entries(file.g).map(([char, list]) => [char, list.map((s) => unpack(file.nm, s))])))
+    cache.set(weight, got)
+  }
+  return got
+}

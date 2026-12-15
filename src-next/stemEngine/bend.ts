@@ -1,0 +1,194 @@
+import type { RingStem, Stem } from './types'
+
+/**
+ * 그은 줄기 여섯의 휨을 뼈대 줄기에 입힌다(줄기 시험판, 엔진 2).
+ *
+ * - 입력은 긋기 판이 내는 모양 그대로: 곧은 줄기는 축 방향 몫 `t`(0→1)와 옆 어긋남 `r`(그은 길이에 견준 값),
+ *   동그라미는 그은 범위를 0–1로 편 닫힌 점.
+ * - 곧은 줄기는 「휨」만 옮긴다. 시작 → 끝을 잇는 곧은 몫은 빼므로 줄기 끝 자리는 그대로다
+ *   (끝이 다른 줄기에 닿아 있어서, 끝을 옮기면 닿음이 깨진다).
+ * - 동그라미는 가운데에서 본 반지름의 들쭉날쭉을 고리 점에 곱한다(평균 반지름 = 1, 0.85~1.15로 자름).
+ * - 어느 줄기에 입히나: 기둥 · 짧은기둥 · 곁줄기 · 보 · 삐침 · 내림 · 둥근줄기만(하니무스 12-15 「추천대로」).
+ *   닿자 가로줄기 · 세로줄기 · 걸침 · 꼭지 · 덧줄기는 그대로.
+ */
+
+export type BendKind = 'vertical' | 'shortVertical' | 'horizontal' | 'longHorizontal' | 'diagonal' | 'circle'
+
+interface RelPoint { t: number; r: number; handleIn?: { t: number; r: number }; handleOut?: { t: number; r: number } }
+interface LoopPoint { x: number; y: number; handleIn?: { x: number; y: number }; handleOut?: { x: number; y: number } }
+
+export interface DrawnBend {
+  /** 곧은 줄기: 그은 모양(머리 → 맺음) */
+  shape?: RelPoint[]
+  /** 동그라미: 0–1로 편 닫힌 점 */
+  loop?: LoopPoint[]
+}
+
+export type DrawnBends = Partial<Record<BendKind, DrawnBend>>
+
+/** 줄기 사전 이름 → 그은 줄기 종류. 내림은 삐침을 좌우로 뒤집어 쓴다 */
+export const BEND_OF: Readonly<Record<string, { kind: BendKind; mirror?: boolean }>> = {
+  기둥: { kind: 'vertical' },
+  짧은기둥: { kind: 'shortVertical' },
+  곁줄기: { kind: 'horizontal' },
+  보: { kind: 'longHorizontal' },
+  삐침: { kind: 'diagonal' },
+  내림: { kind: 'diagonal', mirror: true },
+  둥근줄기: { kind: 'circle' },
+}
+
+const RING_LIMIT: [number, number] = [0.85, 1.15]
+const SAMPLES = 48
+
+type Vec = [number, number]
+
+function cubic(a: number, b: number, c: number, d: number, u: number): number {
+  const v = 1 - u
+  return v * v * v * a + 3 * v * v * u * b + 3 * v * u * u * c + u * u * u * d
+}
+
+/** 그은 모양을 촘촘한 (t, r) 꺾은선으로 편다(앵커 사이는 손잡이 3차 곡선) */
+function sampleShape(shape: RelPoint[]): Vec[] {
+  const out: Vec[] = []
+  for (let i = 0; i < shape.length - 1; i++) {
+    const a = shape[i], b = shape[i + 1]
+    const h1 = a.handleOut ?? a, h2 = b.handleIn ?? b
+    for (let k = 0; k < SAMPLES; k++) {
+      const u = k / SAMPLES
+      out.push([cubic(a.t, h1.t, h2.t, b.t, u), cubic(a.r, h1.r, h2.r, b.r, u)])
+    }
+  }
+  const last = shape[shape.length - 1]
+  out.push([last.t, last.r])
+  return out
+}
+
+/** t에서의 휨(곧은 몫을 뺀 옆 어긋남) */
+function bendAt(line: Vec[], t: number): number {
+  const r1 = line[line.length - 1][1]
+  let r = line[0][1]
+  if (t <= line[0][0]) r = line[0][1]
+  else if (t >= line[line.length - 1][0]) r = r1
+  else {
+    for (let i = 0; i < line.length - 1; i++) {
+      const [ta, ra] = line[i], [tb, rb] = line[i + 1]
+      if ((t - ta) * (t - tb) <= 0 && tb !== ta) { r = ra + (rb - ra) * (t - ta) / (tb - ta); break }
+    }
+  }
+  return r - r1 * t
+}
+
+function bendOpen(points: Vec[], shape: RelPoint[], mirror: boolean): Vec[] {
+  const a = points[0], b = points[points.length - 1]
+  const dx = b[0] - a[0], dy = b[1] - a[1]
+  const len = Math.hypot(dx, dy)
+  if (len < 1e-6 || shape.length < 2) return points
+  const ax: Vec = [dx / len, dy / len]
+  // 긋기 판과 같은 법선 (축 y, −축 x): 세로 줄기면 r > 0이 화면 오른쪽
+  const nx: Vec = [ax[1], -ax[0]]
+  const line = sampleShape(shape)
+  const sign = mirror ? -1 : 1
+  return points.map((p) => {
+    const t = ((p[0] - a[0]) * ax[0] + (p[1] - a[1]) * ax[1]) / len
+    const off = sign * bendAt(line, Math.min(1, Math.max(0, t))) * len
+    return [p[0] + nx[0] * off, p[1] + nx[1] * off]
+  })
+}
+
+/** 그은 동그라미에서 각도마다 반지름 몫(평균 1) */
+function loopRadius(loop: LoopPoint[]): (angle: number) => number {
+  const pts: Vec[] = []
+  for (let i = 0; i < loop.length; i++) {
+    const a = loop[i], b = loop[(i + 1) % loop.length]
+    const h1 = a.handleOut ?? a, h2 = b.handleIn ?? b
+    for (let k = 0; k < SAMPLES; k++) {
+      const u = k / SAMPLES
+      pts.push([cubic(a.x, h1.x, h2.x, b.x, u), cubic(a.y, h1.y, h2.y, b.y, u)])
+    }
+  }
+  const c: Vec = [pts.reduce((s, p) => s + p[0], 0) / pts.length, pts.reduce((s, p) => s + p[1], 0) / pts.length]
+  const polar = pts.map((p) => [Math.atan2(p[1] - c[1], p[0] - c[0]), Math.hypot(p[0] - c[0], p[1] - c[1])] as Vec)
+  const mean = polar.reduce((s, p) => s + p[1], 0) / polar.length || 1
+  polar.sort((p, q) => p[0] - q[0])
+  return (angle: number) => {
+    let best = polar[0], d = Infinity
+    for (const p of polar) {
+      const e = Math.abs(Math.atan2(Math.sin(angle - p[0]), Math.cos(angle - p[0])))
+      if (e < d) { d = e; best = p }
+    }
+    return Math.min(RING_LIMIT[1], Math.max(RING_LIMIT[0], best[1] / mean))
+  }
+}
+
+function bendRing(stem: RingStem, loop: LoopPoint[]): RingStem {
+  if (loop.length < 3) return stem
+  const pts = stem.points
+  const c: Vec = [pts.reduce((s, p) => s + p[0], 0) / pts.length, pts.reduce((s, p) => s + p[1], 0) / pts.length]
+  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1])
+  const rx = (Math.max(...xs) - Math.min(...xs)) / 2 || 1, ry = (Math.max(...ys) - Math.min(...ys)) / 2 || 1
+  const radius = loopRadius(loop)
+  return {
+    ...stem,
+    points: pts.map((p) => {
+      // 납작한 고리도 그은 동그라미의 같은 자리를 보게, 각도는 고리를 동그랗게 편 뒤 잰다
+      const k = radius(Math.atan2((p[1] - c[1]) / ry, (p[0] - c[0]) / rx))
+      return [c[0] + (p[0] - c[0]) * k, c[1] + (p[1] - c[1]) * k]
+    }),
+  }
+}
+
+/** 휜 줄기 위에서 점 p에 가장 가까운 자리가 얼마나 옮겨졌나 */
+function shiftNear(before: Vec[], after: Vec[], p: Vec): Vec {
+  let best = 0, d = Infinity
+  for (let i = 0; i < before.length; i++) {
+    const e = Math.hypot(before[i][0] - p[0], before[i][1] - p[1])
+    if (e < d) { d = e; best = i }
+  }
+  return [after[best][0] - before[best][0], after[best][1] - before[best][1]]
+}
+
+/**
+ * 뼈대 줄기 + 그은 휨 → 새 줄기 목록(입력은 안 바꿈).
+ * 휜 줄기에 끝이 닿아 있던 줄기(곁줄기 · 짧은기둥 …)는 닿은 자리가 옮겨진 만큼 따라간다:
+ * 다른 끝이 열려 있으면 통째로, 두 끝이 다 닿아 있으면 끝마다 따로 옮기고 사이는 고르게 잇는다.
+ */
+export function bendStems(stems: readonly Stem[], drawn: DrawnBends): Stem[] {
+  const bent = bendOwn(stems, drawn)
+  const byN = new Map(stems.map((stem, i) => [stem.n, i]))
+  return bent.map((stem, i) => {
+    if (stem.closed || stem !== stems[i]) return stem
+    const end = (target: number | null, at: Vec): Vec | null => {
+      const j = target == null ? undefined : byN.get(target)
+      if (j === undefined || bent[j] === stems[j]) return null
+      const d = shiftNear(stems[j].points, bent[j].points, at)
+      return Math.hypot(d[0], d[1]) > 1e-9 ? d : null
+    }
+    const pts = stem.points
+    const head = end(stem.rel.head, pts[0]), tail = end(stem.rel.tail, pts[pts.length - 1])
+    if (!head && !tail) return stem
+    const h = head ?? (stem.rel.head == null ? tail! : [0, 0])
+    const t = tail ?? (stem.rel.tail == null ? head! : [0, 0])
+    const last = pts.length - 1 || 1
+    return { ...stem, points: pts.map((p, k) => {
+      const u = k / last
+      return [p[0] + h[0] * (1 - u) + t[0] * u, p[1] + h[1] * (1 - u) + t[1] * u] as Vec
+    }) }
+  })
+}
+
+function bendOwn(stems: readonly Stem[], drawn: DrawnBends): Stem[] {
+  return stems.map((stem) => {
+    const how = BEND_OF[stem.name]
+    const bend = how && drawn[how.kind]
+    if (!how || !bend) return stem
+    if (stem.closed) return bend.loop ? bendRing(stem, bend.loop) : stem
+    if (!bend.shape) return stem
+    // 긋기 판과 같은 방향(세로 · 대각선은 위 → 아래, 가로는 왼 → 오른)으로 맞춘 뒤 입힌다
+    const a = stem.points[0], b = stem.points[stem.points.length - 1]
+    const horizontal = how.kind === 'horizontal' || how.kind === 'longHorizontal'
+    const flip = horizontal ? b[0] < a[0] : b[1] < a[1]
+    const pts = flip ? [...stem.points].reverse() : stem.points
+    const bent = bendOpen(pts, bend.shape, how.mirror === true)
+    return { ...stem, points: flip ? bent.reverse() : bent }
+  })
+}

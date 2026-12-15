@@ -33,6 +33,7 @@ export const LAB_SCREEN_ROUTES = [
   '/pillar-lab',
   '/fence-lab',
   '/mold-lab',
+  '/stem-lab',
   '/ink-parity-lab',
   '/style-guide',
 ] as const
