@@ -3,6 +3,7 @@ import type { MultiPolygon } from '../../src/services/polygonBoolean'
 import { union } from '../../src/services/polygonBoolean'
 import type { Stem } from '../stemEngine/types'
 import { applyEdits, type StemEdits } from './editStems'
+import { applyWaist } from './waist'
 
 /**
  * 줄기 시험판 「꼴 바꾸기」 넷(하니무스 12-15 「추천한 것 넣어 줘」).
@@ -23,6 +24,8 @@ export interface GlyphStyle {
   rough: number
   /** 잉크 번짐(u) */
   bleed: number
+  /** 무게 중심(u, 아래 +): 바깥 틀은 두고 허리선(곁줄기 · 보 · 첫닿자 밑)만 [임시] */
+  waist: number
   /** 개성 규칙(하니무스 노트 12-15 18:29) — 곁줄기 · 걸침 높이 옮김(u, 아래 +) */
   beam: number
   /** 두 기둥 홀자(ㅐ ㅔ …)의 높이 대비 0~0.35: 왼 기둥을 이만큼 짧게 */
@@ -49,7 +52,7 @@ export interface GlyphStyle {
   /** 붓 촉 각도(도, 가로에서 시계 반대로 +). 줄기가 이 방향으로 가면 가늘고, 직각으로 가면 굵다 */
   nibAngle: number
 }
-export const PLAIN_STYLE: GlyphStyle = { end: 'flat', slant: 0, width: 1, contrast: 0, rough: 0, bleed: 0, beam: 0, pillar: 0, double: 0, serif: 'none', nib: 0, nibAngle: 30, sharp: 0.5, cho: 1, jong: 1, choX: 0, choY: 0, corner: 0, pillarAlign: 0 }
+export const PLAIN_STYLE: GlyphStyle = { end: 'flat', slant: 0, width: 1, contrast: 0, rough: 0, bleed: 0, beam: 0, pillar: 0, double: 0, serif: 'none', nib: 0, nibAngle: 30, sharp: 0.5, cho: 1, jong: 1, choX: 0, choY: 0, corner: 0, pillarAlign: 0, waist: 0 }
 
 type Vec = [number, number]
 const U = 1000
@@ -99,6 +102,7 @@ function balance(input: readonly Stem[], st: GlyphStyle): Stem[] {
 /** 개성 규칙 셋(보 높이 · 두 기둥 높이 · 쌍닿자 크기)을 뼈대에 건다 */
 function personality(input: readonly Stem[], st: GlyphStyle): Stem[] {
   let stems = balance(input, st)
+  if (st.waist) stems = applyWaist(stems, st.waist / U)
   // 보 높이: 곁줄기 · 걸침을 위아래로(기둥에 닿은 끝은 기둥을 따라 미끄러짐 — editStems)
   if (st.beam) {
     const e: Record<number, { dx: number; dy: number; k: number }> = {}
