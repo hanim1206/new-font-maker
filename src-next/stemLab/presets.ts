@@ -60,7 +60,13 @@ const rand = (seed: number, k: number) => { const x = Math.sin(seed * 91.17 + k 
  */
 export function makePreset(id: PresetId, seed = 0): Preset {
   if (id === 'straight') return { id, label: '곧게', bends: all(() => 0, () => 1) }
-  if (id === 'bow') return { id, label: '살짝 휨', bends: all((t) => 0.035 * Math.sin(Math.PI * t), (a) => 1 + 0.06 * Math.cos(2 * a)) }
+  if (id === 'bow') {
+    // 다시 누르면: 휨 세기 · 방향 · 볼록한 자리(가운데 / 앞 / 뒤)가 바뀜
+    const amp = seed ? (0.02 + 0.03 * rand(seed, 7)) * (rand(seed, 8) < 0.5 ? -1 : 1) : 0.035
+    const skew = seed ? 0.6 + 0.8 * rand(seed, 9) : 1
+    const rot = seed ? 2 * Math.PI * rand(seed, 10) : 0
+    return { id, label: '살짝 휨', bends: all((t) => amp * Math.sin(Math.PI * Math.pow(t, skew)), (a) => 1 + 0.06 * Math.cos(2 * a + rot)) }
+  }
   if (id === 'wave') {
     const period = seed ? 0.16 + 0.32 * rand(seed, 1) : 0.3
     const amp = seed ? 0.008 + 0.01 * rand(seed, 2) : 0.012

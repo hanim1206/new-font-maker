@@ -7,6 +7,7 @@ import { pointsToSvgD } from '../../src/utils/pathUtils'
 import { Button } from '../components/ui/button'
 import { ChoiceGroup, ChoiceItem } from '../components/ui/choice-group'
 import { Input } from '../components/ui/input'
+import { Pressable } from '../components/ui/pressable'
 import { Field, RangeBar } from '../components/ui/range'
 import { EDIT_COLOR } from '../editColors'
 import { drawnStem, STEMS, stemInfo, type DrawnStem, type StemKind } from '../strokeLab'
@@ -17,6 +18,8 @@ import { drawStems } from '../stemEngine/draw'
 import type { Stem } from '../stemEngine/types'
 import { loadAvg, WEIGHTS, type Weight } from './data'
 import { closeLoop } from './closeLoop'
+import { applyEdits, type StemEdits } from './editStems'
+import { PLAIN_STYLE, sharpenEnds, styleBase, textureInk, type EndShape, type GlyphStyle } from './style'
 import { makePreset, PRESETS, previewPath, type PresetId } from './presets'
 import styles from './StemLabPage.module.css'
 
@@ -79,8 +82,14 @@ function inkD(ink: MultiPolygon): string {
   return d
 }
 
-function Glyph({ stems, cuts, gap, size, testId }: { stems: Stem[] | undefined; cuts?: Cut[]; gap?: number; size: number; testId?: string }) {
-  const d = useMemo(() => stems ? inkD(drawStems(stems, { joins: true, cuts, gap }).ink) : '', [stems, cuts, gap])
+type Look = Pick<GlyphStyle, 'end' | 'rough' | 'bleed'>
+const inkOf = (stems: Stem[], cuts: Cut[] | undefined, gap: number | undefined, look?: Look) => {
+  const ink = drawStems(stems, { joins: true, cuts, gap, round: look?.end === 'round' }).ink
+  return look && (look.rough || look.bleed) ? textureInk(ink, look.rough, look.bleed) : ink
+}
+
+function Glyph({ stems, cuts, gap, size, testId, look }: { stems: Stem[] | undefined; cuts?: Cut[]; gap?: number; size: number; testId?: string; look?: Look }) {
+  const d = useMemo(() => stems ? inkD(inkOf(stems, cuts, gap, look)) : '', [stems, cuts, gap, look])
   return <svg viewBox="-20 -20 1040 1040" width={size} height={size} className={styles.glyph} data-testid={testId} data-empty={!stems || undefined}>
     {stems ? <path d={d} fill={EDIT_COLOR.foreground} fillRule="evenodd" /> : <text x={500} y={560} textAnchor="middle" fontSize={140} fill={EDIT_COLOR.editGuide}>없음</text>}
   </svg>
@@ -160,10 +169,18 @@ function thicken(stems: Stem[], k: number): Stem[] {
 }
 
 /** 뼈대 → 굵기 → 휨 → 기본 규칙(닿자 · 홀자 안 넘기, 안 이어진 줄기 안 넘기) → 만날 때 풀기 */
-function makeGlyph(avg: Stem[], bends: DrawnBends, thick: number, gap: number, mode: TouchMode): { stems: Stem[]; cuts: Cut[] } {
-  const base = thicken(densify(avg), thick)
-  return resolveTouches(bendStems(base, bends, (own) => keepApart(base, own, gap).stems), gap, mode)
+function makeGlyph(avg: Stem[], bends: DrawnBends, thick: number, gap: number, mode: TouchMode, st: GlyphStyle = PLAIN_STYLE): { stems: Stem[]; cuts: Cut[] } {
+  const base = thicken(densify(styleBase(avg, st)), thick)
+  const out = resolveTouches(bendStems(base, bends, (own) => keepApart(base, own, gap).stems), gap, mode)
+  return st.end === 'sharp' ? { ...out, stems: sharpenEnds(out.stems) } : out
 }
+
+const ENDS: { id: EndShape; label: string }[] = [
+  { id: 'flat', label: '뭉툭하게' },
+  { id: 'round', label: '둥글게' },
+  { id: 'sharp', label: '날카롭게' },
+]
+const styleCount = (st: GlyphStyle) => (Object.keys(PLAIN_STYLE) as (keyof GlyphStyle)[]).filter((k) => st[k] !== PLAIN_STYLE[k]).length
 
 const TOUCH: { mode: TouchMode; label: string }[] = [
   { mode: 'keep', label: '그대로' },
@@ -177,6 +194,59 @@ function SourceCard({ label, path, selected, disabled, onClick, testId }: { labe
     </svg>
     <span>{label}</span>
   </Button>
+}
+
+/** 판에서 글자 하나 고치기: 줄기를 눌러 고르고 끌어 옮긴다, 두께는 막대. 휨 · 규칙은 고친 뼈대 위에 다시 건다 */
+function GlyphEditor({ char, base, made, cuts, gap, look, edits, setEdits, onClose }: {
+  char: string; base: Stem[]; made: Stem[]; cuts?: Cut[]; gap: number; look: Look
+  edits: StemEdits; setEdits: (next: StemEdits) => void; onClose: () => void
+}) {
+  const [sel, setSel] = useState<number | null>(null)
+  const drag = useRef<{ n: number; x: number; y: number; dx: number; dy: number; k: number } | null>(null)
+  const svg = useRef<SVGSVGElement>(null)
+  const d = useMemo(() => inkD(inkOf(made, cuts, gap, look)), [made, cuts, gap, look])
+  const at = (event: ReactPointerEvent): [number, number] => {
+    const m = svg.current?.getScreenCTM()
+    if (!m) return [0, 0]
+    const p = new DOMPoint(event.clientX, event.clientY).matrixTransform(m.inverse())
+    return [p.x / VIEW, p.y / VIEW]
+  }
+  const start = (n: number) => (event: ReactPointerEvent<SVGPathElement>) => {
+    event.stopPropagation()
+    svg.current?.setPointerCapture(event.pointerId)
+    setSel(n)
+    const [x, y] = at(event)
+    const e = edits[n] ?? { dx: 0, dy: 0, k: 1 }
+    drag.current = { n, x, y, ...e }
+  }
+  const move = (event: ReactPointerEvent<SVGSVGElement>) => {
+    const g = drag.current
+    if (!g) return
+    const [x, y] = at(event)
+    setEdits({ ...edits, [g.n]: { dx: g.dx + x - g.x, dy: g.dy + y - g.y, k: g.k } })
+  }
+  const end = () => { drag.current = null }
+  const cur = sel != null ? edits[sel] ?? { dx: 0, dy: 0, k: 1 } : null
+  const selStem = sel != null ? made.find((s) => s.n === sel) : undefined
+  const line = (s: Stem) => s.points.map(([x, y], i) => `${i ? 'L' : 'M'}${(x * VIEW).toFixed(1)} ${(y * VIEW).toFixed(1)}`).join('') + (s.closed ? 'Z' : '')
+  return <section className={styles.editor} aria-label={`「${char}」 고치기`} data-testid="stem-editor">
+    <div className={styles.editorHead}>
+      <strong>「{char}」 줄기 고치기</strong>
+      <span>줄기를 눌러 끌면 옮겨요</span>
+    </div>
+    <svg ref={svg} viewBox="-20 -20 1040 1040" className={styles.editorPad} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onPointerDown={() => setSel(null)}>
+      <path d={d} fill={EDIT_COLOR.foreground} fillRule="evenodd" opacity={0.85} />
+      {selStem && <path d={line(selStem)} fill="none" stroke={EDIT_COLOR.editSelect} strokeWidth={14} strokeLinecap="round" strokeLinejoin="round" pointerEvents="none" />}
+      {base.map((s) => <path key={s.n} d={line(made.find((m) => m.n === s.n) ?? s)} fill="none" stroke="transparent" strokeWidth={70} strokeLinecap="round" onPointerDown={start(s.n)} data-testid={`stem-edit-${s.n}`} style={{ cursor: 'grab' }} />)}
+    </svg>
+    {cur && sel != null && <Field label={`줄기 두께 · ${selStem?.name ?? ''}`} value={`${Math.round(cur.k * 100)}%`}>
+      <RangeBar min={50} max={200} step={5} value={Math.round(cur.k * 100)} onChange={(event) => setEdits({ ...edits, [sel]: { ...cur, k: Number(event.target.value) / 100 } })} aria-label="줄기 두께" data-testid="stem-edit-thick" />
+    </Field>}
+    <div className={styles.actions}>
+      <Button variant="outline" onClick={() => { setEdits({}); setSel(null) }} data-testid="stem-edit-reset"><RotateCcw aria-hidden="true" />이 글자 되돌리기</Button>
+      <Button onClick={onClose} data-testid="stem-edit-close"><Check aria-hidden="true" />다 고쳤어요</Button>
+    </div>
+  </section>
 }
 
 function Board({ bends, onBack }: { bends: DrawnBends; onBack: () => void }) {
@@ -198,11 +268,20 @@ function Board({ bends, onBack }: { bends: DrawnBends; onBack: () => void }) {
   const used = useMemo(() => source === 'mine' ? bends : makePreset(source, seed).bends, [source, seed, bends])
   // 고른 붓을 또 누르면(물결 · 흔들림) 다른 파장으로
   const pick = (id: Source) => { if (id === source) setSeed((n) => n + 1); else { setSource(id); setSeed(0) } }
-  const glyphs = useMemo(() => [...text].filter((char) => char.trim()).map((char) => {
-    const base = avg?.get(char)
-    return { char, made: base && makeGlyph(base, used, thick / 100, gapU / 1000, mode) }
-  }), [avg, text, used, thick, gapU, mode])
-  const missing = avg ? glyphs.filter((g) => !g.made).length : 0
+  const [st, setSt] = useState<GlyphStyle>(PLAIN_STYLE)
+  const look = useMemo<Look>(() => ({ end: st.end, rough: st.rough, bleed: st.bleed }), [st.end, st.rough, st.bleed])
+  const [view, setView] = useState<'cells' | 'line'>('cells')
+  const [edits, setEditsAll] = useState<Record<string, StemEdits>>({})
+  const [open, setOpen] = useState<string | null>(null)
+  const glyphs = useMemo(() => [...text].map((char) => {
+    if (!char.trim()) return { char, space: true as const }
+    const raw = avg?.get(char)
+    const base = raw && applyEdits(raw, edits[char] ?? {})
+    return { char, base, made: base && makeGlyph(base, used, thick / 100, gapU / 1000, mode, st) }
+  }), [avg, text, used, thick, gapU, mode, edits, st])
+  const cells = glyphs.filter((g) => !('space' in g)) as { char: string; base?: Stem[]; made?: { stems: Stem[]; cuts: Cut[] } }[]
+  const opened = open ? cells.find((g) => g.char === open) : undefined
+  const missing = avg ? cells.filter((g) => !g.made).length : 0
 
   return <section className={styles.panel} aria-label="판">
     <Input value={text} onChange={(event) => setText(event.target.value)} aria-label="글자 넣기" data-testid="stem-text" />
@@ -221,11 +300,50 @@ function Board({ bends, onBack }: { bends: DrawnBends; onBack: () => void }) {
     {mode === 'cut' && <Field label="획 사이 틈" value={`${gapU}u`}>
       <RangeBar min={0} max={60} step={2} value={gapU} onChange={(event) => setGapU(Number(event.target.value))} aria-label="획 사이 틈" data-testid="stem-gap" />
     </Field>}
-    <div className={styles.grid} data-testid="stem-board" aria-busy={!avg}>
-      {glyphs.map((g, at) => <div key={`${g.char}-${at}`} className={styles.cell}>
-        <Glyph stems={avg ? g.made?.stems : undefined} cuts={g.made?.cuts} gap={gapU / 1000} size={96} testId={`stem-glyph-${at}`} />
-      </div>)}
-    </div>
+    <details className={styles.styleBox} data-testid="stem-style">
+      <summary>꼴 바꾸기{styleCount(st) ? ` · ${styleCount(st)}개 바꿈` : ''}</summary>
+      <Field as="div" label="획 끝">
+        <ChoiceGroup variant="segment" aria-label="획 끝">
+          {ENDS.map((e) => <ChoiceItem key={e.id} checked={st.end === e.id} onClick={() => setSt({ ...st, end: e.id })} data-testid={`stem-end-${e.id}`}>{e.label}</ChoiceItem>)}
+        </ChoiceGroup>
+      </Field>
+      <Field label="기울기" value={`${st.slant}°`}>
+        <RangeBar min={-15} max={15} step={1} value={st.slant} onChange={(event) => setSt({ ...st, slant: Number(event.target.value) })} aria-label="기울기" data-testid="stem-slant" />
+      </Field>
+      <Field label="너비(장평)" value={`${Math.round(st.width * 100)}%`}>
+        <RangeBar min={75} max={125} step={1} value={Math.round(st.width * 100)} onChange={(event) => setSt({ ...st, width: Number(event.target.value) / 100 })} aria-label="너비" data-testid="stem-width" />
+      </Field>
+      <Field label="획 대비 · 가로 가늘게 세로 굵게" value={`${Math.round(st.contrast * 100)}%`}>
+        <RangeBar min={0} max={100} step={5} value={Math.round(st.contrast * 100)} onChange={(event) => setSt({ ...st, contrast: Number(event.target.value) / 100 })} aria-label="획 대비" data-testid="stem-contrast" />
+      </Field>
+      <Field label="거칠기" value={`${st.rough}u`}>
+        <RangeBar min={0} max={12} step={1} value={st.rough} onChange={(event) => setSt({ ...st, rough: Number(event.target.value) })} aria-label="거칠기" data-testid="stem-rough" />
+      </Field>
+      <Field label="잉크 번짐" value={`${st.bleed}u`}>
+        <RangeBar min={0} max={30} step={1} value={st.bleed} onChange={(event) => setSt({ ...st, bleed: Number(event.target.value) })} aria-label="잉크 번짐" data-testid="stem-bleed" />
+      </Field>
+      <Button variant="outline" size="sm" onClick={() => setSt(PLAIN_STYLE)} data-testid="stem-style-reset"><RotateCcw aria-hidden="true" />꼴 처음으로</Button>
+    </details>
+    <ChoiceGroup variant="segment" aria-label="보기">
+      <ChoiceItem checked={view === 'cells'} onClick={() => setView('cells')} data-testid="stem-view-cells">칸으로</ChoiceItem>
+      <ChoiceItem checked={view === 'line'} onClick={() => setView('line')} data-testid="stem-view-line">문장으로</ChoiceItem>
+    </ChoiceGroup>
+    {view === 'cells'
+      ? <div className={styles.grid} data-testid="stem-board" aria-busy={!avg}>
+        {cells.map((g, at) => <Pressable key={`${g.char}-${at}`} className={styles.cell} aria-pressed={open === g.char} disabled={!g.made} onClick={() => setOpen(open === g.char ? null : g.char)} aria-label={`「${g.char}」 고치기`}>
+          <Glyph stems={avg ? g.made?.stems : undefined} cuts={g.made?.cuts} gap={gapU / 1000} size={96} testId={`stem-glyph-${at}`} look={look} />
+          {edits[g.char] && Object.keys(edits[g.char]).length > 0 && <span className={styles.editedDot} aria-label="고침" />}
+        </Pressable>)}
+      </div>
+      : <div className={styles.line} data-testid="stem-line" aria-busy={!avg}>
+        {glyphs.map((g, at) => 'space' in g
+          ? <span key={`s-${at}`} className={styles.lineSpace} />
+          : <Pressable key={`${g.char}-${at}`} className={styles.lineGlyph} disabled={!g.made} onClick={() => setOpen(g.char)} aria-label={`「${g.char}」 고치기`}>
+            <Glyph stems={avg ? g.made?.stems : undefined} cuts={g.made?.cuts} gap={gapU / 1000} size={44} look={look} />
+          </Pressable>)}
+      </div>}
+    {opened?.base && opened.made && <GlyphEditor key={opened.char} char={opened.char} base={opened.base} made={opened.made.stems} cuts={opened.made.cuts} gap={gapU / 1000} look={look}
+      edits={edits[opened.char] ?? {}} setEdits={(next) => setEditsAll((all) => ({ ...all, [opened.char]: next }))} onClose={() => setOpen(null)} />}
     <p className={styles.padNote}>{!avg ? '줄기 불러오는 중' : missing ? `「없음」 ${missing}자 = 통과 글자 823자 밖` : '평균 글자 줄기 · 통과 글자 823자'}</p>
     <Button variant="outline" size="block" onClick={onBack} data-testid="stem-to-draw"><ChevronLeft aria-hidden="true" />다시 긋기</Button>
   </section>

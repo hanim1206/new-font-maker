@@ -82,7 +82,7 @@ function openBody(points: Vec[], hs: number[]): MultiPolygon {
   return union(pieces[0], ...pieces.slice(1))
 }
 
-function openStem(s: OpenStem, all: Stem[], half: Map<number, number>, skip: ReadonlySet<string>, joins = false): MultiPolygon {
+function openStem(s: OpenStem, all: Stem[], half: Map<number, number>, skip: ReadonlySet<string>, joins = false, round = false): MultiPolygon {
   const P = s.points as Vec[]
   const hs = P.map((_, i) => (s.widths?.[i] ?? s.thickness) / 2)
   const parts: Polygon[] = []
@@ -124,6 +124,14 @@ function openStem(s: OpenStem, all: Stem[], half: Map<number, number>, skip: Rea
         const reach = rayToLine(p, u0, y.points as Vec[], h + (th ?? h))
         if (reach !== null) ext = Math.max(0, Math.min(ext + h, reach))
       }
+    }
+    if (round && target === null) {
+      // 둥근 끝: 반 두께 원으로 맺는다(원 가운데는 내민 끝에서 반 두께 안쪽, 길이는 거의 그대로)
+      const c = Math.max(0, ext - h)
+      const o: Vec = [p[0] + u0[0] * c, p[1] + u0[1] * c]
+      if (c > 1e-6) parts.push([closeRing([[p[0] + v[0] * h, p[1] + v[1] * h], [o[0] + v[0] * h, o[1] + v[1] * h], [o[0] - v[0] * h, o[1] - v[1] * h], [p[0] - v[0] * h, p[1] - v[1] * h]])])
+      parts.push(circle(o, h))
+      continue
     }
     if (ext < 1e-3 * h) continue
     const a: Vec = [p[0] + v[0] * h, p[1] + v[1] * h]
@@ -304,6 +312,8 @@ export interface DrawOptions {
   /** [앞선 줄기, 깎이는 줄기]: 앞선 줄기 잉크를 gap만큼 부풀려 깎는다(만나는 자리 흰 선, touch.ts) */
   cuts?: [number, number][]
   gap?: number
+  /** 열린 끝을 둥글게(줄기 시험판 「획 끝」) */
+  round?: boolean
 }
 
 /** 잉크를 d만큼 부풀린다(바깥 테두리만 — 고리 속공간은 안 봄) */
@@ -327,7 +337,7 @@ export function drawStems(stems: Stem[], options: DrawOptions = {}): StemInk {
   const perStem = new Map<number, MultiPolygon>()
   for (const s of stems) {
     if (s.points.length < 2) continue
-    perStem.set(s.n, s.closed ? ringStem(s) : openStem(s, stems, half, skip, options.joins === true))
+    perStem.set(s.n, s.closed ? ringStem(s) : openStem(s, stems, half, skip, options.joins === true, options.round === true))
   }
   for (const [a, b] of options.cuts ?? []) {
     const lead = perStem.get(a), back = perStem.get(b)

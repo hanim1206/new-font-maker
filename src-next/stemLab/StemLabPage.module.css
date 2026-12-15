@@ -51,3 +51,19 @@
 .source[aria-pressed='true'] { border-color: rgb(var(--color-foreground)); }
 .sourcePreview { width: 24px; height: 36px; }
 .firstField { padding-top: 4px; }
+/* 문장으로 보기: 글자를 붙여 한 줄로(넘치면 다음 줄) */
+.line { display: flex; flex-wrap: wrap; align-items: center; gap: 0; padding: 10px 6px; border: 1px solid rgb(var(--color-border)); border-radius: var(--radius-sm); background: rgb(var(--color-background)); }
+.lineGlyph { display: block; padding: 0; margin-inline: -2px; }
+.lineSpace { display: inline-block; width: 16px; }
+.cell { position: relative; padding: 0; }
+.cell[aria-pressed='true'] { border-color: rgb(var(--color-edit-select)); }
+.editedDot { position: absolute; top: 4px; right: 4px; width: 8px; height: 8px; border-radius: var(--radius-full); background: rgb(var(--color-edit-select)); }
+/* 글자 하나 고치기 */
+.editor { display: grid; gap: 8px; padding: 10px; border: 1px solid rgb(var(--color-edit-select)); border-radius: var(--radius-lg); background: rgb(var(--color-background)); }
+.editorHead { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: var(--font-13); }
+.editorHead span { color: rgb(var(--color-text-4)); }
+.editorPad { width: 100%; height: auto; touch-action: none; user-select: none; -webkit-user-select: none; border: 1px solid rgb(var(--color-border)); border-radius: var(--radius-sm); background: rgb(var(--color-surface)); }
+/* 꼴 바꾸기: 접어 두는 칸 */
+.styleBox { display: grid; gap: 8px; padding: 8px 10px; border: 1px solid rgb(var(--color-border)); border-radius: var(--radius-sm); }
+.styleBox > summary { cursor: pointer; font-size: var(--font-13); font-weight: var(--weight-semibold); }
+.styleBox[open] > summary { margin-bottom: 6px; }
