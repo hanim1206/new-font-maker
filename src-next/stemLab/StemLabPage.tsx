@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
-import { AlignLeft, AlignVerticalJustifyCenter, ArrowLeftRight, ArrowUpDown, ChevronLeft, AlignVerticalJustifyEnd, Shuffle, AlignVerticalJustifyStart, Check, Copy, Dices, GalleryHorizontalEnd, Info, Star, ThumbsDown, Trash2, Undo2, LayoutGrid, PenLine, RotateCcw, Type } from 'lucide-react'
+import { AlignLeft, AlignVerticalJustifyCenter, ArrowLeftRight, ArrowUpDown, ChevronLeft, AlignVerticalJustifyEnd, Shuffle, AlignVerticalJustifyStart, Check, Copy, Dices, Download, GalleryHorizontalEnd, Info, Star, ThumbsDown, Trash2, Undo2, LayoutGrid, PenLine, RotateCcw, Type } from 'lucide-react'
 import type { PenPoint } from '../../src/services/penStrokeFit'
 import type { MultiPolygon } from '../../src/services/polygonBoolean'
 import { pointsToSvgD } from '../../src/utils/pathUtils'
@@ -297,6 +297,11 @@ function thicken(stems: Stem[], k: number): Stem[] {
     ? { ...s, thickness: s.thickness.map((t) => t * k), ring: s.ring && { tx: s.ring.tx * k, ty: s.ring.ty * k } }
     : { ...s, thickness: s.thickness * k })
 }
+
+type FontJob =
+  | { phase: 'make'; key: string; done: number; total: number }
+  | { phase: 'ready'; key: string; made: number; failed: number; otf: ArrayBuffer; ttf?: ArrayBuffer }
+  | { phase: 'error'; key: string; message: string }
 
 /** 뼈대 → 굵기 → 휨 → 기본 규칙(닿자 · 홀자 안 넘기, 안 이어진 줄기 안 넘기) → 만날 때 풀기 */
 // eslint-disable-next-line react-refresh/only-export-components -- 폰트 추출(stemExport)이 같은 길을 쓴다. 따로 모듈로 옮기는 건 다음
@@ -644,6 +649,49 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
     if (navigator.clipboard?.writeText) navigator.clipboard.writeText(t).then(done, fallback)
     else fallback()
   }
+  // 폰트 파일 받기(하니무스 12-16 「아티팩트에서도 다운받을 수 있게」): 지금 보이는 모양 그대로 뼈대 있는 글자를 OTF · TTF로.
+  // 그리기는 화면과 같은 길(휨 · 줄기 고치기 · 압력 포함), 그리드 점은 화면 보기라 안 들어감
+  const [font, setFont] = useState<FontJob | null>(null)
+  const makeFont = async () => {
+    if (!avg || font?.phase === 'make') return
+    const key = (() => { let h = 0; for (const c of snapshot()) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h.toString(36).slice(-4).toUpperCase() })()
+    setFont({ phase: 'make', done: 0, total: avg.size, key })
+    try {
+      const { exportStemFont } = await import('../stemExport/exportFont')
+      const settings = { weight, st, spec, seed, gapPct, space, track }
+      const r = await exportStemFont(avg, settings, {
+        familyName: `줄기체 ${key}`, asciiFamilyName: `Julgi ${key}`, ttf: true,
+        inkFor: (char, raw) => { const base = applyEdits(raw, effOf(char)); const m = makeGlyph(base, used, thick / 100, gap, mode, st); return inkOf(m.stems, m.cuts, gap, look, base) },
+        onProgress: (done, total) => setFont((f) => f && f.phase === 'make' && f.key === key ? { ...f, done, total } : f),
+      })
+      if (!r.otf.bytes) throw new Error(r.otf.error ?? '폰트를 만들지 못했어요.')
+      setFont({ phase: 'ready', key, made: r.made, failed: r.failed.length, otf: r.otf.bytes, ttf: r.ttf })
+    } catch (error) {
+      setFont({ phase: 'error', key, message: error instanceof Error ? error.message : String(error) })
+    }
+  }
+  const [fontNote, setFontNote] = useState('')
+  const saveFont = async (kind: 'otf' | 'ttf') => {
+    if (font?.phase !== 'ready') return
+    const bytes = kind === 'otf' ? font.otf : font.ttf
+    if (!bytes) return
+    const filename = `Julgi-${font.key}-${weight}.${kind}`
+    setFontNote('')
+    const claude = (window as unknown as { claude?: { use(name: string): Promise<unknown> } }).claude
+    const downloads = claude ? await claude.use('downloads').catch(() => null) as { save(r: { filename: string; data: Blob }): Promise<unknown> } | null : null
+    const blob = new Blob([bytes], { type: kind === 'otf' ? 'font/otf' : 'font/ttf' })
+    if (downloads) {
+      try { await downloads.save({ filename, data: blob }); setFontNote(`${filename} 받았어요.`) }
+      catch (error) { const code = (error as { code?: string }).code; setFontNote(code === 'declined' ? '받기를 취소했어요.' : `받지 못했어요(${code ?? '알 수 없음'}).`) }
+      return
+    }
+    if (claude) { setFontNote('여기선 파일을 받을 수 없어요. claude.ai에서 열어 주세요.'); return }
+    // 개발 서버(아티팩트 밖): 브라우저 다운로드
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a'); a.href = url; a.download = filename; a.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    setFontNote(`${filename} 받았어요.`)
+  }
   const loadSnapshot = (raw: string) => {
     try {
       const v = JSON.parse(raw) as Record<string, unknown>
@@ -989,6 +1037,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
       <Button variant="outline" size="icon" onClick={() => setText(rollSentence(avg ? (c) => avg.has(c) : undefined))} aria-label="다른 문장" data-testid="stem-text-dice"><Dices aria-hidden="true" /></Button>
       <Button variant="outline" size="icon" onClick={() => setView(view === 'cells' ? 'line' : 'cells')} aria-label={view === 'cells' ? '문장으로 보기' : '칸으로 보기'} data-testid={view === 'cells' ? 'stem-view-line' : 'stem-view-cells'}>{view === 'cells' ? <AlignLeft aria-hidden="true" /> : <LayoutGrid aria-hidden="true" />}</Button>
       <Button variant={copied ? 'default' : 'outline'} size="icon" onClick={copyAll} aria-label="값 복사" data-testid="stem-copy">{copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}</Button>
+      <Button variant="outline" size="icon" onClick={() => { setFontNote(''); void makeFont() }} disabled={!avg} aria-label="폰트 파일 받기" data-testid="stem-font"><Download aria-hidden="true" /></Button>
     </div>}
     {/* 예쁨 · 구림 · 전시는 미리보기 위에 고정(하니무스 12-15) */}
     {!opened && <div className={styles.markTools} data-testid="stem-mark-tools">
@@ -1086,6 +1135,21 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
           sample={<div className={styles.drawSample} data-testid="stem-draw-sample" aria-label="그은 획으로 쓴 글자">
             {drawSample.map((g) => <Glyph key={g.char} ink={g.ink} box={squareBox(extentOf(drawSample.map((x) => x.ink)))} width={64} height={64} />)}
           </div>} />
+      </DialogContent>
+    </Dialog>
+    <Dialog open={!!font} onOpenChange={(o) => { if (!o && font?.phase !== 'make') setFont(null) }}>
+      <DialogContent className={styles.shelfDialog} data-testid="stem-font-dialog">
+        <DialogTitle>폰트 파일 받기</DialogTitle>
+        {font?.phase === 'make' && <DialogDescription>만드는 중 {font.done} / {font.total}자</DialogDescription>}
+        {font?.phase === 'error' && <DialogDescription>만들지 못했어요: {font.message}</DialogDescription>}
+        {font?.phase === 'ready' && <>
+          <DialogDescription>줄기체 {font.key} · {weight} · {font.made}자{font.failed ? ` (실패 ${font.failed}자)` : ''}. 지금 보이는 모양 그대로예요. 뼈대가 있는 글자만 들어 있어요.</DialogDescription>
+          <div className={styles.actions}>
+            <Button onClick={() => void saveFont('otf')} data-testid="stem-font-otf"><Download aria-hidden="true" />OTF</Button>
+            <Button variant="outline" onClick={() => void saveFont('ttf')} disabled={!font.ttf} data-testid="stem-font-ttf"><Download aria-hidden="true" />TTF</Button>
+          </div>
+          {fontNote && <DialogDescription data-testid="stem-font-note">{fontNote}</DialogDescription>}
+        </>}
       </DialogContent>
     </Dialog>
     <Dialog open={shelf} onOpenChange={setShelf}>

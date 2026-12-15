@@ -1,4 +1,5 @@
 import type { Stem } from '../stemEngine/types'
+import type { MultiPolygon } from '../../src/services/polygonBoolean'
 import { buildContourFontBuffer, type ContourGlyphInput, type FontGeneratorResult } from '../../src/services/fontGenerator'
 import { otfToTtf } from '../../src/services/ttfFromOtf'
 import { inkToFontContours, pointCount } from './contours'
@@ -22,7 +23,13 @@ export interface StemFontResult {
 export async function exportStemFont(
   avg: ReadonlyMap<string, Stem[]>,
   settings: StemFontSettings,
-  options: { familyName: string; asciiFamilyName?: string; ttf?: boolean; epsilon?: number; only?: readonly string[] },
+  options: {
+    familyName: string; asciiFamilyName?: string; ttf?: boolean; epsilon?: number; only?: readonly string[]
+    /** 글자 잉크를 따로 그리는 길(시험판: 직접 그은 휨 · 줄기 고치기까지 화면 그대로). 없으면 stemGlyphInk */
+    inkFor?: (char: string, stems: Stem[]) => MultiPolygon | null
+    /** 그린 글자 수 알림. 주면 40자마다 한 번 쉬어 화면이 멈추지 않게 함 */
+    onProgress?: (done: number, total: number) => void
+  },
 ): Promise<StemFontResult> {
   const epsilon = options.epsilon ?? epsilonOf(settings)
   const advance = Math.round(advanceOf(settings))
@@ -32,11 +39,16 @@ export async function exportStemFont(
   const failed: string[] = []
   let missing = 0, points = 0
   const chars = options.only ?? Array.from({ length: 11172 }, (_, i) => String.fromCharCode(0xac00 + i))
+  const total = chars.filter((c) => avg.has(c)).length
   for (const ch of chars) {
     const stems = avg.get(ch)
     if (!stems) { missing++; continue }
+    if (options.onProgress && (glyphs.length + failed.length) % 40 === 0) {
+      options.onProgress(glyphs.length + failed.length, total)
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    }
     try {
-      const ink = stemGlyphInk(stems, settings)
+      const ink = options.inkFor ? options.inkFor(ch, stems) : stemGlyphInk(stems, settings)
       const contours = ink ? inkToFontContours(ink, { shift, epsilon }) : []
       points += pointCount(contours)
       glyphs.push({ unicode: ch.codePointAt(0)!, advanceWidth: advance, contours })
