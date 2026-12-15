@@ -367,7 +367,7 @@ type Group = 'form' | 'tool' | 'type'
 // 조판은 따로 큰 분류(하니무스 12-15 「조판 파트를 형태 · 도구 · 조판 이렇게 밖으로」)
 const GROUP_NAME: Record<Group, string> = { form: '형태', tool: '도구', type: '조판' }
 type Item = 'track' | 'lead' | 'width' | 'slant' | 'split' | 'waist' | 'pos' | 'twin' | 'beam' | 'pillar'
-  | 'pen' | 'angle' | 'press' | 'serif' | 'brush' | 'texture' | 'gap' | 'grid' | 'stem'
+  | 'pen' | 'angle' | 'press' | 'serif' | 'brush' | 'texture' | 'gap' | 'grid' | 'filter' | 'stem'
 /** 칸 그림: 형태는 그 값을 한쪽 끝으로 민 글자(엔진이 그림), 도구는 작은 그림 */
 type ItemDef = { id: Item; group: Group; label: string; keys?: (keyof GlyphStyle)[]; sample?: { char: string; patch: Partial<GlyphStyle> }; icon?: ReactNode }
 const ic = (d: string, fill = true) => <svg viewBox="0 0 48 48" aria-hidden="true"><path d={d} fill={fill ? 'currentColor' : 'none'} stroke={fill ? 'none' : 'currentColor'} strokeWidth={fill ? 0 : 5} strokeLinecap="round" /></svg>
@@ -392,8 +392,9 @@ const ITEMS: ItemDef[] = [
   { id: 'press', group: 'tool', label: '압력', keys: ['press', 'pressV', 'pressO'], icon: ic('M4 22C14 22 16 12 24 12C32 12 34 22 44 22V26C34 26 32 36 24 36C16 36 14 26 4 26Z') },
   { id: 'serif', group: 'tool', label: '부리', keys: ['serifHead', 'serifTail', 'serifSize', 'serifLen'], icon: ic('M4 10H34V18H4Z M34 4H42V44H34Z M34 18L26 18L34 26Z') },
   { id: 'brush', group: 'tool', label: '휨', icon: ic('M6 30C12 14 18 14 24 24C30 34 36 34 42 18', false) },
-  { id: 'texture', group: 'tool', label: '질감', keys: ['rough', 'bleed', 'ht', 'htSize', 'htStep', 'htAngle'], icon: ic('M4 18L8 16L12 19L16 15L20 18L24 16L28 19L32 15L36 18L40 16L44 18V30L40 32L36 29L32 33L28 30L24 32L20 29L16 33L12 30L8 32L4 30Z') },
+  { id: 'texture', group: 'tool', label: '질감', keys: ['rough', 'bleed'], icon: ic('M4 18L8 16L12 19L16 15L20 18L24 16L28 19L32 15L36 18L40 16L44 18V30L40 32L36 29L32 33L28 30L24 32L20 29L16 33L12 30L8 32L4 30Z') },
   { id: 'gap', group: 'tool', label: '틈', icon: ic('M6 6H22V42H6Z M28 6H42V42H28Z') },
+  { id: 'filter', group: 'tool', label: '필터', keys: ['ht', 'htSize', 'htStep', 'htAngle'], icon: ic('M10 10a3 3 0 1 0 .01 0Z M24 10a3 3 0 1 0 .01 0Z M38 10a3 3 0 1 0 .01 0Z M10 24a3 3 0 1 0 .01 0Z M24 24a3 3 0 1 0 .01 0Z M38 24a3 3 0 1 0 .01 0Z M10 38a3 3 0 1 0 .01 0Z M24 38a3 3 0 1 0 .01 0Z M38 38a3 3 0 1 0 .01 0Z') },
   { id: 'grid', group: 'tool', label: '그리드', icon: ic('M6 6H18V18H6Z M24 6H36V18H24Z M6 24H18V36H6Z M24 24H36V36H24Z') },
   { id: 'stem', group: 'form', label: '줄기' },
 ]
@@ -414,7 +415,7 @@ const MIDS: Mid[] = [
   { id: 'pen', group: 'tool', label: '펜', items: ['pen', 'angle', 'press'] },
   { id: 'serif', group: 'tool', label: '부리', items: ['serif'] },
   { id: 'stroke', group: 'tool', label: '획', items: ['brush', 'texture'] },
-  { id: 'finish', group: 'tool', label: '마무리', items: ['gap', 'grid'] },
+  { id: 'finish', group: 'tool', label: '마무리', items: ['gap', 'grid', 'filter'] },
 ]
 const STEM_MID: Mid = { id: 'stem', group: 'form', label: '줄기', items: ['stem'] }
 const midOf = (it: Item) => MIDS.find((m) => m.items.includes(it)) ?? STEM_MID
@@ -616,7 +617,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
     }
     // 망점은 개성에서만 가끔(하니무스 12-15 통화)
     if (!g && r() < 0.15) {
-      next.ht = 1; next.rough = 0; next.bleed = 0
+      next.ht = 1
       next.htSize = Math.round((0.5 + r() * 0.5) * 20) / 20; next.htStep = Math.round(20 + r() * 30); next.htAngle = pick([0, 15, 30, 45, 45, 60, 75])
     }
     setSt(next)
@@ -869,13 +870,14 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
         </Field>)}
         {(st.serifHead !== 'none' || st.serifTail !== 'none') && <>{knobRange('serifSize')}{knobRange('serifLen')}</>}
       </>
-      case 'texture': return <>
-        {/* 면 · 망점(하니무스 12-15 통화): 망점 = 획 안을 점으로 채움 */}
-        <ChoiceGroup variant="segment" aria-label="질감 꼴">
-          <ChoiceItem checked={!st.ht} onClick={() => setSt({ ...st, ht: 0 })} data-testid="stem-ht-off">면</ChoiceItem>
+      case 'texture': return <>{knobRange('rough')}{knobRange('bleed')}</>
+      case 'filter': return <>
+        {/* 필터 = 다 그리고 틈까지 낸 뒤 맨 마지막에 얹음(하니무스 12-15 「망점은 질감 말고 마지막에 필터로」) */}
+        <ChoiceGroup variant="segment" aria-label="필터">
+          <ChoiceItem checked={!st.ht} onClick={() => setSt({ ...st, ht: 0 })} data-testid="stem-ht-off">없음</ChoiceItem>
           <ChoiceItem checked={!!st.ht} onClick={() => setSt({ ...st, ht: 1 })} data-testid="stem-ht-on">망점</ChoiceItem>
         </ChoiceGroup>
-        {st.ht ? <>{knobRange('htSize')}{knobRange('htStep')}{knobRange('htAngle')}</> : <>{knobRange('rough')}{knobRange('bleed')}</>}
+        {!!st.ht && <>{knobRange('htSize')}{knobRange('htStep')}{knobRange('htAngle')}</>}
       </>
       case 'width': return knobRange('width')
       case 'slant': return knobRange('slant')
