@@ -127,16 +127,23 @@ function openStem(s: OpenStem, all: Stem[], half: Map<number, number>): MultiPol
 
 /** 고리를 그릴 때 늘리는 점 수(P1 그리기 p16_fig.py toS와 같음) */
 const RING_SAMPLES = 64
+/** 마디 간격: 'chord' 점 사이 거리 · 'uniform' 고른 간격(P1 그리기와 같음). 시험용으로 환경 값 STEM_RING_KNOTS를 읽는다 */
+const RING_KNOTS: 'chord' | 'uniform' = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.STEM_RING_KNOTS === 'uniform' ? 'uniform' : 'chord'
 
-/** 고른 간격 닫힌 3차 곡선(주기 경계) 2계 미분. M[i-1] + 4M[i] + M[i+1] = 6(y[i+1] − 2y[i] + y[i-1]) / h² */
-function periodicSecond(y: number[], h: number): number[] {
+/**
+ * 닫힌 3차 곡선(주기 경계) 2계 미분. 마디 간격 h[i] = 점 i → i+1 매개 길이.
+ * h[i-1]M[i-1] + 2(h[i-1]+h[i])M[i] + h[i]M[i+1] = 6((y[i+1]−y[i])/h[i] − (y[i]−y[i-1])/h[i-1])
+ */
+function periodicSecond(y: number[], h: number[]): number[] {
   const n = y.length
   const A = Array.from({ length: n }, (_, i) => {
     const row = new Array<number>(n + 1).fill(0)
-    row[i] += 4
-    row[(i + n - 1) % n] += 1
-    row[(i + 1) % n] += 1
-    row[n] = (6 * (y[(i + 1) % n] - 2 * y[i] + y[(i + n - 1) % n])) / (h * h)
+    const hp = h[(i + n - 1) % n]
+    const hi = h[i]
+    row[i] += 2 * (hp + hi)
+    row[(i + n - 1) % n] += hp
+    row[(i + 1) % n] += hi
+    row[n] = 6 * ((y[(i + 1) % n] - y[i]) / hi - (y[i] - y[(i + n - 1) % n]) / hp)
     return row
   })
   for (let c = 0; c < n; c += 1) {
@@ -152,30 +159,42 @@ function periodicSecond(y: number[], h: number): number[] {
   return A.map((row, i) => row[n] / row[i])
 }
 
-/** 닫힌 점 값들을 주기 3차 곡선으로 m개로 늘린다(scipy CubicSpline bc_type='periodic'과 같음) */
-function periodicResample(y: number[], m: number): number[] {
+/** 닫힌 점 값들을 주기 3차 곡선 위 m개로 늘린다. 마디 간격 h(합 1), 고른 간격이면 scipy CubicSpline periodic과 같다 */
+function periodicResample(y: number[], h: number[], m: number): number[] {
   const n = y.length
   if (n < 3) return y
-  const h = 1 / n
   const M = periodicSecond(y, h)
+  const knots = [0]
+  for (let i = 0; i < n; i += 1) knots.push(knots[i] + h[i])
   const out: number[] = []
+  let i = 0
   for (let j = 0; j < m; j += 1) {
-    const x = j / m
-    const i = Math.min(n - 1, Math.floor(x / h))
-    const a = (i + 1) * h - x
-    const b = x - i * h
+    const x = (j / m) * knots[n]
+    while (i < n - 1 && x > knots[i + 1]) i += 1
+    const hi = h[i]
+    const a = knots[i + 1] - x
+    const b = x - knots[i]
     const i1 = (i + 1) % n
-    out.push((M[i] * a ** 3 + M[i1] * b ** 3) / (6 * h) + (y[i] / h - (M[i] * h) / 6) * a + (y[i1] / h - (M[i1] * h) / 6) * b)
+    out.push((M[i] * a ** 3 + M[i1] * b ** 3) / (6 * hi) + (y[i] / hi - (M[i] * hi) / 6) * a + (y[i1] / hi - (M[i1] * hi) / 6) * b)
   }
   return out
 }
 
+/** 고리 마디 간격: 점 사이 거리(끈 길이). 납작한 고리는 각도로 고르게 찍힌 점이 양 끝에서 성겨, 고른 간격으로 이으면 끝이 무뎌진다 */
+function chordKnots(points: [number, number][]): number[] {
+  const n = points.length
+  const d = points.map((p, i) => Math.max(1e-9, Math.hypot(points[(i + 1) % n][0] - p[0], points[(i + 1) % n][1] - p[1])))
+  const total = d.reduce((s, v) => s + v, 0)
+  return d.map((v) => v / total)
+}
+
 function ringStem(s: RingStem): MultiPolygon {
   // 고리 16점은 곡선 위 표본: 곧은 선으로 이으면 16각형이 돼 바깥이 깎인다 → 매끈한 곡선 64점으로 늘려 그린다
-  const xs = periodicResample(s.points.map((p) => p[0]), RING_SAMPLES)
-  const ys = periodicResample(s.points.map((p) => p[1]), RING_SAMPLES)
+  const h = RING_KNOTS === 'chord' ? chordKnots(s.points) : s.points.map(() => 1 / s.points.length)
+  const xs = periodicResample(s.points.map((p) => p[0]), h, RING_SAMPLES)
+  const ys = periodicResample(s.points.map((p) => p[1]), h, RING_SAMPLES)
   const P = xs.map((x, i): Vec => [x, ys[i]])
-  const thickness = periodicResample(s.thickness, RING_SAMPLES)
+  const thickness = periodicResample(s.thickness, h, RING_SAMPLES)
   if (s.ring) {
     const tx = Math.max(0.001, s.ring.tx)
     const ty = Math.max(0.001, s.ring.ty)
