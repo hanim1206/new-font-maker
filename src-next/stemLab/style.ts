@@ -312,12 +312,27 @@ function guardBo(input: readonly Stem[], stems: Stem[]): Stem[] {
   const bo = boStems(stems)
   if (!bo.length) return stems
   const want = topOfS(bo) - (boTop0 - low0)
+  // 통째로 넘는 가로줄기(ㄷ 바닥)는 빼지 않고 위로 올려 남김(하니무스 12-15 「두: ㄷ 맨 아래 획이 사라짐」 — 획은 어떤 경우에도 안 사라지게).
+  // 위 가로줄기와는 두께 1.4배 사이를 지킴(속공간이 안 메워지게), 거기서도 모자라면 그 자리(겹친 곳은 흰 선이 맡음)
+  const flat = (s: Stem) => { const P = s.points, a = P[0], b = P[P.length - 1]; return Math.abs(b[0] - a[0]) >= Math.abs(b[1] - a[1]) }
+  const lift = new Map<number, number>()
+  for (const s of stems) {
+    if (!isCH(s) || s.closed || !flat(s)) continue
+    const Y = want - halfT(s), ys = s.points.map((p) => p[1])
+    if (Math.min(...ys) <= Y) continue
+    const above = stems.filter((o) => isCH(o) && o !== s && !o.closed && flat(o) && Math.max(...o.points.map((p) => p[1])) < Math.min(...ys))
+    const floor = above.length ? Math.max(...above.map((o) => Math.max(...o.points.map((p) => p[1])))) + 1.4 * (halfT(s) + Math.max(...above.map(halfT))) : -1
+    lift.set(s.n, Math.max(Y, floor) - Math.max(...ys))
+  }
+  const liftY = lift.size ? Math.max(...stems.filter((s) => lift.has(s.n)).map((s) => Math.max(...s.points.map((p) => p[1])) + lift.get(s.n)!)) : -Infinity
   const gone = new Set<number>()
   const out = stems.map((s) => {
     if (!isCH(s) || s.closed) return s
-    const P = s.points as Vec[], Y = want - halfT(s)
+    if (lift.has(s.n)) { const d = lift.get(s.n)!; return { ...s, points: s.points.map(([x, y]): Vec => [x, y + d]) } as Stem }
+    const P = s.points as Vec[], Y = Math.max(want - halfT(s), liftY)
     if (P.every((p) => p[1] <= Y)) return s
-    if (P.every((p) => p[1] > Y)) { gone.add(s.n); return s }
+    // 통째로 넘는 다른 줄기도 빼지 않고 그 꼴 그대로 위로 올림
+    if (P.every((p) => p[1] > Y)) { const d = Y - Math.max(...P.map((p) => p[1])); return { ...s, points: P.map(([x, y]): Vec => [x, y + d]) } as Stem }
     // 넘친 끝에서부터 잘라 Y 위치에서 끝냄(두 끝 다 넘치면 앞 끝 쪽 토막만 남김)
     let pts = P
     const cutFrom = (Q: Vec[]): Vec[] => {
@@ -667,11 +682,15 @@ export function nibStems(stems: readonly Stem[], nib: number, angleDeg: number, 
   const f = (theta: number) => (1 - nib + nib * Math.abs(Math.sin(theta - phi))) / norm
   return stems.map((s): Stem => {
     if (s.closed) {
+      // 속공간은 지킴(하니무스 12-15 「촉 각도를 올려도 ㅇ 속공간 최소 틈은 지켜」): 고리가 두꺼워져도 속 반지름은 원래의 60%까지만 줄어듦
+      const Q = s.points as Vec[], n = Q.length
+      const cx = Q.reduce((m, q) => m + q[0], 0) / n, cy = Q.reduce((m, q) => m + q[1], 0) / n
+      const cap = (t0: number, t: number, r: number) => t <= t0 ? t : Math.min(t, Math.max(t0, 2 * (r - Math.max(0.6 * (r - t0 / 2), 0.004))))
       if (!s.ring) {
-        const Q = s.points as Vec[], n = Q.length
-        return { ...s, thickness: s.thickness.map((t, i) => { const a = Q[(i - 1 + n) % n], b = Q[(i + 1) % n]; return t * f(Math.atan2(-(b[1] - a[1]), b[0] - a[0])) }) }
+        return { ...s, thickness: s.thickness.map((t, i) => { const a = Q[(i - 1 + n) % n], b = Q[(i + 1) % n]; return cap(t, t * f(Math.atan2(-(b[1] - a[1]), b[0] - a[0])), Math.hypot(Q[i][0] - cx, Q[i][1] - cy)) }) }
       }
-      return { ...s, ring: { ...s.ring, tx: s.ring.tx * f(Math.PI / 2), ty: s.ring.ty * f(0) } }
+      const xs = Q.map((q) => q[0]), ys = Q.map((q) => q[1]), rx = (Math.max(...xs) - Math.min(...xs)) / 2, ry = (Math.max(...ys) - Math.min(...ys)) / 2
+      return { ...s, ring: { ...s.ring, tx: cap(s.ring.tx, s.ring.tx * f(Math.PI / 2), rx), ty: cap(s.ring.ty, s.ring.ty * f(0), ry) } }
     }
     const P = s.points as Vec[]
     if (P.length < 2) return s
