@@ -2,6 +2,7 @@ import { EndType, JoinType, inflatePathsD } from 'clipper2-ts'
 import type { MultiPolygon } from '../../src/services/polygonBoolean'
 import { union } from '../../src/services/polygonBoolean'
 import type { Stem } from '../stemEngine/types'
+import { applyEdits, type StemEdits } from './editStems'
 
 /**
  * 줄기 시험판 「꼴 바꾸기」 넷(하니무스 12-15 「추천한 것 넣어 줘」).
@@ -9,6 +10,7 @@ import type { Stem } from '../stemEngine/types'
  * 모두 [임시] 값 — 시험판에서 눈으로 보려고 넣은 것, 사전 · 엔진 규칙 아님.
  */
 export type EndShape = 'flat' | 'round' | 'sharp'
+export type SerifKind = 'none' | 'v' | 'h' | 'both'
 export interface GlyphStyle {
   end: EndShape
   /** 기울기(도, 오른쪽으로 눕힘 +) */
@@ -21,8 +23,16 @@ export interface GlyphStyle {
   rough: number
   /** 잉크 번짐(u) */
   bleed: number
+  /** 개성 규칙(하니무스 노트 12-15 18:29) — 곁줄기 · 걸침 높이 옮김(u, 아래 +) */
+  beam: number
+  /** 두 기둥 홀자(ㅐ ㅔ …)에서 왼 기둥을 위에서 줄이는 몫 0~0.35 */
+  pillar: number
+  /** 쌍닿자 크기 비: 앞 닿자 몫 −0.3~0.3(+ = 앞이 크고 뒤가 작음) */
+  double: number
+  /** 부리: 세로줄기 머리 · 가로줄기 왼끝 */
+  serif: SerifKind
 }
-export const PLAIN_STYLE: GlyphStyle = { end: 'flat', slant: 0, width: 1, contrast: 0, rough: 0, bleed: 0 }
+export const PLAIN_STYLE: GlyphStyle = { end: 'flat', slant: 0, width: 1, contrast: 0, rough: 0, bleed: 0, beam: 0, pillar: 0, double: 0, serif: 'none' }
 
 type Vec = [number, number]
 const U = 1000
@@ -40,8 +50,83 @@ function horizontalness(points: readonly Vec[]): number {
   return (dx / l) ** 2
 }
 
-/** ① ② ③을 뼈대에 건다(휨 · 규칙 전) */
-export function styleBase(stems: readonly Stem[], st: GlyphStyle): Stem[] {
+const isJU = (s: Stem) => s.tag.startsWith('JU')
+const meanX = (s: Stem) => s.points.reduce((a, p) => a + p[0], 0) / s.points.length
+
+/** 개성 규칙 셋(보 높이 · 두 기둥 높이 · 쌍닿자 크기)을 뼈대에 건다 */
+function personality(input: readonly Stem[], st: GlyphStyle): Stem[] {
+  let stems = input as Stem[]
+  // 보 높이: 곁줄기 · 걸침을 위아래로(기둥에 닿은 끝은 기둥을 따라 미끄러짐 — editStems)
+  if (st.beam) {
+    const e: Record<number, { dx: number; dy: number; k: number }> = {}
+    for (const s of stems) if (isJU(s) && (s.name === '곁줄기' || s.name === '걸침')) e[s.n] = { dx: 0, dy: st.beam / U, k: 1 }
+    stems = applyEdits(stems, e as StemEdits)
+  }
+  // 두 기둥 높이 대비: 왼 기둥 위 끝을 길이 × 몫만큼 내림(아래 끝은 그대로)
+  if (st.pillar) {
+    const ps = stems.filter((s) => isJU(s) && !s.closed && s.name === '기둥')
+    if (ps.length >= 2) {
+      const left = ps.reduce((a, b) => (meanX(b) < meanX(a) ? b : a))
+      stems = stems.map((s) => {
+        if (s !== left || s.closed) return s
+        const P = s.points as Vec[]
+        const topFirst = P[0][1] < P[P.length - 1][1]
+        const y0 = Math.min(P[0][1], P[P.length - 1][1]), y1 = Math.max(P[0][1], P[P.length - 1][1])
+        const cut = (y1 - y0) * st.pillar
+        return { ...s, points: P.map(([x, y]): Vec => [x, y + cut * (1 - (y - y0) / ((y1 - y0) || 1))]), rel: topFirst ? { ...s.rel } : { ...s.rel } }
+      })
+    }
+  }
+  // 쌍닿자 크기: 앞 닿자(CH0)는 왼 아래 귀를, 뒤 닿자(CH1)는 오른 아래 귀를 붙들고 키움 · 줄임
+  if (st.double && stems.some((s) => s.tag === 'CH1')) {
+    const box = (tag: string) => {
+      const pts = stems.filter((s) => s.tag === tag).flatMap((s) => s.points)
+      return { x0: Math.min(...pts.map((p) => p[0])), x1: Math.max(...pts.map((p) => p[0])), y1: Math.max(...pts.map((p) => p[1])) }
+    }
+    const a = box('CH0'), b = box('CH1')
+    const ka = 1 + st.double, kb = 1 - st.double
+    stems = stems.map((s) => {
+      const k = s.tag === 'CH0' ? ka : s.tag === 'CH1' ? kb : 0
+      if (!k) return s
+      const ox = s.tag === 'CH0' ? a.x0 : b.x1, oy = s.tag === 'CH0' ? a.y1 : b.y1
+      return { ...s, points: s.points.map(([x, y]): Vec => [ox + (x - ox) * k, oy + (y - oy) * k]) } as Stem
+    })
+  }
+  return stems
+}
+
+/** 부리: 세로 쪽 줄기 위 끝(열린 끝)엔 왼쪽 쐐기, 가로 쪽 줄기 왼 끝엔 아래 쐐기. 다 그린 잉크에 더한다 */
+export function serifs(stems: readonly Stem[], kind: SerifKind): MultiPolygon {
+  if (kind === 'none') return []
+  const out: MultiPolygon = []
+  for (const s of stems) {
+    if (s.closed || s.points.length < 2) continue
+    const P = s.points as Vec[]
+    const a = P[0], b = P[P.length - 1]
+    const h = horizontalness(P)
+    const t = s.thickness, w = 0.9 * t
+    const vName = s.name === '세로줄기' || s.name === '기둥' || s.name === '짧은기둥'
+    const hName = s.name === '가로줄기' || s.name === '보'
+    if (vName && h < 0.3 && (kind === 'v' || kind === 'both')) {
+      const headTop = a[1] < b[1]
+      if (s.rel[headTop ? 'head' : 'tail'] !== null) continue
+      const e = headTop ? a : b
+      const x = e[0] - t / 2, y = e[1] - (headTop ? s.cap[0] : s.cap[1])
+      out.push([[[x, y], [x - w, y], [x, y + 1.4 * w], [x, y]]])
+    } else if (hName && h > 0.7 && (kind === 'h' || kind === 'both')) {
+      const headLeft = a[0] < b[0]
+      if (s.rel[headLeft ? 'head' : 'tail'] !== null) continue
+      const e = headLeft ? a : b
+      const x = e[0] - (headLeft ? s.cap[0] : s.cap[1]), y = e[1] + t / 2
+      out.push([[[x, y], [x, y + w], [x + 1.4 * w, y], [x, y]]])
+    }
+  }
+  return out
+}
+
+/** ① ② ③ · 개성 규칙을 뼈대에 건다(휨 · 규칙 전) */
+export function styleBase(input: readonly Stem[], st: GlyphStyle): Stem[] {
+  const stems = personality(input, st)
   const thin = 1 - 0.6 * st.contrast, fat = 1 + 0.3 * st.contrast
   return stems.map((s): Stem => {
     const points = (st.slant || st.width !== 1) ? s.points.map((p) => shape(p as Vec, st.slant, st.width)) : s.points
