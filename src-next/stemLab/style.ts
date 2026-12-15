@@ -462,7 +462,8 @@ export function nibStems(stems: readonly Stem[], nib: number, angleDeg: number, 
 export function roundCorners(ink: MultiPolygon, stems: readonly Stem[], corner: number): MultiPolygon {
   if (corner <= 0 || !ink.length) return ink
   const thin = Math.min(...stems.map((s) => s.closed ? Math.min(...s.thickness, s.ring?.tx ?? 1, s.ring?.ty ?? 1) : Math.min(s.thickness, ...(s.widths ?? []))))
-  const r = corner * 0.45 * (Number.isFinite(thin) ? thin : 0.06)
+  // 처음 구간이 확 바뀌지 않게 완만한 곡선(하니무스 12-15 「촉 모양 변화가 너무 극적」) [임시]
+  const r = Math.pow(corner, 1.8) * 0.45 * (Number.isFinite(thin) ? thin : 0.06)
   if (r <= 0) return ink
   const paths = ink.flatMap((poly) => poly.map((ring) => ring.slice(0, -1).map(([x, y]) => ({ x, y }))))
   // 먼저 아주 조금 부풀려 둥근 끝 원과 몸통 사이 실금을 메운다: 안 메우면 줄였다 늘릴 때 실금이 턱 · 끊김으로 커졌다
