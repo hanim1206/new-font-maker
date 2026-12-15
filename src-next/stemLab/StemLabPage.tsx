@@ -592,7 +592,7 @@ function Board({ bends, stage }: { bends: DrawnBends; stage: 'tool' | 'form' }) 
                 <Glyph ink={inkOfGlyph.get(g.char)} box={`${(500 - adv / 2).toFixed(1)} ${ext.y0.toFixed(1)} ${adv.toFixed(1)} ${lineH.toFixed(1)}`} width={Math.max(4, LINE * adv / lineH)} height={LINE} />
               </Pressable>)}
           </div>}
-      {!opened && missing > 0 && <span className={styles.previewNote}>「없음」 {missing}자 = 통과 글자 823자 밖</span>}
+      {!opened && missing > 0 && <span className={styles.previewNote}>「없음」 {missing}자 = P1 p26 통과 글자 906자 밖</span>}
     </div>
     <div className={styles.dock}>
       <WheelPicker className={styles.rail} aria-label={stage === 'tool' ? '도구 분류' : '형태 분류'} data-testid="stem-rail"

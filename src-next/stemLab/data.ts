@@ -1,8 +1,8 @@
 import type { Stem } from '../stemEngine/types'
 
 /**
- * 줄기 시험판 뼈대: P1 평균 글자 줄기(typetalog julgi/p20 avg_stems, 본문 고딕 평균).
- * P1 통과선(칸마다 3u)을 모든 폰트 · 굵기에서 넘지 않은 글자 823자 × 굵기 9.
+ * 줄기 시험판 뼈대: P1 평균 글자 줄기(typetalog julgi/p26 평균(p16_avg.py + avg_trim.py), 본문 고딕 평균).
+ * P1 통과선(칸마다 3u)을 모든 폰트 · 굵기에서 넘지 않은 글자 906자 × 굵기 9.
  * 만드는 법: typetalog `study/engine-fit/bottom-up/p7/stemlab_data.py`(정수 u로 줄임).
  *
  * 한 줄기 = 열린 [n, 이름, 점 x y …, 두께, 머리 내밈, 맺음 내밈, 머리 닿음, 맺음 닿음, 자소 자리]
