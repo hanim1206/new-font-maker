@@ -8,8 +8,10 @@ import type { RingStem, Stem } from './types'
  * - 곧은 줄기는 「휨」만 옮긴다. 시작 → 끝을 잇는 곧은 몫은 빼므로 줄기 끝 자리는 그대로다
  *   (끝이 다른 줄기에 닿아 있어서, 끝을 옮기면 닿음이 깨진다).
  * - 동그라미는 가운데에서 본 반지름의 들쭉날쭉을 고리 점에 곱한다(평균 반지름 = 1, 0.85~1.15로 자름).
- * - 어느 줄기에 입히나: 기둥 · 짧은기둥 · 곁줄기 · 보 · 삐침 · 내림 · 둥근줄기만(하니무스 12-15 「추천대로」).
- *   닿자 가로줄기 · 세로줄기 · 걸침 · 꼭지 · 덧줄기는 그대로.
+ * - 어느 줄기에 입히나: 모든 줄기(하니무스 12-15 댓글 「모든 획에 반영된 건 아닌 것 같은데」).
+ *   삐침 → 그은 대각선, 내림 → 그 거울, 둥근줄기 → 동그라미. 나머지는 방향 · 길이로 고른다:
+ *   세로로 서면 기둥(길면) · 짧은기둥(짧으면), 가로로 누우면 보(길면) · 곁줄기(짧으면).
+ *   닿자 가로줄기 · 세로줄기 · 걸침 · 꼭지 · 덧줄기도 여기에 든다.
  */
 
 export type BendKind = 'vertical' | 'shortVertical' | 'horizontal' | 'longHorizontal' | 'diagonal' | 'circle'
@@ -35,6 +37,21 @@ export const BEND_OF: Readonly<Record<string, { kind: BendKind; mirror?: boolean
   삐침: { kind: 'diagonal' },
   내림: { kind: 'diagonal', mirror: true },
   둥근줄기: { kind: 'circle' },
+}
+
+/** 길다 · 짧다를 가르는 길이(em). 평균 글자 기둥은 0.6 안팎, 곁줄기 · 꼭지는 0.1~0.2 */
+const LONG = 0.35
+
+/** 줄기 하나에 어느 그은 줄기를 입히나 */
+export function kindOf(stem: Stem): { kind: BendKind; mirror?: boolean } {
+  if (stem.closed) return { kind: 'circle' }
+  const named = BEND_OF[stem.name]
+  if (named && (named.kind === 'diagonal' || named.kind === 'circle')) return named
+  const a = stem.points[0], b = stem.points[stem.points.length - 1]
+  const dx = Math.abs(b[0] - a[0]), dy = Math.abs(b[1] - a[1])
+  const long = Math.hypot(dx, dy) > LONG
+  if (dy >= dx) return { kind: long ? 'vertical' : 'shortVertical' }
+  return { kind: long ? 'longHorizontal' : 'horizontal' }
 }
 
 const RING_LIMIT: [number, number] = [0.85, 1.15]
@@ -149,14 +166,15 @@ function shiftNear(before: Vec[], after: Vec[], p: Vec): Vec {
 
 /**
  * 뼈대 줄기 + 그은 휨 → 새 줄기 목록(입력은 안 바꿈).
- * 휜 줄기에 끝이 닿아 있던 줄기(곁줄기 · 짧은기둥 …)는 닿은 자리가 옮겨진 만큼 따라간다:
+ * 휜 줄기에 끝이 닿아 있던 줄기(곁줄기 · 짧은기둥 …)는 제 휨을 입은 뒤, 닿은 자리가 옮겨진 만큼 따라간다:
  * 다른 끝이 열려 있으면 통째로, 두 끝이 다 닿아 있으면 끝마다 따로 옮기고 사이는 고르게 잇는다.
  */
 export function bendStems(stems: readonly Stem[], drawn: DrawnBends): Stem[] {
   const bent = bendOwn(stems, drawn)
   const byN = new Map(stems.map((stem, i) => [stem.n, i]))
   return bent.map((stem, i) => {
-    if (stem.closed || stem !== stems[i]) return stem
+    if (stem.closed) return stem
+    const orig = stems[i].points
     const end = (target: number | null, at: Vec): Vec | null => {
       const j = target == null ? undefined : byN.get(target)
       if (j === undefined || bent[j] === stems[j]) return null
@@ -164,7 +182,7 @@ export function bendStems(stems: readonly Stem[], drawn: DrawnBends): Stem[] {
       return Math.hypot(d[0], d[1]) > 1e-9 ? d : null
     }
     const pts = stem.points
-    const head = end(stem.rel.head, pts[0]), tail = end(stem.rel.tail, pts[pts.length - 1])
+    const head = end(stem.rel.head, orig[0]), tail = end(stem.rel.tail, orig[orig.length - 1])
     if (!head && !tail) return stem
     const h = head ?? (stem.rel.head == null ? tail! : [0, 0])
     const t = tail ?? (stem.rel.tail == null ? head! : [0, 0])
@@ -178,9 +196,9 @@ export function bendStems(stems: readonly Stem[], drawn: DrawnBends): Stem[] {
 
 function bendOwn(stems: readonly Stem[], drawn: DrawnBends): Stem[] {
   return stems.map((stem) => {
-    const how = BEND_OF[stem.name]
-    const bend = how && drawn[how.kind]
-    if (!how || !bend) return stem
+    const how = kindOf(stem)
+    const bend = drawn[how.kind]
+    if (!bend) return stem
     if (stem.closed) return bend.loop ? bendRing(stem, bend.loop) : stem
     if (!bend.shape) return stem
     // 긋기 판과 같은 방향(세로 · 대각선은 위 → 아래, 가로는 왼 → 오른)으로 맞춘 뒤 입힌다

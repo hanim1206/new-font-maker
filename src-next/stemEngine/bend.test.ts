@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bendStems } from './bend'
+import { bendStems, kindOf } from './bend'
 import type { OpenStem, RingStem } from './types'
 
 const pillar: OpenStem = { closed: false, n: 0, tag: '', name: '기둥', points: Array.from({ length: 9 }, (_, i) => [0.6, 0.1 + i * 0.1] as [number, number]), thickness: 0.05, cap: [0, 0], rel: { head: null, tail: null } }
@@ -16,9 +16,13 @@ describe('그은 휨 입히기', () => {
     expect(bent.points[4][0]).toBeCloseTo(0.6 + 0.08, 6)
   })
 
-  it('사전 여섯 종류가 아닌 줄기는 안 건드린다', () => {
-    const out = bendStems([bow], { vertical: { shape: [{ t: 0, r: 0 }, { t: 0.5, r: 0.3 }, { t: 1, r: 0 }] } })
-    expect(out[0]).toBe(bow)
+  it('사전 이름이 아닌 줄기도 방향 · 길이로 골라 입힌다(세로로 선 긴 가로줄기 이름 → 기둥 휨)', () => {
+    const out = bendStems([bow], { vertical: { shape: [{ t: 0, r: 0 }, { t: 0.5, r: 0.1 }, { t: 1, r: 0 }] } })[0] as OpenStem
+    expect(out.points[4][0]).toBeCloseTo(0.68, 6)
+    expect(kindOf({ ...bow, points: [[0.2, 0.5], [0.4, 0.5]] }).kind).toBe('horizontal')
+    expect(kindOf({ ...bow, points: [[0.1, 0.5], [0.9, 0.5]] }).kind).toBe('longHorizontal')
+    expect(kindOf({ ...bow, points: [[0.5, 0.4], [0.5, 0.6]] }).kind).toBe('shortVertical')
+    expect(kindOf({ ...bow, name: '내림', points: [[0.5, 0.4], [0.7, 0.6]] })).toEqual({ kind: 'diagonal', mirror: true })
   })
 
   it('동그라미는 반지름 몫만 0.85~1.15 안에서 곱한다', () => {
