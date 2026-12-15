@@ -854,12 +854,19 @@ export function nibEnds(ink: MultiPolygon, stems: readonly Stem[], nib: number, 
       // 끝점이 다른 줄기 몸통 위에 얹혀 있으면 모서리(하니무스 12-15 「구림 1」 글: 대비 95%로 가로가 실처럼 가늘어지자
       // 겹친 넓이가 작아 열린 끝으로 보고 ㄱ 꺾임에 세모를 붙였음)
       if (stems.some((y) => y !== s && !y.closed && y.points.length > 1 && distToLine(p, y.points as Vec[]) < halfT(y) + 0.25 * h)) continue
-      const L = Math.hypot(p[0] - P[ref][0], p[1] - P[ref][1]) || 1
-      const d: Vec = [(p[0] - P[ref][0]) / L, (p[1] - P[ref][1]) / L], n: Vec = [-d[1], d[0]]
+      // 끝 방향은 반 두께쯤 떨어진 점으로(바로 옆 점은 물결 · 흔들림에 방향이 튐)
+      let rf: number = ref
+      for (let q = ref; q >= 0 && q < P.length; q += end === 'head' ? 1 : -1) { rf = q; if (Math.hypot(p[0] - P[q][0], p[1] - P[q][1]) >= h) break }
+      const L = Math.hypot(p[0] - P[rf][0], p[1] - P[rf][1]) || 1
+      const d: Vec = [(p[0] - P[rf][0]) / L, (p[1] - P[rf][1]) / L], n: Vec = [-d[1], d[0]]
       const E: Vec = [p[0] + d[0] * s.cap[end === 'head' ? 0 : 1], p[1] + d[1] * s.cap[end === 'head' ? 0 : 1]]
-      const th = Math.atan2(-(p[1] - P[ref][1]) * (end === 'head' ? -1 : 1), (p[0] - P[ref][0]) * (end === 'head' ? -1 : 1))
+      const th = Math.atan2(-(p[1] - P[rf][1]) * (end === 'head' ? -1 : 1), (p[0] - P[rf][0]) * (end === 'head' ? -1 : 1))
       // 끝 = 줄기에 직각인 면을 (촉 각도 − 처음 각도)만큼 돌린 면. 납작함은 끝 모양을 안 바꿈(하니무스 12-15 「네모에서 납작함 80%면 끝이 대각선으로 뾰족해짐」)
-      const rot = nib ? phi0 - NIB_ANGLE0 + follow * (th - th0) : 0
+      // 끝 기울기는 ±30°까지(따라 돎이 크고 줄기가 많이 휘면 끝이 눕다시피 해서 꼴이 무너짐 — 「지」 ㅈ 내림)
+      let rot = nib ? phi0 - NIB_ANGLE0 + follow * (th - th0) : 0
+      rot = Math.atan2(Math.sin(rot), Math.cos(rot))
+      if (Math.abs(rot) > Math.PI / 2) rot -= Math.sign(rot) * Math.PI
+      rot = Math.max(-Math.PI / 6, Math.min(Math.PI / 6, rot))
       if (Math.abs(rot) < 1e-3 && corner <= 0) continue
       let k = Math.abs(rot) < 1e-3 ? 0 : Math.abs(Math.cos(rot)) < 1e-6 ? 1.5 * h : h * Math.tan(rot)
       k = Math.max(-1.5 * h, Math.min(1.5 * h, k))
@@ -888,7 +895,8 @@ export function nibEnds(ink: MultiPolygon, stems: readonly Stem[], nib: number, 
         const out = inflatePathsD(inn, r, JoinType.Round, EndType.Polygon, 2, 8, 0.0005)
         if (out.length) { const q = out[0].map((v): Vec => [v.x, v.y]); quad = [...q, q[0]] }
       }
-      add.push([quad])
+      // 끝 꼴은 깎은 네모 안만(하니무스 12-15 「지 ㅈ 이상」: 휜 내림 끝에서 곧은 꼴이 뒤로 길게 나가 줄기 밖에 덩어리)
+      add.push(...intersection([quad], box))
     }
   }
   if (!cut.length) return ink
