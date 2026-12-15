@@ -397,7 +397,7 @@ const MIDS: Mid[] = [
 const STEM_MID: Mid = { id: 'stem', group: 'form', label: '줄기', items: ['stem'] }
 const midOf = (it: Item) => MIDS.find((m) => m.items.includes(it)) ?? STEM_MID
 type PosKind = 'cho' | 'ju' | 'juH' | 'jong'
-const POS_KINDS: { id: PosKind; label: string }[] = [{ id: 'cho', label: '닿자' }, { id: 'ju', label: '세로 홀자' }, { id: 'juH', label: '가로 홀자' }, { id: 'jong', label: '받침' }]
+const POS_KINDS: { id: PosKind; label: string; short: string }[] = [{ id: 'cho', label: '닿자', short: '닿자' }, { id: 'ju', label: '세로 홀자', short: '기둥' }, { id: 'juH', label: '가로 홀자', short: '보' }, { id: 'jong', label: '받침', short: '받침' }]
 const SERIF_MODES: { id: SerifMode; label: string }[] = [{ id: 'none', label: '끔' }, { id: 'add', label: '얹기' }, { id: 'twist', label: '틀기' }]
 /** 막대가 아닌 칸 설명(글자 그림 없이 한 줄) */
 const NOTE_INFO: Record<string, { label: string; info: string }> = {
@@ -752,7 +752,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
           <ChoiceGroup variant="segment" aria-label="옮길 자소">
             {POS_KINDS.map((k) => <ChoiceItem key={k.id} checked={posKind === k.id} onClick={() => setPosKind(k.id)} data-testid={`stem-pos-${k.id}`}>{k.label}</ChoiceItem>)}
           </ChoiceGroup>
-          <OffsetPad label={`${POS_KINDS.find((k) => k.id === posKind)?.label} 자리`} id={`${posKind}-offset`} x={st[kx]} y={st[ky]} max={60} onActive={setBusy} onChange={(x, y) => setSt({ ...st, [kx]: x, [ky]: y })} />
+          <OffsetPad label={`${POS_KINDS.find((k) => k.id === posKind)?.short} 자리`} id={`${posKind}-offset`} x={st[kx]} y={st[ky]} max={60} onActive={setBusy} onChange={(x, y) => setSt({ ...st, [kx]: x, [ky]: y })} />
         </>
       }
       case 'beam': return <>
