@@ -1,7 +1,8 @@
 import { EndType, JoinType, inflatePathsD } from 'clipper2-ts'
 import type { MultiPolygon } from '../../src/services/polygonBoolean'
 import { difference, intersection, union } from '../../src/services/polygonBoolean'
-import type { Stem } from '../stemEngine/types'
+import { drawStems } from '../stemEngine/draw'
+import type { OpenStem, Stem } from '../stemEngine/types'
 
 /**
  * 자소 사이 틈 = 모든 계산(형태 · 펜 · 촉 · 대비 · 휨 · 부리 · 모서리 · 질감) 뒤 맨 마지막 후보정(하니무스 12-15).
@@ -10,7 +11,7 @@ import type { Stem } from '../stemEngine/types'
  * - 'push' 밀어내기: 뒤에 쓴 자소를 앞 자소에서 멀어지는 쪽으로 옮겨 틈만큼 빈 공간을 낸다(최대 80u)
  * 앞뒤는 필순: 자소 안 가장 앞 줄기 번호가 작은 쪽이 먼저 쓴 자소(「위」 = ㅇ → ㅜ → ㅣ).
  */
-export type GapMode = 'off' | 'cut' | 'push'
+export type GapMode = 'off' | 'cut' | 'push' | 'min'
 
 type Vec = [number, number]
 
@@ -93,4 +94,74 @@ export function settleGaps(inks: readonly MultiPolygon[], gap: number, mode: Gap
   }
   const all = placed.filter((g) => g.length)
   return all.length ? union(all[0], ...all.slice(1)) : []
+}
+
+/* ───────── 최소 틈(하니무스 12-15): 겹친 걸 깎거나 옮기지 않고, 처음부터 안 겹치게 획을 짧게 줄인다 ─────────
+ * 누가 줄이나: 홀자 = 기준(그대로) → 첫닿자가 양보 → 받침은 위(첫닿자 · 홀자)에 맞춰 줄임. 쌍닿자 · 겹받침 뒤 조각은 앞 조각에 양보.
+ * 열린 끝을 줄여도 안 되는 곳(몸통이 닿음 · 같은 홀자 두 기둥 ㅐ ㅔ)은 앞 줄기에서 틈만큼 얇은 일자로 깎는다(흰 선과 같은 깎기).
+ */
+const rankOf = (tag: string) => (tag.startsWith('JU') ? 3 : tag === 'CH0' ? 2 : tag.startsWith('CH') ? 1.5 : tag === 'JO0' ? 1 : 0.5)
+
+const linkedPair = (a: Stem, b: Stem) =>
+  (!a.closed && (a.rel.head === b.n || a.rel.tail === b.n)) || (!b.closed && (b.rel.head === a.n || b.rel.tail === a.n))
+
+const lenOf = (P: readonly Vec[]) => { let L = 0; for (let i = 1; i < P.length; i++) L += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); return L }
+
+/** 열린 줄기 한 끝을 길이 L만큼 줄인다(점 사이는 이어서 자름) */
+function trimEnd(s: OpenStem, end: 'head' | 'tail', L: number): OpenStem {
+  const P = (end === 'head' ? s.points : [...s.points].reverse()) as Vec[]
+  const W = s.widths && (end === 'head' ? s.widths : [...s.widths].reverse())
+  let left = L, i = 0
+  while (i < P.length - 1) {
+    const d = Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1])
+    if (d >= left) break
+    left -= d; i++
+  }
+  if (i >= P.length - 1) return s
+  const a = P[i], b = P[i + 1], d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, t = left / d
+  let pts: Vec[] = [[a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], ...P.slice(i + 1)]
+  let ws = W && [W[i], ...W.slice(i + 1)]
+  if (end === 'tail') { pts = pts.reverse(); ws = ws && [...ws].reverse() }
+  return { ...s, points: pts, ...(ws ? { widths: ws } : {}) }
+}
+
+export function minGapStems(stems: readonly Stem[], gap: number, round = false): { stems: Stem[]; cuts: [number, number, number][] } {
+  const out = [...stems]
+  const cuts: [number, number, number][] = []
+  if (gap <= 0) return { stems: out, cuts }
+  const one = (s: Stem) => drawStems([s], { round }).ink
+  const order = out.map((_, i) => i).sort((i, j) => rankOf(out[j].tag) - rankOf(out[i].tag) || out[i].n - out[j].n)
+  const placed: { i: number; ink: MultiPolygon }[] = []
+  for (const i of order) {
+    let s = out[i]
+    let ink = one(s)
+    const others = placed.filter((p) => !linkedPair(out[p.i], s))
+    const near = () => others.filter((p) => tooClose(p.ink, ink, gap))
+    let hit = near()
+    if (hit.length && !s.closed) {
+      const obst = union(hit[0].ink, ...hit.slice(1).map((h) => h.ink))
+      const ob = boxOf(obst), oc: Vec = [(ob.x0 + ob.x1) / 2, (ob.y0 + ob.y1) / 2]
+      const P = s.points as Vec[]
+      const ends = (['head', 'tail'] as const).filter((e) => s.closed ? false : (s as OpenStem).rel[e] === null)
+        .sort((x, y) => { const px = x === 'head' ? P[0] : P[P.length - 1], py = y === 'head' ? P[0] : P[P.length - 1]; return Math.hypot(px[0] - oc[0], px[1] - oc[1]) - Math.hypot(py[0] - oc[0], py[1] - oc[1]) })
+      const total = lenOf(P)
+      for (const e of ends) {
+        const tryL = (L: number) => { const t = trimEnd(s as OpenStem, e, L); return { t, ink: one(t) } }
+        const max = total * 0.6
+        const far = tryL(max)
+        if (others.some((p) => tooClose(p.ink, far.ink, gap))) continue
+        let lo = 0, hi = max
+        for (let k = 0; k < 10; k++) { const m = (lo + hi) / 2; const r = tryL(m); if (others.some((p) => tooClose(p.ink, r.ink, gap))) lo = m; else hi = m }
+        const r = tryL(hi)
+        s = r.t; ink = r.ink
+        break
+      }
+      out[i] = s
+      hit = near()
+    }
+    // 줄여도 남는 곳: 앞 줄기에서 틈만큼 일자로 깎기
+    for (const h of hit) cuts.push([out[h.i].n, s.n, gap])
+    placed.push({ i, ink })
+  }
+  return { stems: out, cuts }
 }

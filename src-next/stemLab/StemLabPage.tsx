@@ -18,7 +18,7 @@ import { drawnStem, STEMS, type DrawnStem, type StemKind } from '../strokeLab'
 import { bendStems, densify, type DrawnBends } from '../stemEngine/bend'
 import { keepApart } from '../stemEngine/rules'
 import { resolveTouches, type Cut, type TouchMode } from '../stemEngine/touch'
-import { jamoGroups, settleGaps, type GapMode } from './spacing'
+import { jamoGroups, minGapStems, settleGaps, type GapMode } from './spacing'
 import { drawStems } from '../stemEngine/draw'
 import type { Stem } from '../stemEngine/types'
 import { loadAvg, WEIGHTS, type Weight } from './data'
@@ -113,9 +113,10 @@ function finishInk(stems: Stem[], cuts: Cut[] | undefined, gap: number | undefin
   if (look?.corner) ink = roundCorners(ink, stems, look.corner)
   return look && (look.rough || look.bleed) ? textureInk(ink, look.rough, look.bleed) : ink
 }
-/** 틈(흰 선 · 밀어내기)은 맨 마지막 후보정: 자소마다 다 그린 잉크끼리 잰다(spacing.ts) */
+/** 틈(흰 선 · 최소 틈)은 맨 마지막 후보정: 자소마다 다 그린 잉크끼리 잰다(spacing.ts) */
 const inkOf = (stems: Stem[], cuts: Cut[] | undefined, gap: number | undefined, look?: Look) => {
   if (!look?.space || look.space === 'off' || !gap) return finishInk(stems, cuts, gap, look)
+  if (look.space === 'min') { const m = minGapStems(stems, gap, look.end === 'round'); return finishInk(m.stems, [...(cuts ?? []), ...m.cuts], gap, look) }
   return settleGaps(jamoGroups(stems).map((g) => finishInk(g, undefined, gap, look)), gap, look.space)
 }
 
@@ -365,7 +366,7 @@ const NOTE_INFO: Record<string, { label: string; info: string }> = {
 const SPACE: { mode: GapMode; label: string }[] = [
   { mode: 'off', label: '끔' },
   { mode: 'cut', label: '흰 선' },
-  { mode: 'push', label: '밀어내기' },
+  { mode: 'min', label: '최소 틈' },
 ]
 
 /** 판에서 글자 하나 고치기: 줄기를 눌러 고르고 끌어 옮긴다, 두께는 막대. 휨 · 규칙은 고친 뼈대 위에 다시 건다 */
@@ -440,7 +441,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
   const thick = 100
   const [gapU, setGapU] = useState(20)
   const mode: TouchMode = 'keep'
-  /** 자소 사이 틈 방식(맨 마지막 후보정): 끔 · 흰 선 · 밀어내기 */
+  /** 자소 사이 틈 방식(맨 마지막 후보정): 끔 · 흰 선 · 최소 틈 */
   const [space, setSpace] = useState<GapMode>('off')
   const [avg, setAvg] = useState<Map<string, Stem[]> | null>(null)
   useEffect(() => {
@@ -579,7 +580,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
       case 'jong': return knob('jong')
       case 'split': return st.splitX || st.splitY || st.cho !== 1 || st.ju !== 1 || st.jong !== 1 || st.choX || st.choY || st.waist || st.double ? '바뀜' : '그대로'
       case 'ends': return SERIFS.find((e) => e.id === st.serif)?.label ?? ''
-      case 'cut': return space === 'off' ? '안 함' : `${space === 'cut' ? '흰 선' : '밀어내기'} ${Math.round(gapU)}u`
+      case 'cut': return space === 'off' ? '안 함' : `${space === 'cut' ? '흰 선' : '최소 틈'} ${Math.round(gapU)}u`
       case 'set': return dots ? `${GRIDS.find((g) => g.id === gridKind)?.label} ${Math.round(dots)}u` : '없음'
       case 'typeset': return track || lead !== 1.3 ? '바뀜' : '그대로'
       case 'stem': return opened ? `「${opened.char}」` : ''
@@ -710,7 +711,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
         </div>
       </>
       case 'cut': return <>
-        {/* 자소 사이 틈 두 방식(하니무스 12-15): 흰 선 = 뒤에 쓴 자소를 깎음 · 밀어내기 = 뒤에 쓴 자소를 옮겨 빈 공간. 둘 다 맨 마지막 후보정 */}
+        {/* 자소 사이 틈 두 방식(하니무스 12-15): 흰 선 = 뒤에 쓴 자소를 깎음 · 최소 틈 = 획을 짧게 줄여 처음부터 안 겹치게(홀자 기준, 닿자 · 받침이 양보). 둘 다 맨 마지막 후보정 */}
         <ChoiceGroup variant="segment" aria-label="자소 사이 틈">
           {SPACE.map((t) => <ChoiceItem key={t.mode} checked={space === t.mode} onClick={() => setSpace(t.mode)} data-testid={`stem-space-${t.mode}`}>{t.label}</ChoiceItem>)}
         </ChoiceGroup>
