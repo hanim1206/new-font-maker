@@ -754,9 +754,7 @@ export function StemLabPage() {
   const bends = useMemo(() => bendsOf(stems), [stems])
 
   return <main className={styles.page} data-fixed>
-    <header className={styles.header}>
-      <span className={styles.eyebrow}>줄기 시험판</span>
-    </header>
+    {/* 맨 위 제목 글은 뺌(하니무스 12-15), 화면 이름은 탭 제목으로만 */}
     <Board bends={bends} raws={raws} setRaws={setRaws} stems={stems} />
   </main>
 }

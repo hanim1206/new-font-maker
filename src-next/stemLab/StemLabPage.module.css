@@ -80,7 +80,7 @@
 .stageTitle { font-size: var(--font-13); font-weight: var(--weight-semibold); color: rgb(var(--color-text-4)); }
 
 /* 도구 · 형태: 한 화면 고정(세로 스크롤 없음). 위 글자 미리보기(남는 높이) · 아래 판(왼 분류 세로 줄 · 오른 막대) · 맨 아래 단추 */
-.page[data-fixed] { height: 100dvh; min-height: 0; overflow: hidden; grid-template-rows: auto minmax(0, 1fr); }
+.page[data-fixed] { height: 100dvh; min-height: 0; overflow: hidden; grid-template-rows: minmax(0, 1fr); }
 .board { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 8px; min-height: 0; }
 .preview { position: relative; min-height: 0; overflow: auto; border: 1px solid rgb(var(--color-border)); border-radius: var(--radius-lg); background: rgb(var(--color-surface)); padding: 6px; overscroll-behavior: contain; }
 .previewNote { position: absolute; right: 8px; bottom: 6px; font-size: var(--font-11); color: rgb(var(--color-text-4)); background: rgb(var(--color-surface)); padding: 0 4px; border-radius: var(--radius-sm); }
