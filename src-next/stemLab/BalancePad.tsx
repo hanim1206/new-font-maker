@@ -104,12 +104,15 @@ export function OffsetPad({ x, y, max, onChange, onActive, label = '닿자 자�
  * 위 끝만 내리면 아래 맞춤(+1), 아래 끝만 올리면 위 맞춤(−1), 둘 다면 그 몫만큼 가운데 쪽.
  * pillar = 위 몫 + 아래 몫(0~pMax), align = (위 − 아래) / pillar.
  */
-const VW = 160, VH = 140, VT = 16, VB = 124, VL = 62, VR = 106, BEAM_MAX = 80, GAP0 = 30
+const VW = 160, VH = 140, VT = 16, VB = 124, VL = 62, VR = 106, BEAM_MAX = 80
+// 패드 = 실제 글자 비율(하니무스 12-15 「패드 보 높이와 글자 보 높이 비율이 다름」): 평균 글자 기둥 ≈ 900u,
+// 보 하나는 기둥 위에서 45.5%, 보 둘(ㅑ)은 사이 약 290u(avg-400 가 · 야 잼)
+const PILLAR_U = 900, BEAM_REST = 0.455, GAP0 = (VB - VT) * 290 / PILLAR_U
 type VowelValue = { beam: number; pillar: number; align: number; gap: number }
 export function VowelPad({ beam, gap = 0, two = false, pillar, align, pMax, onChange, onActive }: { beam: number; gap?: number; two?: boolean; pillar: number; align: number; pMax: number; onChange: (v: VowelValue) => void; onActive?: (on: boolean) => void }) {
   const ref = useRef<SVGSVGElement>(null)
   const grab = useRef<'beam' | 'up' | 'down' | 'top' | 'bot' | null>(null)
-  const len = VB - VT, mid = (VT + VB) / 2, uPx = len * 0.32 / BEAM_MAX
+  const len = VB - VT, mid = VT + len * BEAM_REST, uPx = len / PILLAR_U
   const top = pillar * (1 + align) / 2, bot = pillar * (1 - align) / 2
   const yTop = VT + top * len, yBot = VB - bot * len
   const yBeam = mid + beam * uPx
