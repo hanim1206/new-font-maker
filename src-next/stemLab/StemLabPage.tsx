@@ -544,11 +544,12 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
     }
   }, [avg, edits, scope])
   // 랜덤: 무리마다 「바꿀까」를 먼저 정하고, 바꾸면 끝 쪽으로 크게(가운데 값은 원래 꼴과 거의 같아 보여서)
-  const randomAll = () => {
+  const randomAll = (kind: 'gothic' | 'char') => {
+    const g = kind === 'gothic'
     const r = Math.random
     const pick = <T,>(xs: readonly T[]) => xs[Math.floor(r() * xs.length)]
     const base = PLAIN_STYLE as unknown as Record<string, number>
-    const next: GlyphStyle = { ...PLAIN_STYLE, press: st.press, pressV: st.pressV, pressO: st.pressO }
+    const next: GlyphStyle = g ? { ...PLAIN_STYLE } : { ...PLAIN_STYLE, press: st.press, pressV: st.pressV, pressO: st.pressO }
     const n = next as unknown as Record<string, number>
     // 원래 값에서 한쪽 끝을 향해, 거리의 50~100%
     const far = (id: string) => {
@@ -560,30 +561,33 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
       n[id] = q / k.scale
     }
     const some = (p: number, ids: string[]) => { if (r() < p) ids.forEach(far) }
+    const fp = g ? 1 : 0.5 // 개성은 형태를 덜
     // 효과 큰 무리: 자주 · 크게
-    some(0.7, ['width']); some(0.5, ['slant'])
-    if (r() < 0.6) { next.splitX = Math.round((r() < 0.5 ? -1 : 1) * (0.5 + r() * 0.5) * 100) / 100 }
-    if (r() < 0.6) { next.splitY = Math.round((r() < 0.5 ? -1 : 1) * (0.5 + r() * 0.5) * 100) / 100 }
-    some(0.6, ['contrast']); some(0.5, ['nib', 'nibAngle']); some(0.3, ['nibFollow']); some(0.5, ['corner'])
-    some(0.5, ['beam']); some(0.4, ['pillar', 'pillarAlign']); some(0.4, ['waist'])
+    some(0.7 * fp, ['width']); some(0.5 * fp, ['slant'])
+    if (r() < 0.6 * fp) { next.splitX = Math.round((r() < 0.5 ? -1 : 1) * (0.5 + r() * 0.5) * 100) / 100 }
+    if (r() < 0.6 * fp) { next.splitY = Math.round((r() < 0.5 ? -1 : 1) * (0.5 + r() * 0.5) * 100) / 100 }
+    // 고딕: 네모 펜 · 대비 조금만. 개성: 펜을 크게
+    if (g) { if (r() < 0.4) n.contrast = Math.round(r() * 25) / 100 }
+    else { some(0.85, ['contrast']); some(0.7, ['nib', 'nibAngle']); some(0.5, ['nibFollow']); some(0.6, ['corner']) }
+    some(0.5 * fp, ['beam']); some(0.4 * fp, ['pillar', 'pillarAlign']); some(0.4 * fp, ['waist'])
     // 자잘한 무리: 가끔
-    some(0.3, ['cho']); some(0.3, ['ju']); some(0.3, ['jong']); some(0.3, ['double'])
-    some(0.25, ['choX', 'choY']); some(0.2, ['juX', 'juY']); some(0.2, ['juHX', 'juHY']); some(0.2, ['jongX', 'jongY'])
+    some(0.3 * fp, ['cho']); some(0.3 * fp, ['ju']); some(0.3 * fp, ['jong']); some(0.3 * fp, ['double'])
+    some(0.25 * fp, ['choX', 'choY']); some(0.2 * fp, ['juX', 'juY']); some(0.2 * fp, ['juHX', 'juHY']); some(0.2 * fp, ['jongX', 'jongY'])
     next.beam2 = next.beam
     next.beamGap = r() < 0.4 ? Math.round((r() * 2 - 1) * 150) : 0
-    if (r() < 0.45) {
+    if (!g && r() < 0.7) {
       next.serifHead = pick(['add', 'twist'] as const); next.serifTail = pick(['none', 'add', 'twist'] as const)
       far('serifSize'); far('serifLen')
     }
     // 질감은 효과라 가끔 · 약하게
     for (const id of ['rough', 'bleed']) {
       const k = KNOBS.find((x) => x.id === id)
-      if (k && r() < 0.25) n[id] = Math.round(r() * 0.4 * k.max / k.step) * k.step / k.scale
+      if (k && !g && r() < 0.5) n[id] = Math.round(r() * 0.7 * k.max / k.step) * k.step / k.scale
     }
     setSt(next)
     setWeight(pick(WEIGHTS))
-    setSource('preset'); setSpec(r() < 0.5 ? 0 : Math.round((0.4 + r() * 0.6) * SPECTRUM_MAX * 100) / 100); setSeed(Math.floor(r() * 1000))
-    setTrack(r() < 0.6 ? 0 : Math.round(-100 + r() * 300)); setLead(r() < 0.6 ? 1.3 : Math.round(100 + r() * 100) / 100)
+    setSource('preset'); setSpec(g || r() < 0.25 ? 0 : Math.round((0.4 + r() * 0.6) * SPECTRUM_MAX * 100) / 100); setSeed(Math.floor(r() * 1000))
+    setTrack(!g && r() < 0.6 ? 0 : Math.round(-100 + r() * 300)); setLead(!g && r() < 0.6 ? 1.3 : Math.round(100 + r() * 100) / 100)
   }
   const glyphs = useMemo(() => [...text].map((char) => {
     if (!char.trim()) return { char, space: true as const }
@@ -920,8 +924,11 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
             <WheelPicker className={styles.rail} aria-label="분류" data-testid="stem-rail"
               items={(['form', 'tool', 'type'] as const).map((g) => ({ id: g, label: GROUP_NAME[g], detail: groupDetail(g) }))}
               value={(['form', 'tool', 'type'] as const).indexOf(group)} onValueChange={(i) => setGroup((['form', 'tool', 'type'] as const)[i] ?? 'form')} />
-            {/* 완전 랜덤(하니무스 12-15): 형태 · 도구 · 조판 값을 모두 제 범위 안에서 한꺼번에 무작위로. 굵기 · 보기 · 글자는 그대로 */}
-            <Button variant="outline" size="sm" className={styles.randAll} onClick={randomAll} data-testid="stem-random-all"><Shuffle aria-hidden="true" />랜덤</Button>
+            {/* 랜덤 두 갈래(하니무스 12-15): 고딕 = 형태 · 조판 · 굵기만, 개성 = 도구를 크게 + 형태 조금 */}
+            <div className={styles.randRow}>
+              <Button variant="outline" size="sm" className={styles.randAll} onClick={() => randomAll('gothic')} data-testid="stem-random-gothic"><Shuffle aria-hidden="true" />고딕</Button>
+              <Button variant="outline" size="sm" className={styles.randAll} onClick={() => randomAll('char')} data-testid="stem-random-all"><Shuffle aria-hidden="true" />개성</Button>
+            </div>
           </>
           : <>
             <Button variant="ghost" size="sm" className={styles.back} onClick={() => { if (opened) closeGlyph(); setMid(null) }} data-testid="stem-back"><ChevronLeft aria-hidden="true" />분류</Button>
