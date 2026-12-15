@@ -1,11 +1,39 @@
+import { useRef } from 'react'
 import type { InputHTMLAttributes } from 'react'
 import styles from './LabRange.module.css'
 
+type Props = Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'value' | 'onChange' | 'step' | 'min' | 'max'> & {
+  value: number
+  min: number
+  max: number
+  /** 값이 바뀔 때(끌 땐 매끄럽게, 걸림 자리 가까이선 그 값으로) */
+  onValue: (value: number) => void
+  /** 걸림 자리(기본값 · 심어 둔 값). 막대 위에 작은 점으로 보이고, 가까이 끌면 딱 걸린다 */
+  detents?: readonly number[]
+}
+
+/** 걸림 너비: 막대 길이의 4% */
+const SNAP = 0.04
+
 /**
- * 줄기 시험판 막대(하니무스 12-15 「핸들러도 없고 손가락 인식면도 작고」).
- * 공용 RangeBar는 제품 화면이 같이 쓰니 건드리지 않고, 시험판에만 둥근 손잡이 + 높이 44px 닿는 면.
+ * 줄기 시험판 막대(하니무스 12-15 「핸들러도 없고 손가락 인식면도 작고」 · 「움직일 때는 매끄럽게, 심어 둔 값에서만 딱딱 걸리게」).
+ * 공용 RangeBar는 제품 화면이 같이 쓰니 건드리지 않고, 시험판에만 둥근 손잡이 + 높이 44px 닿는 면 + 걸림 자리.
  */
-export function LabRange({ value, min = 0, max = 100, ...props }: Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> & { value: number; min?: number; max?: number }) {
-  const p = max > min ? ((value - min) / (max - min)) * 100 : 0
-  return <input type="range" className={styles.range} value={value} min={min} max={max} style={{ ['--p' as string]: `${p}%` }} {...props} />
+export function LabRange({ value, min, max, onValue, detents = [], ...props }: Props) {
+  const last = useRef<number | null>(null)
+  const span = max - min || 1
+  const p = ((value - min) / span) * 100
+  const input = (raw: number) => {
+    let v = raw, hit: number | null = null
+    for (const d of detents) if (Math.abs(raw - d) <= SNAP * span && (hit === null || Math.abs(raw - d) < Math.abs(raw - hit))) hit = d
+    if (hit !== null) v = hit
+    if (hit !== null && hit !== last.current) navigator.vibrate?.(8)
+    last.current = hit
+    onValue(v)
+  }
+  return <span className={styles.wrap}>
+    <input type="range" className={styles.range} value={value} min={min} max={max} step="any" style={{ ['--p' as string]: `${p}%` }}
+      onChange={(event) => input(Number(event.target.value))} {...props} />
+    {detents.map((d) => <span key={d} className={styles.tick} data-on={d === value || undefined} style={{ left: `calc(var(--thumb) / 2 + (100% - var(--thumb)) * ${(d - min) / span})` }} aria-hidden="true" />)}
+  </span>
 }

@@ -21,7 +21,7 @@ import type { Stem } from '../stemEngine/types'
 import { loadAvg, WEIGHTS, type Weight } from './data'
 import { closeLoop } from './closeLoop'
 import { applyEdits, type StemEdits } from './editStems'
-import { PLAIN_STYLE, serifs, sharpenEnds, styleBase, textureInk, type EndShape, type GlyphStyle, type SerifKind } from './style'
+import { nibStems, PLAIN_STYLE, serifs, sharpenEnds, styleBase, textureInk, type EndShape, type GlyphStyle, type SerifKind } from './style'
 import { union } from '../../src/services/polygonBoolean'
 import { PRESETS, previewPath, spectrumBends, spectrumLabel, spectrumPreview, SPECTRUM_MAX } from './presets'
 import styles from './StemLabPage.module.css'
@@ -195,34 +195,44 @@ function thicken(stems: Stem[], k: number): Stem[] {
 function makeGlyph(avg: Stem[], bends: DrawnBends, thick: number, gap: number, mode: TouchMode, st: GlyphStyle = PLAIN_STYLE): { stems: Stem[]; cuts: Cut[] } {
   const base = thicken(densify(styleBase(avg, st)), thick)
   const out = resolveTouches(bendStems(base, bends, (own) => keepApart(base, own, gap).stems), gap, mode)
-  return st.end === 'sharp' ? { ...out, stems: sharpenEnds(out.stems) } : out
+  const nibbed = st.nib ? { ...out, stems: nibStems(out.stems, st.nib, st.nibAngle) } : out
+  return st.end === 'sharp' ? { ...nibbed, stems: sharpenEnds(nibbed.stems) } : nibbed
 }
 
+/** 맺음 그림(가로 획 오른 끝) */
+const END_PATH: Record<EndShape, string> = {
+  flat: 'M0 14H62V34H0Z',
+  round: 'M0 14H58A10 10 0 0 1 58 34H0Z',
+  sharp: 'M0 14H34C50 14 62 21 76 24C62 27 50 34 34 34H0Z',
+}
 const ENDS: { id: EndShape; label: string }[] = [
   { id: 'flat', label: '뭉툭하게' },
   { id: 'round', label: '둥글게' },
   { id: 'sharp', label: '날카롭게' },
 ]
 /** 꼴 바꾸기 단추 여섯: 고른 하나의 막대만 아래 한 줄에(높이가 안 바뀌게) */
-const KNOBS: { id: keyof GlyphStyle; stage: 'tool' | 'form'; label: string; hint: string; tid: string; min: number; max: number; step: number; scale: number; show: (v: number) => string }[] = [
+const KNOBS: { id: keyof GlyphStyle; stage: 'tool' | 'form'; label: string; hint: string; tid: string; min: number; max: number; step: number; scale: number; show: (v: number) => string; marks?: number[] }[] = [
   { id: 'end', stage: 'tool', label: '맺음', hint: '맺음 · 획 끝', tid: 'end', min: 0, max: 0, step: 1, scale: 1, show: String },
-  { id: 'slant', stage: 'tool', label: '기울기', hint: '붓 기울기 · 글자를 눕힘', tid: 'slant', min: -15, max: 15, step: 1, scale: 1, show: (v) => `${v}°` },
-  { id: 'width', stage: 'form', label: '너비', hint: '너비(장평)', tid: 'width', min: 75, max: 125, step: 1, scale: 100, show: (v) => `${Math.round(v * 100)}%` },
-  { id: 'contrast', stage: 'tool', label: '붓 각도', hint: '붓 각도 · 가로 가늘게 세로 굵게', tid: 'contrast', min: 0, max: 100, step: 5, scale: 100, show: (v) => `${Math.round(v * 100)}%` },
-  { id: 'rough', stage: 'tool', label: '거칠기', hint: '거칠기', tid: 'rough', min: 0, max: 12, step: 1, scale: 1, show: (v) => `${v}u` },
-  { id: 'bleed', stage: 'tool', label: '번짐', hint: '잉크 번짐', tid: 'bleed', min: 0, max: 30, step: 1, scale: 1, show: (v) => `${v}u` },
+  { id: 'slant', stage: 'tool', label: '기울기', hint: '붓 기울기 · 글자를 눕힘', tid: 'slant', min: -15, max: 15, step: 1, scale: 1, show: (v) => `${Math.round(v)}°` },
+  { id: 'width', stage: 'form', label: '너비', hint: '너비(장평)', tid: 'width', min: 75, max: 125, step: 1, scale: 100, marks: [85, 115], show: (v) => `${Math.round(v * 100)}%` },
+  { id: 'contrast', stage: 'tool', label: '획 대비', hint: '획 대비 · 가로 가늘게 세로 굵게', tid: 'contrast', min: 0, max: 100, step: 5, scale: 100, show: (v) => `${Math.round(v * 100)}%` },
+  { id: 'nib', stage: 'tool', label: '촉 납작함', hint: '촉 납작함(0 = 둥근 촉)', tid: 'nib', min: 0, max: 80, step: 5, scale: 100, show: (v) => `${Math.round(v * 100)}%` },
+  { id: 'nibAngle', stage: 'tool', label: '촉 각도', hint: '촉 각도(이 방향 줄기가 가늚)', tid: 'nib-angle', min: -90, max: 90, step: 5, scale: 1, marks: [0, 45, -45, 90, -90], show: (v) => `${Math.round(v)}°` },
+  { id: 'rough', stage: 'tool', label: '거칠기', hint: '거칠기', tid: 'rough', min: 0, max: 12, step: 1, scale: 1, show: (v) => `${Math.round(v)}u` },
+  { id: 'bleed', stage: 'tool', label: '번짐', hint: '잉크 번짐', tid: 'bleed', min: 0, max: 30, step: 1, scale: 1, show: (v) => `${Math.round(v)}u` },
   { id: 'serif', stage: 'form', label: '부리', hint: '부리', tid: 'serif', min: 0, max: 0, step: 1, scale: 1, show: String },
-  { id: 'beam', stage: 'form', label: '보 높이', hint: '보 높이 · ㅏ ㅐ 가운데 가로(− 위 · + 아래)', tid: 'beam', min: -80, max: 80, step: 5, scale: 1, show: (v) => `${v > 0 ? '+' : ''}${v}u` },
+  { id: 'beam', stage: 'form', label: '보 높이', hint: '보 높이 · ㅏ ㅐ 가운데 가로(− 위 · + 아래)', tid: 'beam', min: -80, max: 80, step: 5, scale: 1, show: (v) => `${Math.round(v) > 0 ? '+' : ''}${Math.round(v)}u` },
   { id: 'pillar', stage: 'form', label: '두 기둥', hint: '두 기둥 높이 대비 · ㅐ ㅔ 왼 기둥 짧게', tid: 'pillar', min: 0, max: 35, step: 1, scale: 100, show: (v) => `${Math.round(v * 100)}%` },
-  { id: 'double', stage: 'form', label: '쌍닿자', hint: '쌍닿자 크기 · ㄲ ㄸ ㅃ ㅆ ㅉ(+ 앞이 큼 · − 뒤가 큼)', tid: 'double', min: -30, max: 30, step: 1, scale: 100, show: (v) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}%` },
+  { id: 'double', stage: 'form', label: '쌍닿자', hint: '쌍닿자 크기 · ㄲ ㄸ ㅃ ㅆ ㅉ(+ 앞이 큼 · − 뒤가 큼)', tid: 'double', min: -30, max: 30, step: 1, scale: 100, show: (v) => `${Math.round(v * 100) > 0 ? '+' : ''}${Math.round(v * 100)}%` },
 ]
-type Cat = 'brush' | 'end' | 'slant' | 'contrast' | 'texture' | 'whole' | 'vowel' | 'cons' | 'ends' | 'set' | 'stem'
+type Cat = 'brush' | 'end' | 'slant' | 'contrast' | 'nib' | 'texture' | 'whole' | 'vowel' | 'cons' | 'ends' | 'set' | 'stem'
 /** 아래 판 왼쪽 세로 분류(하니무스 18:56 「세로로 분류 뎁스, 안으로 그 분류 막대」). 도구 = 붓에 딸린 것, 형태 = 글자 모양 */
 const CATS: { id: Cat; stage: 'tool' | 'form'; label: string; keys?: (keyof GlyphStyle)[] }[] = [
   { id: 'brush', stage: 'tool', label: '붓' },
   { id: 'end', stage: 'tool', label: '맺음', keys: ['end'] },
   { id: 'slant', stage: 'tool', label: '기울기', keys: ['slant'] },
-  { id: 'contrast', stage: 'tool', label: '붓 각도', keys: ['contrast'] },
+  { id: 'nib', stage: 'tool', label: '붓 촉', keys: ['nib', 'nibAngle'] },
+  { id: 'contrast', stage: 'tool', label: '획 대비', keys: ['contrast'] },
   { id: 'texture', stage: 'tool', label: '질감', keys: ['rough', 'bleed'] },
   // 형태는 자리별로 묶음(하니무스 12-15 「묶을 수 있는 애들은 더 묶어서」): 글자 전체 · 홀자 · 닿자 · 줄기 끝 · 조판
   { id: 'stem', stage: 'form', label: '줄기' },
@@ -357,7 +367,7 @@ function Board({ bends, stage }: { bends: DrawnBends; stage: 'tool' | 'form' }) 
     const k = KNOBS.find((x) => x.id === id)!
     const v = st[id] as number
     return <Field key={id} label={k.hint} value={k.show(v)}>
-      <LabRange min={k.min} max={k.max} step={k.step} value={Math.round(v * k.scale)} onChange={(event) => setSt({ ...st, [id]: Number(event.target.value) / k.scale })} aria-label={k.label} data-testid={`stem-${k.tid}`} />
+      <LabRange min={k.min} max={k.max} value={v * k.scale} detents={[(PLAIN_STYLE[id] as number) * k.scale, ...(k.marks ?? [])]} onValue={(x) => setSt({ ...st, [id]: x / k.scale })} aria-label={k.label} data-testid={`stem-${k.tid}`} />
     </Field>
   }
   /** 휠 줄 밑 작은 값: 지금 고른 것 */
@@ -366,15 +376,34 @@ function Board({ bends, stage }: { bends: DrawnBends; stage: 'tool' | 'form' }) 
     switch (id) {
       case 'brush': return source === 'mine' ? '내가 그은' : spectrumLabel(spec)
       case 'end': return ENDS.find((e) => e.id === st.end)?.label ?? ''
-      case 'texture': return `${st.rough}u · ${st.bleed}u`
+      case 'texture': return `${Math.round(st.rough)}u · ${Math.round(st.bleed)}u`
+      case 'nib': return st.nib ? `${Math.round(st.nib * 100)}% · ${Math.round(st.nibAngle)}°` : '둥근 촉'
       case 'whole': return knob('width')
       case 'vowel': return `${knob('beam')} · ${knob('pillar')}`
       case 'cons': return knob('double')
       case 'ends': return `${SERIFS.find((e) => e.id === st.serif)?.label ?? ''}${mode === 'cut' ? ' · 깎기' : ''}`
-      case 'set': return `${track > 0 ? '+' : ''}${track}u · ${Math.round(lead * 100)}%`
+      case 'set': return `${Math.round(track) > 0 ? '+' : ''}${Math.round(track)}u · ${Math.round(lead * 100)}%`
       case 'stem': return opened ? `「${opened.char}」` : ''
       default: return knob(id as keyof GlyphStyle)
     }
+  }
+  /** 이 분류만 처음 값으로(하니무스 12-15 「섹션 안 설정 초기화 단추」) */
+  const catInfo = CATS.find((c) => c.id === cat)
+  const isDefault = (): boolean => {
+    if (cat === 'brush') return source === (mine ? 'mine' : 'preset') && spec === 1 && seed === 0
+    if (cat === 'ends') return st.serif === 'none' && mode === 'keep' && gapU === 20
+    if (cat === 'set') return track === 0 && lead === 1.3
+    if (cat === 'stem') return Object.keys(curEdits).length === 0
+    return (catInfo?.keys ?? []).every((k) => st[k] === PLAIN_STYLE[k])
+  }
+  const resetCat = () => {
+    if (cat === 'brush') { setSource(mine ? 'mine' : 'preset'); setSpec(1); setSeed(0); return }
+    if (cat === 'set') { setTrack(0); setLead(1.3); return }
+    if (cat === 'stem') { setCurEdits({}); setSel(null); return }
+    const next = { ...st }
+    for (const k of catInfo?.keys ?? []) (next as Record<string, unknown>)[k] = PLAIN_STYLE[k]
+    if (cat === 'ends') { setMode('keep'); setGapU(20) }
+    setSt(next)
   }
   const pane = (): ReactNode => {
     switch (cat) {
@@ -389,7 +418,7 @@ function Board({ bends, stage }: { bends: DrawnBends; stage: 'tool' | 'form' }) 
               <path d={spectrumPreview(spec, seed, 40, 60)} fill="none" stroke="currentColor" strokeWidth={5} strokeLinecap="round" />
             </svg>
             <div className={styles.brushRange}>
-              <LabRange min={0} max={SPECTRUM_MAX * 100} step={5} value={Math.round(spec * 100)} onChange={(event) => setSpec(Number(event.target.value) / 100)} aria-label="붓 스펙트럼" data-testid="stem-brush" />
+              <LabRange min={0} max={SPECTRUM_MAX * 100} value={spec * 100} detents={[0, 100, 200, 300]} onValue={(x) => setSpec(x / 100)} aria-label="붓 스펙트럼" data-testid="stem-brush" />
               <div className={styles.ticks} aria-hidden="true">{PRESETS.map((p) => <span key={p.id}>{p.label}</span>)}</div>
             </div>
           </div>
@@ -401,11 +430,15 @@ function Board({ bends, stage }: { bends: DrawnBends; stage: 'tool' | 'form' }) 
           <p className={styles.paneNote}>1 긋기에서 그은 줄기 꼴</p>
         </div>}
       </>
-      case 'end': return <ChoiceGroup variant="segment" aria-label="맺음">
-        {ENDS.map((e) => <ChoiceItem key={e.id} checked={st.end === e.id} onClick={() => setSt({ ...st, end: e.id })} data-testid={`stem-end-${e.id}`}>{e.label}</ChoiceItem>)}
-      </ChoiceGroup>
+      case 'end': return <div className={styles.endTiles} role="radiogroup" aria-label="맺음">
+        {ENDS.map((e) => <Pressable key={e.id} role="radio" aria-checked={st.end === e.id} className={styles.endTile} data-on={st.end === e.id || undefined} onClick={() => setSt({ ...st, end: e.id })} data-testid={`stem-end-${e.id}`}>
+          <svg viewBox="0 0 80 48" aria-hidden="true"><path d={END_PATH[e.id]} fill="currentColor" /></svg>
+          <span>{e.label}</span>
+        </Pressable>)}
+      </div>
       case 'texture': return <>{knobRange('rough')}{knobRange('bleed')}</>
       case 'slant': case 'contrast': return knobRange(cat)
+      case 'nib': return <>{knobRange('nib')}{knobRange('nibAngle')}</>
       case 'whole': return knobRange('width')
       case 'vowel': return <>{knobRange('beam')}{knobRange('pillar')}</>
       case 'cons': return knobRange('double')
@@ -420,27 +453,26 @@ function Board({ bends, stage }: { bends: DrawnBends; stage: 'tool' | 'form' }) 
             {TOUCH.map((t) => <ChoiceItem key={t.mode} checked={mode === t.mode} onClick={() => setMode(t.mode)} data-testid={`stem-touch-${t.mode}`}>{t.label}</ChoiceItem>)}
           </ChoiceGroup>
         </Field>
-        {mode === 'cut' && <Field label="획 사이 틈" value={`${gapU}u`}>
-          <LabRange min={0} max={60} step={2} value={gapU} onChange={(event) => setGapU(Number(event.target.value))} aria-label="획 사이 틈" data-testid="stem-gap" />
+        {mode === 'cut' && <Field label="획 사이 틈" value={`${Math.round(gapU)}u`}>
+          <LabRange min={0} max={60} value={gapU} detents={[20]} onValue={setGapU} aria-label="획 사이 틈" data-testid="stem-gap" />
         </Field>}
       </>
       case 'set': return <>
-        <Field label="자간(너비 바꾸면 글자 폭은 저절로)" value={`${track > 0 ? '+' : ''}${track}u`}>
-          <LabRange min={-100} max={200} step={5} value={track} onChange={(event) => setTrack(Number(event.target.value))} aria-label="자간" data-testid="stem-track" />
+        <Field label="자간(너비 바꾸면 글자 폭은 저절로)" value={`${Math.round(track) > 0 ? '+' : ''}${Math.round(track)}u`}>
+          <LabRange min={-100} max={200} value={track} detents={[0]} onValue={setTrack} aria-label="자간" data-testid="stem-track" />
         </Field>
         <Field label="줄 높이" value={`${Math.round(lead * 100)}%`}>
-          <LabRange min={100} max={200} step={5} value={Math.round(lead * 100)} onChange={(event) => setLead(Number(event.target.value) / 100)} aria-label="줄 높이" data-testid="stem-lead" />
+          <LabRange min={100} max={200} value={lead * 100} detents={[130, 100, 150, 200]} onValue={(x) => setLead(x / 100)} aria-label="줄 높이" data-testid="stem-lead" />
         </Field>
         {view === 'cells' && <p className={styles.paneNote}>위 「문장」 보기에서 보여요</p>}
       </>
       case 'stem': return <>
         {cur && sel != null
           ? <Field label={`줄기 두께 · ${selStem?.name ?? ''}`} value={`${Math.round(cur.k * 100)}%`}>
-            <LabRange min={50} max={200} step={5} value={Math.round(cur.k * 100)} onChange={(event) => setCurEdits({ ...curEdits, [sel]: { ...cur, k: Number(event.target.value) / 100 } })} aria-label="줄기 두께" data-testid="stem-edit-thick" />
+            <LabRange min={50} max={200} value={cur.k * 100} detents={[100]} onValue={(x) => setCurEdits({ ...curEdits, [sel]: { ...cur, k: x / 100 } })} aria-label="줄기 두께" data-testid="stem-edit-thick" />
           </Field>
           : <p className={styles.paneNote}>글자에서 줄기를 누르세요</p>}
         <div className={styles.actions}>
-          <Button variant="outline" onClick={() => { setCurEdits({}); setSel(null) }} data-testid="stem-edit-reset"><RotateCcw aria-hidden="true" />되돌리기</Button>
           <Button onClick={closeGlyph} data-testid="stem-edit-close"><Check aria-hidden="true" />다 고쳤어요</Button>
         </div>
       </>
@@ -485,7 +517,10 @@ function Board({ bends, stage }: { bends: DrawnBends; stage: 'tool' | 'form' }) 
       <WheelPicker className={styles.rail} aria-label={stage === 'tool' ? '도구 분류' : '형태 분류'} data-testid="stem-rail"
         items={cats.map((c) => ({ id: c.id, label: c.label, detail: catDetail(c.id) }))}
         value={Math.max(0, cats.findIndex((c) => c.id === cat))} onValueChange={(i) => setCat(cats[i].id)} />
-      <div className={styles.pane} data-testid={`stem-pane-${cat}`}>{pane()}</div>
+      <div className={styles.pane} data-testid={`stem-pane-${cat}`}>
+        <div className={styles.paneBody}>{pane()}</div>
+        <Button variant="ghost" size="sm" className={styles.reset} disabled={isDefault()} onClick={resetCat} data-testid="stem-cat-reset"><RotateCcw aria-hidden="true" />{catInfo?.label ?? ''} 처음으로</Button>
+      </div>
     </div>
   </section>
 }

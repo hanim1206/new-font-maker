@@ -79,7 +79,11 @@
 .previewNote { position: absolute; right: 8px; bottom: 6px; font-size: var(--font-11); color: rgb(var(--color-text-4)); background: rgb(var(--color-surface)); padding: 0 4px; border-radius: var(--radius-sm); }
 .dock { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 8px; height: 268px; padding: 8px; border: 1px solid rgb(var(--color-border)); border-radius: var(--radius-lg); background: rgb(var(--color-surface)); }
 .rail { min-height: 0; height: 100%; }
-.pane { display: grid; align-content: center; gap: 10px; min-width: 0; padding-inline: 4px; }
+.pane { display: flex; flex-direction: column; gap: 4px; min-width: 0; min-height: 0; padding-inline: 4px; }
+/* 막대 판: 위아래로 고르게 펴서 엄지 닿는 면을 넓게(하니무스 12-15 「가운데 밀집」) */
+.paneBody { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: space-evenly; gap: 6px; }
+.paneBody :global([data-slot=field]) { padding-top: 0; }
+.reset { align-self: flex-end; }
 .pane .sources { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .paneNote { color: rgb(var(--color-text-4)); font-size: var(--font-13); text-align: center; }
 .weights { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); }
@@ -89,10 +93,17 @@
 
 /* 보기 줄(글자 · 칸/문장 · 굵기): 도구 · 형태 모두 위에 고정 */
 .viewBar { display: grid; gap: 6px; }
-.viewRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: center; }
+.viewRow { display: grid; grid-template-columns: minmax(0, 1fr) 132px; gap: 6px; align-items: center; }
 /* 붓 스펙트럼 */
 .brushRow { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 10px; align-items: center; }
 .brushPreview { width: 40px; height: 60px; color: rgb(var(--color-text)); }
 .brushRange { display: grid; gap: 2px; min-width: 0; }
 .ticks { display: flex; justify-content: space-between; font-size: var(--font-11); color: rgb(var(--color-text-4)); }
-.viewToggle > * { white-space: nowrap; }
+.viewToggle { display: grid; grid-template-columns: 1fr 1fr; }
+.viewToggle > * { white-space: nowrap; min-height: 44px; }
+
+/* 맺음 그림 고르기 */
+.endTiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.endTile { display: grid; justify-items: center; gap: 4px; padding: 10px 4px; border: 1px solid rgb(var(--color-border)); border-radius: var(--radius-md); background: rgb(var(--color-surface)); color: rgb(var(--color-text-4)); font-size: var(--font-13); }
+.endTile svg { width: 100%; max-width: 72px; height: 44px; }
+.endTile[data-on] { border-color: rgb(var(--color-foreground)); color: rgb(var(--color-foreground)); box-shadow: inset 0 0 0 1px rgb(var(--color-foreground)); }

@@ -31,8 +31,12 @@ export interface GlyphStyle {
   double: number
   /** 부리: 세로줄기 머리 · 가로줄기 왼끝 */
   serif: SerifKind
+  /** 납작 붓 촉 0~0.8(0 = 둥근 촉, 방향 상관없이 같은 두께) */
+  nib: number
+  /** 붓 촉 각도(도, 가로에서 시계 반대로 +). 줄기가 이 방향으로 가면 가늘고, 직각으로 가면 굵다 */
+  nibAngle: number
 }
-export const PLAIN_STYLE: GlyphStyle = { end: 'flat', slant: 0, width: 1, contrast: 0, rough: 0, bleed: 0, beam: 0, pillar: 0, double: 0, serif: 'none' }
+export const PLAIN_STYLE: GlyphStyle = { end: 'flat', slant: 0, width: 1, contrast: 0, rough: 0, bleed: 0, beam: 0, pillar: 0, double: 0, serif: 'none', nib: 0, nibAngle: 30 }
 
 type Vec = [number, number]
 const U = 1000
@@ -223,4 +227,32 @@ function ringsToMp(rings: Vec[][]): MultiPolygon {
   }
   const polys = outer.map((o) => [o, ...holes.filter((h) => inside(h[0], o))])
   return polys.length > 1 ? union(polys[0], ...polys.slice(1)) : polys
+}
+
+/**
+ * 납작 붓 촉(하니무스 12-15 「각도는 시작하는 지점부터 달라져야」): 휜 뒤 마지막 중심선의 점마다 가는 방향 θ를 보고
+ * 두께 ×(1 − n + n·|sin(θ − φ)|) / 평균(같은 굵기 느낌 유지). 고리는 옆 벽(세로로 감) · 위아래(가로로 감) 두 값만. [임시]
+ */
+export function nibStems(stems: readonly Stem[], nib: number, angleDeg: number): Stem[] {
+  if (!nib) return stems as Stem[]
+  const phi = (angleDeg * Math.PI) / 180
+  const norm = 1 - nib + nib * (2 / Math.PI)
+  const f = (theta: number) => (1 - nib + nib * Math.abs(Math.sin(theta - phi))) / norm
+  return stems.map((s): Stem => {
+    if (s.closed) {
+      if (!s.ring) {
+        const Q = s.points as Vec[], n = Q.length
+        return { ...s, thickness: s.thickness.map((t, i) => { const a = Q[(i - 1 + n) % n], b = Q[(i + 1) % n]; return t * f(Math.atan2(-(b[1] - a[1]), b[0] - a[0])) }) }
+      }
+      return { ...s, ring: { ...s.ring, tx: s.ring.tx * f(Math.PI / 2), ty: s.ring.ty * f(0) } }
+    }
+    const P = s.points as Vec[]
+    if (P.length < 2) return s
+    const widths = P.map((_, i) => {
+      const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)]
+      const theta = Math.atan2(-(b[1] - a[1]), b[0] - a[0])
+      return (s.widths?.[i] ?? s.thickness) * f(theta)
+    })
+    return { ...s, widths }
+  })
 }
