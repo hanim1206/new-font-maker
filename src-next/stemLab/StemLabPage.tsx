@@ -12,7 +12,7 @@ import { Pressable } from '../components/ui/pressable'
 import { WheelPicker } from '../components/ui/wheel-picker'
 import { Field } from '../components/ui/range'
 import { LabRange } from './LabRange'
-import { BalancePad } from './BalancePad'
+import { BalancePad, OffsetPad } from './BalancePad'
 import { EDIT_COLOR } from '../editColors'
 import { drawnStem, STEMS, type DrawnStem, type StemKind } from '../strokeLab'
 import { bendStems, densify, type DrawnBends } from '../stemEngine/bend'
@@ -605,7 +605,10 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
         </> : <>{knobRange('cho')}{knobRange('ju')}{knobRange('jong')}</>}
       </>
       case 'vowel': return <>{knobRange('beam')}{knobRange('pillar')}{knobRange('pillarAlign')}</>
-      case 'cons': return <>{knobRange('choX')}{knobRange('choY')}</>
+      case 'cons': return <>
+        <OffsetPad x={st.choX} y={st.choY} max={60} onActive={setBusy} onChange={(x, y) => setSt({ ...st, choX: x, choY: y })} />
+        <p className={styles.paneNote}>{st.choX || st.choY ? `가로 ${st.choX > 0 ? '+' : ''}${st.choX}u · 세로 ${st.choY > 0 ? '+' : ''}${st.choY}u` : '처음 자리'}</p>
+      </>
       case 'twin': return knobRange('double')
       case 'ends': return <>
         <div className={styles.penTiles} role="radiogroup" aria-label="부리">
@@ -710,7 +713,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
           value={Math.max(0, cats.findIndex((c) => c.id === cat))} onValueChange={(i) => setCat(cats[i].id)} />
       </div>
       <div className={styles.pane} data-testid={`stem-pane-${cat}`}>
-        <div className={styles.paneBody} data-top={cat === 'pen' || cat === 'brush' || cat === 'ends' || cat === 'cut' || (cat === 'split' && splitLock) || undefined}>{pane()}</div>
+        <div className={styles.paneBody} data-top={cat === 'pen' || cat === 'brush' || cat === 'ends' || cat === 'cut' || cat === 'cons' || (cat === 'split' && splitLock) || undefined}>{pane()}</div>
         <div className={styles.paneFoot}>
           {cat === 'split' && <Button variant="ghost" size="sm" onClick={() => setSplitLock((v) => !v)} aria-pressed={!splitLock} data-testid="stem-split-lock">{splitLock ? <Lock aria-hidden="true" /> : <LockOpen aria-hidden="true" />}{splitLock ? '엮어서 나눔' : '따로 크기'}</Button>}
           <Button variant="ghost" size="sm" className={styles.reset} disabled={isDefault()} onClick={resetCat} data-testid="stem-cat-reset"><RotateCcw aria-hidden="true" />{catInfo?.label ?? ''} 처음으로</Button>

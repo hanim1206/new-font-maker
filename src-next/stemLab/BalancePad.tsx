@@ -55,3 +55,45 @@ export function BalancePad({ x, y, onChange, onActive }: { x: number; y: number;
     <circle cx={px} cy={py} r={9} fill={EDIT_COLOR.foreground} stroke={EDIT_COLOR.surface} strokeWidth={3} />
   </svg>
 }
+
+/**
+ * 닿자 자리 패드(하니무스 12-15 「자소 나눔처럼 한 번에」): 점 하나로 닿자를 가로 · 세로로 같이 옮긴다.
+ * 네모 안 작은 닿자 칸이 같이 움직이고, 가운데(0, 0)에서 딱 걸림. 값은 u(−max~max), 세로 + = 아래.
+ */
+const OW = 160, OH = 120, OR = 40
+export function OffsetPad({ x, y, max, onChange, onActive }: { x: number; y: number; max: number; onChange: (x: number, y: number) => void; onActive?: (on: boolean) => void }) {
+  const ref = useRef<SVGSVGElement>(null)
+  const drag = useRef(false)
+  const cx = OW / 2, cy = OH / 2
+  const px = cx + (x / max) * OR, py = cy + (y / max) * OR
+  const at = (event: ReactPointerEvent<SVGSVGElement>) => {
+    const r = ref.current?.getBoundingClientRect()
+    if (!r) return
+    const sx = (event.clientX - r.left) * OW / r.width, sy = (event.clientY - r.top) * OH / r.height
+    onChange(Math.round(snap(clamp((sx - cx) / OR)) * max), Math.round(snap(clamp((sy - cy) / OR)) * max))
+  }
+  const key = (event: KeyboardEvent<SVGSVGElement>) => {
+    const d = event.shiftKey ? max / 4 : max / 20
+    const k: Record<string, [number, number]> = { ArrowLeft: [-d, 0], ArrowRight: [d, 0], ArrowUp: [0, -d], ArrowDown: [0, d] }
+    const m = k[event.key]
+    if (!m) return
+    event.preventDefault()
+    onChange(Math.round(Math.max(-max, Math.min(max, x + m[0]))), Math.round(Math.max(-max, Math.min(max, y + m[1]))))
+  }
+  return <svg ref={ref} viewBox={`0 0 ${OW} ${OH}`} className={styles.pad} role="slider" tabIndex={0} aria-label="닿자 자리"
+    aria-valuetext={`가로 ${x}u · 세로 ${y}u`} data-testid="stem-offset-pad" data-x={x} data-y={y}
+    onPointerDown={(event) => { drag.current = true; event.currentTarget.setPointerCapture(event.pointerId); onActive?.(true); at(event) }}
+    onPointerMove={(event) => { if (drag.current) at(event) }}
+    onPointerUp={() => { drag.current = false; onActive?.(false) }}
+    onPointerCancel={() => { drag.current = false; onActive?.(false) }}
+    onKeyDown={key}>
+    <rect x={PAD} y={PAD} width={OW - 2 * PAD} height={OH - 2 * PAD} rx={8} fill={EDIT_COLOR.surface} stroke={EDIT_COLOR.editGuide} />
+    <line x1={cx} x2={cx} y1={PAD} y2={OH - PAD} stroke={EDIT_COLOR.editGuide} strokeDasharray="3 3" />
+    <line x1={PAD} x2={OW - PAD} y1={cy} y2={cy} stroke={EDIT_COLOR.editGuide} strokeDasharray="3 3" />
+    {/* 처음 자리(점선 칸)와 지금 자리(닿자 칸) */}
+    <rect x={cx - 22} y={cy - 18} width={44} height={36} rx={4} fill="none" stroke={EDIT_COLOR.editGuide} strokeDasharray="3 3" />
+    <rect x={px - 22} y={py - 18} width={44} height={36} rx={4} fill="none" stroke={EDIT_COLOR.foreground} strokeWidth={2} />
+    <text x={px} y={py + 5} textAnchor="middle" className={styles.label}>닿자</text>
+    <circle cx={px + 22} cy={py + 18} r={7} fill={EDIT_COLOR.foreground} stroke={EDIT_COLOR.surface} strokeWidth={3} />
+  </svg>
+}
