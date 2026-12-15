@@ -11,7 +11,8 @@ import type { OpenStem, RingStem, Stem } from './types'
  * - 열린 줄기: 중심선 양쪽으로 반 두께, 끝은 반듯하게. 끝마다 네모 하나를 덧댄다.
  *   붙은 끝(이음 · 닿음)은 min(제 반 두께, 상대 반 두께)만큼, 열린 끝은 잰 끝 내밈만큼.
  *   열린 끝 바로 옆에 다른 줄기의 닿는 끝이 와 있으면(ㄹ ㅂ ㅁ 모서리) 그 줄기 바깥 가장자리까지 채운다.
- * - 고리(ㅇ ㅎ 동그라미): 중심선을 「가로 tx · 세로 ty 타원 붓」으로 긋는다.
+ * - 고리(ㅇ ㅎ 동그라미): 16점을 주기 3차 곡선으로 64점까지 늘린 중심선을 「가로 tx · 세로 ty 타원 붓」으로 긋는다.
+ *   (P1 꾸러미 그리기 julgi/p16_fig.py toS와 같음)
  */
 
 /** 모서리 채움에서 「바로 옆」으로 보는 틈(track.py 4px = 5u) */
@@ -124,8 +125,57 @@ function openStem(s: OpenStem, all: Stem[], half: Map<number, number>): MultiPol
   return parts.length ? union(body, ...parts) : body
 }
 
+/** 고리를 그릴 때 늘리는 점 수(P1 그리기 p16_fig.py toS와 같음) */
+const RING_SAMPLES = 64
+
+/** 고른 간격 닫힌 3차 곡선(주기 경계) 2계 미분. M[i-1] + 4M[i] + M[i+1] = 6(y[i+1] − 2y[i] + y[i-1]) / h² */
+function periodicSecond(y: number[], h: number): number[] {
+  const n = y.length
+  const A = Array.from({ length: n }, (_, i) => {
+    const row = new Array<number>(n + 1).fill(0)
+    row[i] += 4
+    row[(i + n - 1) % n] += 1
+    row[(i + 1) % n] += 1
+    row[n] = (6 * (y[(i + 1) % n] - 2 * y[i] + y[(i + n - 1) % n])) / (h * h)
+    return row
+  })
+  for (let c = 0; c < n; c += 1) {
+    let piv = c
+    for (let r = c + 1; r < n; r += 1) if (Math.abs(A[r][c]) > Math.abs(A[piv][c])) piv = r
+    ;[A[c], A[piv]] = [A[piv], A[c]]
+    for (let r = 0; r < n; r += 1) {
+      if (r === c || A[r][c] === 0) continue
+      const f = A[r][c] / A[c][c]
+      for (let k = c; k <= n; k += 1) A[r][k] -= f * A[c][k]
+    }
+  }
+  return A.map((row, i) => row[n] / row[i])
+}
+
+/** 닫힌 점 값들을 주기 3차 곡선으로 m개로 늘린다(scipy CubicSpline bc_type='periodic'과 같음) */
+function periodicResample(y: number[], m: number): number[] {
+  const n = y.length
+  if (n < 3) return y
+  const h = 1 / n
+  const M = periodicSecond(y, h)
+  const out: number[] = []
+  for (let j = 0; j < m; j += 1) {
+    const x = j / m
+    const i = Math.min(n - 1, Math.floor(x / h))
+    const a = (i + 1) * h - x
+    const b = x - i * h
+    const i1 = (i + 1) % n
+    out.push((M[i] * a ** 3 + M[i1] * b ** 3) / (6 * h) + (y[i] / h - (M[i] * h) / 6) * a + (y[i1] / h - (M[i1] * h) / 6) * b)
+  }
+  return out
+}
+
 function ringStem(s: RingStem): MultiPolygon {
-  const P = s.points as Vec[]
+  // 고리 16점은 곡선 위 표본: 곧은 선으로 이으면 16각형이 돼 바깥이 깎인다 → 매끈한 곡선 64점으로 늘려 그린다
+  const xs = periodicResample(s.points.map((p) => p[0]), RING_SAMPLES)
+  const ys = periodicResample(s.points.map((p) => p[1]), RING_SAMPLES)
+  const P = xs.map((x, i): Vec => [x, ys[i]])
+  const thickness = periodicResample(s.thickness, RING_SAMPLES)
   if (s.ring) {
     const tx = Math.max(0.001, s.ring.tx)
     const ty = Math.max(0.001, s.ring.ty)
@@ -139,8 +189,8 @@ function ringStem(s: RingStem): MultiPolygon {
     return union(rings.map(closeRing))
   }
   const nv = normals(P, true)
-  const A = P.map((p, i): Vec => [p[0] + nv[i][0] * s.thickness[i] / 2, p[1] + nv[i][1] * s.thickness[i] / 2])
-  const B = P.map((p, i): Vec => [p[0] - nv[i][0] * s.thickness[i] / 2, p[1] - nv[i][1] * s.thickness[i] / 2])
+  const A = P.map((p, i): Vec => [p[0] + nv[i][0] * thickness[i] / 2, p[1] + nv[i][1] * thickness[i] / 2])
+  const B = P.map((p, i): Vec => [p[0] - nv[i][0] * thickness[i] / 2, p[1] - nv[i][1] * thickness[i] / 2])
   return xor(union([closeRing(A)]), union([closeRing(B)]))
 }
 
