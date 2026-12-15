@@ -118,12 +118,6 @@ function extentOf(inks: readonly (MultiPolygon | undefined)[]): Ext {
   }
   return { x0, y0, x1, y1 }
 }
-/** 테두리를 담는 정사각 viewBox(가운데 맞춤) */
-function heightBox(e: Ext, width: number): string {
-  // 너비 몫만큼 늘어난 폭은 빼고 셈(너비를 바꿔도 글자 크기 그대로), 그 밖에 넘친 잉크(닿자 · 받침 크기 등)는 칸을 넓혀 다 보이게
-  const side = Math.max(e.y1 - e.y0, (e.x1 - e.x0) / Math.max(1, width))
-  return `${(510 - side / 2).toFixed(1)} ${e.y0.toFixed(1)} ${side.toFixed(1)} ${side.toFixed(1)}`
-}
 function squareBox(e: Ext): string {
   const side = Math.max(e.x1 - e.x0, e.y1 - e.y0)
   const cx = (e.x0 + e.x1) / 2, cy = (e.y0 + e.y1) / 2
@@ -366,7 +360,6 @@ function GlyphEditor({ char, base, made, cuts, gap, look, edits, setEdits, sel, 
 
 function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws; setRaws: (update: (all: Raws) => Raws) => void; stems: Partial<Record<StemKind, DrawnStem>> }) {
   // 큰 분류 = 형태 · 도구(위 탭 말고 왼쪽 분류 줄 맨 위에서, 하니무스 12-15)
-  const [stage, setStage] = useState<'tool' | 'form'>('form')
   const [drawOpen, setDrawOpen] = useState(false)
   const [typing, setTyping] = useState(false)
   // 바탕 점 격자: 0 = 없음, 아니면 점 사이 u
@@ -423,18 +416,20 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
   if (!busy) held.current = { ext: extNow, adv: 1000 * st.width + track, w: st.width }
   const ext = held.current.ext
   // 너비를 바꿔도 글자 크기는 그대로(하니무스 12-15): 칸 크기는 높이로만 정하고 옆으로 넘친 잉크는 칸 밖으로
-  const gridBox = heightBox(ext, held.current.w)
+  // 칸 보기: 너비 · 기울기로 넓어진 잉크도 칸 안에 다 들게(하니무스 12-15 「카드 밖으로 삐쳐 나옴」). 넘칠 때만 작아지고, 끄는 동안에도 바로 맞춤
+  const gridBox = squareBox(extNow)
   const LINE = 44
   const lineH = ext.y1 - ext.y0
   const adv = held.current.adv
   const lineGap = Math.max(0, LINE * (1000 * lead / lineH) - LINE)
 
   const [sel, setSel] = useState<number | null>(null)
-  const [catOf, setCatOf] = useState<Record<'tool' | 'form', Cat>>({ tool: 'pen', form: 'whole' })
-  const cats = CATS.filter((c) => c.stage === stage).filter((c) => c.id !== 'stem' || (stage === 'form' && opened))
-  const cat = cats.some((c) => c.id === catOf[stage]) ? catOf[stage] : cats[0].id
-  const setCat = (id: Cat) => setCatOf((all) => ({ ...all, [stage]: id }))
-  const openGlyph = (char: string) => { if (stage !== 'form') return; setOpen(char); setSel(null); setCat('stem') }
+  // 한 휠에 형태 무리 → 도구 무리를 잇는다(하니무스 12-15 「형태 · 도구를 탭 말고 내리는 다이얼에」), 줄기는 글자를 눌렀을 때만 맨 끝
+  const [catNow, setCat] = useState<Cat>('whole')
+  const cats = [...CATS.filter((c) => c.stage === 'form' && c.id !== 'stem'), ...CATS.filter((c) => c.stage === 'tool'), ...(opened ? CATS.filter((c) => c.id === 'stem') : [])]
+  const cat = cats.some((c) => c.id === catNow) ? catNow : 'whole'
+  const stage = CATS.find((c) => c.id === cat)?.stage ?? 'form'
+  const openGlyph = (char: string) => { setOpen(char); setSel(null); setCat('stem') }
   const closeGlyph = () => { setOpen(null); setSel(null); if (cat === 'stem') setCat('whole') }
   const curEdits = opened ? edits[opened.char] ?? {} : {}
   const setCurEdits = (next: StemEdits) => opened && setEditsAll((all) => ({ ...all, [opened.char]: next }))
@@ -619,12 +614,12 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
     </div>}
     <div className={styles.preview}>
 
-      {stage === 'form' && opened?.base && opened.made
+      {opened?.base && opened.made
         ? <GlyphEditor key={opened.char} char={opened.char} base={opened.base} made={opened.made.stems} cuts={opened.made.cuts} gap={gapU / 1000} look={look}
           edits={curEdits} setEdits={setCurEdits} sel={sel} setSel={setSel} />
         : view === 'cells'
           ? <div className={styles.grid} data-testid="stem-board" aria-busy={!avg}>
-            {cells.map((g, at) => <Pressable key={`${g.char}-${at}`} className={styles.cell} disabled={!g.made} onClick={() => openGlyph(g.char)} aria-label={stage === 'form' ? `「${g.char}」 고치기` : g.char}>
+            {cells.map((g, at) => <Pressable key={`${g.char}-${at}`} className={styles.cell} disabled={!g.made} onClick={() => openGlyph(g.char)} aria-label={`「${g.char}」 고치기`}>
               <Glyph ink={inkOfGlyph.get(g.char)} box={gridBox} width={96} height={96} testId={`stem-glyph-${at}`} dots={dots} />
               {edits[g.char] && Object.keys(edits[g.char]).length > 0 && <span className={styles.editedDot} aria-label="고침" />}
             </Pressable>)}
@@ -641,12 +636,9 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
     </div>
     <div className={styles.dock}>
       <div className={styles.railCol}>
-        <ChoiceGroup variant="segment" aria-label="큰 분류" className={styles.stageSwitch}>
-          <ChoiceItem checked={stage === 'form'} onClick={() => setStage('form')} data-testid="stem-step-form">형태</ChoiceItem>
-          <ChoiceItem checked={stage === 'tool'} onClick={() => setStage('tool')} data-testid="stem-step-board">도구</ChoiceItem>
-        </ChoiceGroup>
-        <WheelPicker key={stage} className={styles.rail} aria-label={stage === 'tool' ? '도구 분류' : '형태 분류'} data-testid="stem-rail"
-          items={cats.map((c) => ({ id: c.id, label: c.label, detail: catDetail(c.id) }))}
+        <span className={styles.stageName} data-testid="stem-stage">{stage === 'tool' ? '도구' : '형태'}</span>
+        <WheelPicker className={styles.rail} aria-label="분류" data-testid="stem-rail"
+          items={cats.map((c, i) => ({ id: c.id, label: i > 0 && c.stage !== cats[i - 1].stage ? `${c.stage === 'tool' ? '도구' : '형태'} · ${c.label}` : c.label, detail: catDetail(c.id) }))}
           value={Math.max(0, cats.findIndex((c) => c.id === cat))} onValueChange={(i) => setCat(cats[i].id)} />
       </div>
       <div className={styles.pane} data-testid={`stem-pane-${cat}`}>

@@ -160,3 +160,9 @@
 .drawDialog .panel { border: 0; padding: 0; }
 /* 입력 칸은 16px 이상(아이폰이 누를 때 화면을 확대하지 않게, 하니무스 12-15) */
 .page input:not([type=range]), .page textarea, .textInput.textInput { font-size: var(--font-16); }
+/* 휠 위 지금 무리 이름(형태 · 도구, 누르는 것 아님) */
+.stageName { font-size: var(--font-12); font-weight: var(--weight-heavy); color: rgb(var(--color-text-4)); text-align: center; letter-spacing: .04em; }
+/* 보기 아이콘은 미리보기 오른쪽 세로 줄(글자를 가리지 않게 그만큼 비워 둠, 하니무스 12-15). 글자 넣기 칸만 펼칠 때 왼쪽으로 덮음 */
+.viewTools { flex-direction: column; align-items: flex-end; top: 6px; right: 6px; }
+.viewTools > .textInput { position: absolute; top: 0; right: 42px; }
+.previewWrap .preview { padding-right: 48px; }
