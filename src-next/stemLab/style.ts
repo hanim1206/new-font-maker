@@ -1,6 +1,6 @@
 import { EndType, JoinType, inflatePathsD } from 'clipper2-ts'
 import type { MultiPolygon } from '../../src/services/polygonBoolean'
-import { union } from '../../src/services/polygonBoolean'
+import { difference, union } from '../../src/services/polygonBoolean'
 import type { Stem } from '../stemEngine/types'
 import { applyEdits, type StemEdits } from './editStems'
 import { applyWaist } from './waist'
@@ -475,3 +475,45 @@ export function roundCorners(ink: MultiPolygon, stems: readonly Stem[], corner: 
 
 
 
+
+/**
+ * 납작 촉 끝 모양(하니무스 12-15 「촉 각도 바꿀 때 왜 머리랑 꼬리는 안 바뀌어?」): 그리기는 끝을 늘 줄기에 직각으로 자르므로,
+ * 촉을 쓰면 열린 끝(다른 줄기가 와 닿지 않은 끝)을 촉 날 방향으로 비스듬히 다시 자른다. 납작함만큼 섞음(0 = 직각 그대로).
+ * 부리를 켠 끝은 부리가 정하므로 건너뜀. 기울기는 줄기 반 두께의 1.5배까지만(촉이 줄기와 거의 나란할 때 끝이 길게 뻗지 않게) [임시]
+ */
+export function nibEnds(ink: MultiPolygon, stems: readonly Stem[], nib: number, angleDeg: number, follow: number, skipHead: boolean, skipTail: boolean): MultiPolygon {
+  if (!nib || !ink.length) return ink
+  const phi0 = (angleDeg * Math.PI) / 180
+  const cut: MultiPolygon = [], add: MultiPolygon = []
+  for (const s of stems) {
+    if (s.closed || s.points.length < 2) continue
+    const P = s.points as Vec[]
+    const th0 = Math.atan2(-(P[1][1] - P[0][1]), P[1][0] - P[0][0])
+    for (const [end, idx, ref] of [['head', 0, 1], ['tail', P.length - 1, P.length - 2]] as const) {
+      if ((end === 'head' ? skipHead : skipTail) || s.rel[end] !== null) continue
+      const p = P[idx], h = (s.widths?.[idx] ?? s.thickness) / 2
+      // 다른 줄기 끝이 이 끝에 와 닿으면(ㄱ 모서리 등) 모서리라 건너뜀
+      if (stems.some((y) => y !== s && !y.closed && (['head', 'tail'] as const).some((e2) => {
+        if (y.rel[e2] !== s.n) return false
+        const q = y.points[e2 === 'head' ? 0 : y.points.length - 1] as Vec
+        return Math.hypot(q[0] - p[0], q[1] - p[1]) <= h + y.thickness / 2 + 0.01
+      }))) continue
+      const L = Math.hypot(p[0] - P[ref][0], p[1] - P[ref][1]) || 1
+      const d: Vec = [(p[0] - P[ref][0]) / L, (p[1] - P[ref][1]) / L], n: Vec = [-d[1], d[0]]
+      const E: Vec = [p[0] + d[0] * s.cap[end === 'head' ? 0 : 1], p[1] + d[1] * s.cap[end === 'head' ? 0 : 1]]
+      const th = Math.atan2(-(p[1] - P[ref][1]) * (end === 'head' ? -1 : 1), (p[0] - P[ref][0]) * (end === 'head' ? -1 : 1))
+      const phi = phi0 + follow * (th - th0)
+      const u: Vec = [Math.cos(phi), -Math.sin(phi)]
+      const un = u[0] * n[0] + u[1] * n[1], ud = u[0] * d[0] + u[1] * d[1]
+      let k = Math.abs(un) < 1e-6 ? 1.5 * h : (h * ud) / un
+      k = Math.max(-1.5 * h, Math.min(1.5 * h, k)) * nib
+      const m = Math.abs(k) + 0.004
+      const at = (a: number, b: number): Vec => [E[0] + d[0] * a + n[0] * b, E[1] + d[1] * a + n[1] * b]
+      const H = h * 1.02
+      cut.push([[at(-m, -H), at(m + 0.004, -H), at(m + 0.004, H), at(-m, H), at(-m, -H)]])
+      add.push([[at(-m, -h), at(-k, -h), at(k, h), at(-m, h), at(-m, -h)]])
+    }
+  }
+  if (!cut.length) return ink
+  return union(difference(ink, union(cut[0], ...cut.slice(1))), ...add)
+}

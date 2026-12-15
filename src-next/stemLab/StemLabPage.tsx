@@ -18,14 +18,14 @@ import { drawnStem, STEMS, type DrawnStem, type StemKind } from '../strokeLab'
 import { bendStems, densify, type DrawnBends } from '../stemEngine/bend'
 import { keepApart } from '../stemEngine/rules'
 import { resolveTouches, type Cut, type TouchMode } from '../stemEngine/touch'
-import { jamoGroups, minGapStems, settleGaps, type GapMode } from './spacing'
+import { frontOrder, jamoGroups, minGapStems, settleGaps, type GapMode } from './spacing'
 import { drawStems } from '../stemEngine/draw'
 import type { Stem } from '../stemEngine/types'
 import { loadAvg, WEIGHTS, type Weight } from './data'
 import { closeLoop } from './closeLoop'
 import { applyEdits, type StemEdit, type StemEdits } from './editStems'
 import { choOf, familyOf, reaches, spreadEdits, type Scope } from './family'
-import { FLAT_PRESS, nibStems, PLAIN_STYLE, pressStems, roundCorners, serifs, styleBase, textureInk, type GlyphStyle, type SerifMode } from './style'
+import { FLAT_PRESS, nibEnds, nibStems, PLAIN_STYLE, pressStems, roundCorners, serifs, styleBase, textureInk, type GlyphStyle, type SerifMode } from './style'
 import { ClayPad } from './ClayPad'
 import { FLAT_PTS, ptsToPress, type PressPt } from './pressPts'
 import { union } from '../../src/services/polygonBoolean'
@@ -106,11 +106,13 @@ function inkD(ink: MultiPolygon): string {
   return d
 }
 
-type Look = Pick<GlyphStyle, 'end' | 'rough' | 'bleed' | 'serifHead' | 'serifTail' | 'serifSize' | 'serifLen' | 'corner'> & { space?: GapMode }
-const lookOf = (st: GlyphStyle, space: GapMode): Look => ({ end: st.end, rough: st.rough, bleed: st.bleed, serifHead: st.serifHead, serifTail: st.serifTail, serifSize: st.serifSize, serifLen: st.serifLen, corner: st.corner, space })
+type Look = Pick<GlyphStyle, 'end' | 'rough' | 'bleed' | 'serifHead' | 'serifTail' | 'serifSize' | 'serifLen' | 'corner' | 'nib' | 'nibAngle' | 'nibFollow'> & { space?: GapMode }
+const lookOf = (st: GlyphStyle, space: GapMode): Look => ({ end: st.end, rough: st.rough, bleed: st.bleed, serifHead: st.serifHead, serifTail: st.serifTail, serifSize: st.serifSize, serifLen: st.serifLen, corner: st.corner, nib: st.nib, nibAngle: st.nibAngle, nibFollow: st.nibFollow, space })
 /** 펜 · 부리 · 모서리 · 질감까지 다 그린 잉크 */
 function finishInk(stems: Stem[], cuts: Cut[] | undefined, gap: number | undefined, look?: Look): MultiPolygon {
   let ink = drawStems(stems, { joins: true, cuts, gap, round: look?.end === 'round' }).ink
+  // 납작 촉이면 열린 끝을 촉 날 방향으로(부리 켠 끝 · 둥근 끝은 그대로)
+  if (look?.nib && look.end !== 'round') ink = nibEnds(ink, stems, look.nib, look.nibAngle, look.nibFollow, look.serifHead !== 'none', look.serifTail !== 'none')
   const sf = look ? serifs(stems, look.serifHead, look.serifTail, look.serifSize, look.serifLen) : []
   if (sf.length && ink.length) ink = union(ink, sf)
   if (look?.corner) ink = roundCorners(ink, stems, look.corner)
@@ -123,7 +125,7 @@ function finishInk(stems: Stem[], cuts: Cut[] | undefined, gap: number | undefin
 const inkOf = (stems: Stem[], cuts: Cut[] | undefined, gap: number | undefined, look?: Look, orig?: readonly Stem[]) => {
   if (!look?.space || look.space === 'off' || !gap) return finishInk(stems, cuts, gap, look)
   const m = minGapStems(stems, gap, look.end === 'round', { within: true, orig })
-  return settleGaps(jamoGroups(m.stems).map((g) => {
+  return settleGaps(frontOrder(jamoGroups(m.stems)).map((g) => {
     const ns = new Set(g.map((x) => x.n))
     const own = [...(cuts ?? []), ...m.cuts].filter((c) => ns.has(c[0]) && ns.has(c[1]))
     return finishInk(g, own, gap, look)

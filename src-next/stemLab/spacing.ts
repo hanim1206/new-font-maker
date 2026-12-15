@@ -27,6 +27,52 @@ export function jamoGroups(stems: readonly Stem[]): Stem[][] {
   return [...m.values()].sort((a, b) => Math.min(...a.map((s) => s.n)) - Math.min(...b.map((s) => s.n)))
 }
 
+/**
+ * 흰 선 앞뒤(누가 그대로 남고 누가 깎이나). 하니무스가 짝마다 정함(12-15 「뭐가 앞으로 가야 될지 내가 한번 정해 볼게」),
+ * 표에 없는 짝은 필순(먼저 쓴 자소가 앞). 새 규칙은 이 표에 한 줄 더하면 된다.
+ */
+export type JamoKind = 'cho' | 'vowelH' | 'vowelV' | 'jong'
+export const FRONT_RULES: { front: JamoKind; back: JamoKind; why: string }[] = [
+  // 하니무스 12-15: 닿자와 가로 홀자(ㅗ ㅛ ㅜ ㅠ ㅡ, 섞임 홀자의 가로 쪽 포함)가 만나면 가로 홀자가 위
+  { front: 'vowelH', back: 'cho', why: '닿자 · 가로 홀자 → 가로 홀자가 앞' },
+]
+const lenOfPts = (P: readonly Vec[]) => { let L = 0; for (let i = 1; i < P.length; i++) L += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); return L }
+/** 자소 묶음이 무엇인지(여럿일 수 있음: 섞임 홀자 = 가로 · 세로 둘 다) */
+export function kindsOf(g: readonly Stem[]): Set<JamoKind> {
+  const k = new Set<JamoKind>()
+  const tag = g[0]?.tag ?? ''
+  if (tag.startsWith('CH')) k.add('cho')
+  else if (tag.startsWith('JO')) k.add('jong')
+  else if (tag.startsWith('JU')) {
+    if (g.some((s) => s.tag.startsWith('JU_H'))) k.add('vowelH')
+    if (g.some((s) => s.tag.startsWith('JU_V'))) k.add('vowelV')
+    if (!k.size) {
+      // 홑 홀자: 가장 긴 가로 줄기가 가장 긴 세로 줄기보다 길면 가로 홀자(ㅗ ㅜ ㅡ), 아니면 세로 홀자(ㅏ ㅣ)
+      let hx = 0, vy = 0
+      for (const s of g) {
+        if (s.closed) continue
+        const P = s.points as Vec[], a = P[0], b = P[P.length - 1]
+        if (Math.abs(b[0] - a[0]) >= Math.abs(b[1] - a[1])) hx = Math.max(hx, lenOfPts(P)); else vy = Math.max(vy, lenOfPts(P))
+      }
+      k.add(hx > vy ? 'vowelH' : 'vowelV')
+    }
+  }
+  return k
+}
+const mustFront = (a: readonly Stem[], b: readonly Stem[]) => {
+  const ka = kindsOf(a), kb = kindsOf(b)
+  return FRONT_RULES.some((r) => ka.has(r.front) && kb.has(r.back))
+}
+/** 흰 선 차례: 필순에서 시작해, 표가 앞이라 한 자소는 그 상대보다 앞으로 */
+export function frontOrder(groups: readonly Stem[][]): Stem[][] {
+  const out: Stem[][] = []
+  for (const g of groups) {
+    const at = out.findIndex((x) => mustFront(g, x))
+    if (at < 0) out.push(g); else out.splice(at, 0, g)
+  }
+  return out
+}
+
 function area(mp: MultiPolygon): number {
   let a = 0
   for (const poly of mp) poly.forEach((ring, i) => {
