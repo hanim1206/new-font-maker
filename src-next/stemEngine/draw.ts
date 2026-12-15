@@ -1,0 +1,163 @@
+import { EndType, JoinType, inflatePathsD } from 'clipper2-ts'
+import { union, xor } from '../../src/services/polygonBoolean'
+import type { MultiPolygon, Pair, Polygon, Ring } from '../../src/services/polygonBoolean'
+import type { OpenStem, RingStem, Stem } from './types'
+
+/**
+ * 줄기 엔진 그리기: 줄기 목록 → 잉크 윤곽(em 0–1).
+ * P1 다시 그리기(typetalog julgi/track.py draw, 설정 PEXT=1 · CFILL=1 · RING=2)를 그대로 옮겼다.
+ * 그래서 P1 값을 넣으면 P1이 잰 그 잉크가 나온다.
+ *
+ * - 열린 줄기: 중심선 양쪽으로 반 두께, 끝은 반듯하게. 끝마다 네모 하나를 덧댄다.
+ *   붙은 끝(이음 · 닿음)은 min(제 반 두께, 상대 반 두께)만큼, 열린 끝은 잰 끝 내밈만큼.
+ *   열린 끝 바로 옆에 다른 줄기의 닿는 끝이 와 있으면(ㄹ ㅂ ㅁ 모서리) 그 줄기 바깥 가장자리까지 채운다.
+ * - 고리(ㅇ ㅎ 동그라미): 중심선을 「가로 tx · 세로 ty 타원 붓」으로 긋는다.
+ */
+
+/** 모서리 채움에서 「바로 옆」으로 보는 틈(track.py 4px = 5u) */
+const CORNER_SLACK = 0.005
+/** 원 · 둥근 이음 다각형 세밀도(em). 0.2u */
+const ARC_TOLERANCE = 0.0002
+/** 중심선 방향은 앞뒤 세 점으로 잰다(track.py normals span=3) */
+const NORMAL_SPAN = 3
+
+export interface StemInk {
+  /** 글자 잉크 전체 */
+  ink: MultiPolygon
+  /** 줄기 번호 → 그 줄기 잉크 */
+  perStem: Map<number, MultiPolygon>
+}
+
+type Vec = [number, number]
+
+const unit = (v: Vec): Vec => {
+  const n = Math.hypot(v[0], v[1]) || 1e-9
+  return [v[0] / n, v[1] / n]
+}
+const sub = (a: Vec, b: Vec): Vec => [a[0] - b[0], a[1] - b[1]]
+
+function normals(points: Vec[], closed: boolean): Vec[] {
+  const n = points.length
+  return points.map((_, i) => {
+    const a = closed ? points[(i - NORMAL_SPAN + n * 4) % n] : points[Math.max(0, i - NORMAL_SPAN)]
+    const b = closed ? points[(i + NORMAL_SPAN) % n] : points[Math.min(n - 1, i + NORMAL_SPAN)]
+    const t = unit(sub(b, a))
+    return [-t[1], t[0]]
+  })
+}
+
+const closeRing = (pts: Vec[]): Ring => [...pts.map((p): Pair => [p[0], p[1]]), [pts[0][0], pts[0][1]]]
+
+function shoelace(pts: Vec[]): number {
+  let a = 0
+  for (let i = 0; i < pts.length; i += 1) {
+    const p = pts[i]
+    const q = pts[(i + 1) % pts.length]
+    a += p[0] * q[1] - q[0] * p[1]
+  }
+  return a / 2
+}
+
+function circle(c: Vec, r: number): Polygon {
+  const k = Math.max(16, Math.ceil(Math.PI / Math.acos(Math.max(-1, 1 - ARC_TOLERANCE / Math.max(r, 1e-9)))))
+  const pts: Vec[] = []
+  for (let i = 0; i < k; i += 1) pts.push([c[0] + r * Math.cos((2 * Math.PI * i) / k), c[1] + r * Math.sin((2 * Math.PI * i) / k)])
+  return [closeRing(pts)]
+}
+
+const polyline = (pts: Vec[]): number => pts.slice(1).reduce((s, p, i) => s + Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]), 0)
+
+/** 중심선 양쪽 반 두께 몸통. 윤곽이 제 몸을 가로지르면(심하게 휜 줄기) 토막 네모 + 마디 원으로 메운다 */
+function openBody(points: Vec[], h: number): MultiPolygon {
+  const nv = normals(points, false)
+  const left = points.map((p, i): Vec => [p[0] + nv[i][0] * h, p[1] + nv[i][1] * h])
+  const right = points.map((p, i): Vec => [p[0] - nv[i][0] * h, p[1] - nv[i][1] * h])
+  const outline = [...left, ...right.reverse()]
+  right.reverse()
+  if (Math.abs(shoelace(outline)) >= 0.85 * polyline(points) * 2 * h) return union([closeRing(outline)])
+  const pieces: Polygon[] = []
+  for (let i = 0; i < points.length - 1; i += 1) pieces.push([closeRing([left[i], left[i + 1], right[i + 1], right[i]])])
+  for (let i = 1; i < points.length - 1; i += 1) pieces.push(circle(points[i], h))
+  return union(pieces[0], ...pieces.slice(1))
+}
+
+function openStem(s: OpenStem, all: Stem[], half: Map<number, number>): MultiPolygon {
+  const P = s.points as Vec[]
+  const h = s.thickness / 2
+  const parts: Polygon[] = []
+  const body = openBody(P, h)
+  const ends: [keyof OpenStem['rel'], number, number, number][] = [
+    ['head', 0, 1, s.cap[0]],
+    ['tail', P.length - 1, P.length - 2, s.cap[1]],
+  ]
+  for (const [end, idx, ref, ce] of ends) {
+    const p = P[idx]
+    const u0 = unit(sub(p, P[ref]))
+    const v: Vec = [-u0[1], u0[0]]
+    const target = s.rel[end]
+    let ext: number
+    if (target === null) {
+      // 열린 끝: 잰 끝 내밈, 옆에 닿는 끝이 와 있으면 그 줄기 바깥 가장자리까지
+      ext = ce
+      for (const y of all) {
+        if (y === s || y.closed || y.points.length < 2) continue
+        for (const [e2, i2] of [['head', 0], ['tail', y.points.length - 1]] as const) {
+          if (y.rel[e2] !== s.n) continue
+          const q = y.points[i2] as Vec
+          const yh = y.thickness / 2
+          if (Math.hypot(q[0] - p[0], q[1] - p[1]) <= h + yh + CORNER_SLACK) {
+            const d = (p[0] - q[0]) * u0[0] + (p[1] - q[1]) * u0[1]
+            ext = Math.max(ext, yh - d)
+          }
+        }
+      }
+    } else {
+      // 붙은 끝: 상대 줄기 반 두께만큼(제 반 두께를 넘지 않게) 내밀어 모서리를 채움
+      const th = half.get(target)
+      ext = th === undefined ? h : Math.min(h, th)
+    }
+    if (ext < 1e-3 * h) continue
+    const a: Vec = [p[0] + v[0] * h, p[1] + v[1] * h]
+    const b: Vec = [p[0] - v[0] * h, p[1] - v[1] * h]
+    parts.push([closeRing([a, [a[0] + u0[0] * ext, a[1] + u0[1] * ext], [b[0] + u0[0] * ext, b[1] + u0[1] * ext], b])])
+  }
+  return parts.length ? union(body, ...parts) : body
+}
+
+function ringStem(s: RingStem): MultiPolygon {
+  const P = s.points as Vec[]
+  if (s.ring) {
+    const tx = Math.max(0.001, s.ring.tx)
+    const ty = Math.max(0.001, s.ring.ty)
+    const k = tx / ty
+    const paths = inflatePathsD([P.map(([x, y]) => ({ x, y: y * k }))], tx / 2, JoinType.Round, EndType.Joined, 2, 8, ARC_TOLERANCE)
+    const rings = paths
+      .map((path) => path.map((q): Vec => [q.x, q.y / k]))
+      .filter((r) => r.length >= 3)
+      .sort((a, b) => Math.abs(shoelace(b)) - Math.abs(shoelace(a)))
+    if (!rings.length) return []
+    return union(rings.map(closeRing))
+  }
+  const nv = normals(P, true)
+  const A = P.map((p, i): Vec => [p[0] + nv[i][0] * s.thickness[i] / 2, p[1] + nv[i][1] * s.thickness[i] / 2])
+  const B = P.map((p, i): Vec => [p[0] - nv[i][0] * s.thickness[i] / 2, p[1] - nv[i][1] * s.thickness[i] / 2])
+  return xor(union([closeRing(A)]), union([closeRing(B)]))
+}
+
+/** 줄기 목록을 그린다. 입력은 고치지 않는다 */
+export function drawStems(stems: Stem[]): StemInk {
+  const half = new Map<number, number>()
+  for (const s of stems) {
+    if (s.closed) {
+      const t = [...s.thickness].sort((a, b) => a - b)
+      half.set(s.n, (t.length % 2 ? t[(t.length - 1) / 2] : (t[t.length / 2 - 1] + t[t.length / 2]) / 2) / 2)
+    } else half.set(s.n, s.thickness / 2)
+  }
+  const perStem = new Map<number, MultiPolygon>()
+  for (const s of stems) {
+    if (s.points.length < 2) continue
+    perStem.set(s.n, s.closed ? ringStem(s) : openStem(s, stems, half))
+  }
+  const all = [...perStem.values()].filter((g) => g.length)
+  return { ink: all.length ? union(all[0], ...all.slice(1)) : [], perStem }
+}
