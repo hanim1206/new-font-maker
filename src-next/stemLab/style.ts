@@ -368,7 +368,11 @@ export function roundCorners(ink: MultiPolygon, stems: readonly Stem[], corner: 
   const r = corner * 0.45 * (Number.isFinite(thin) ? thin : 0.06)
   if (r <= 0) return ink
   const paths = ink.flatMap((poly) => poly.map((ring) => ring.slice(0, -1).map(([x, y]) => ({ x, y }))))
-  const shrunk = inflatePathsD(paths, -r, JoinType.Miter, EndType.Polygon, 4, 8, 0.0005)
+  // 먼저 아주 조금 부풀려 둥근 끝 원과 몸통 사이 실금을 메운다: 안 메우면 줄였다 늘릴 때 실금이 턱 · 끊김으로 커졌다
+  // (하니무스 12-15 「둥근 펜에서 닿는 데가 끊겨」)
+  const eps = 0.0015
+  const healed = inflatePathsD(paths, eps, JoinType.Miter, EndType.Polygon, 4, 8, 0.0005)
+  const shrunk = inflatePathsD(healed, -(r + eps), JoinType.Miter, EndType.Polygon, 4, 8, 0.0005)
   const back = inflatePathsD(shrunk, r, JoinType.Round, EndType.Polygon, 2, 8, 0.0005)
   return ringsToMp(back.map((path) => path.map((q): Vec => [q.x, q.y])))
 }

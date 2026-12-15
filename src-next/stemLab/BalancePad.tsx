@@ -121,7 +121,7 @@ export function VowelPad({ beam, gap = 0, two = false, pillar, align, pMax, onCh
     else if (moving === 'bot') b = Math.min(b, pMax - t)
     else if (t + b > pMax) { const k = pMax / (t + b); t *= k; b *= k }
     const p = t + b
-    onChange({ beam: Math.round(Math.max(-BEAM_MAX, Math.min(BEAM_MAX, bm))), gap: Math.round(g), pillar: Math.round(p * 100) / 100, align: p > 0.005 ? Math.round((t - b) / p * 100) / 100 : align })
+    onChange({ beam: Math.round(Math.max(-BEAM_MAX, Math.min(BEAM_MAX, bm)) * 10) / 10, gap: Math.round(g * 10) / 10, pillar: Math.round(p * 100) / 100, align: p > 0.005 ? Math.round((t - b) / p * 100) / 100 : align })
   }
   const pos = (event: ReactPointerEvent<SVGSVGElement>) => {
     // 그림이 상자 안 가운데로 맞춰져(meet) 남는 띠가 있어도 바른 자리로
@@ -140,7 +140,10 @@ export function VowelPad({ beam, gap = 0, two = false, pillar, align, pMax, onCh
     } else if (g === 'up' || g === 'down') {
       // 끄는 보만 움직임: 다른 보는 그대로, 가운데 · 간격을 새로 셈(보가 서로 넘지 않게 최소 간격 8px)
       const other = g === 'up' ? yDown : yUp
-      const y = g === 'up' ? Math.min(sy, other - 8) : Math.max(sy, other + 8)
+      // 패드 안에서만(하니무스 12-15 「아래 보를 화면 밖으로 끌 수 있음」), 가운데가 한도(±BEAM_MAX)를 넘으면 끄는 보를 멈춤(다른 보는 그대로)
+      const lo = Math.max(VT + 4, 2 * (mid - BEAM_MAX * uPx) - other), hi = Math.min(VB - 4, 2 * (mid + BEAM_MAX * uPx) - other)
+      const yc = Math.max(lo, Math.min(hi, sy))
+      const y = g === 'up' ? Math.min(yc, other - 8) : Math.max(yc, other + 8)
       // 걸림은 끄는 보 자기 처음 자리에서만(가운데에 걸면 다른 보가 같이 움직임)
       const home = g === 'up' ? mid - GAP0 / 2 : mid + GAP0 / 2
       const yy = Math.abs(y - home) < 3 ? home : y

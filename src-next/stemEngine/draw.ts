@@ -129,13 +129,18 @@ function openStem(s: OpenStem, all: Stem[], half: Map<number, number>, skip: Rea
     if (round && target === null) {
       // 둥근 끝: 반 두께 원으로 맺는다. 원 가운데 = 내민 끝에서 반 두께 안쪽 → 끝 길이는 뭉툭할 때와 같다
       // (하니무스 12-15 「둥글게 해도 네모일 때와 같은 길이로」). 내밈이 반 두께보다 짧으면 몸통 귀를 원 밖만큼 깎는다
+      // 원은 몸통 위에 앉혀야 한다: 끝 두 점 방향은 끝이 살짝 휘면 옆으로 틀어져 원이 몸통에서 비껴 턱 · 끊김이 생겼다
+      // (하니무스 12-15 「둥근 펜에서 닿는 데가 끊겨」) → 끝에서 반 두께 넘게 떨어진 점까지 본 방향을 쓴다
+      let back = ref
+      while (back > 0 && back < P.length - 1 && Math.hypot(P[back][0] - p[0], P[back][1] - p[1]) < h) back += idx === 0 ? 1 : -1
+      const u1 = unit(sub(p, P[back])), w: Vec = [-u1[1], u1[0]]
       const c = ext - h
-      const o: Vec = [p[0] + u0[0] * c, p[1] + u0[1] * c]
+      const o: Vec = [p[0] + u1[0] * c, p[1] + u1[1] * c]
       if (c < -1e-6) {
         const m = h * 1.02, f = -c + h * 0.02
-        cutters.push(difference([[closeRing([[o[0] + v[0] * m, o[1] + v[1] * m], [o[0] + v[0] * m + u0[0] * f, o[1] + v[1] * m + u0[1] * f], [o[0] - v[0] * m + u0[0] * f, o[1] - v[1] * m + u0[1] * f], [o[0] - v[0] * m, o[1] - v[1] * m]])]], circle(o, h)))
+        cutters.push(difference([[closeRing([[o[0] + w[0] * m, o[1] + w[1] * m], [o[0] + w[0] * m + u1[0] * f, o[1] + w[1] * m + u1[1] * f], [o[0] - w[0] * m + u1[0] * f, o[1] - w[1] * m + u1[1] * f], [o[0] - w[0] * m, o[1] - w[1] * m]])]], circle(o, h)))
       }
-      if (c > 1e-6) parts.push([closeRing([[p[0] + v[0] * h, p[1] + v[1] * h], [o[0] + v[0] * h, o[1] + v[1] * h], [o[0] - v[0] * h, o[1] - v[1] * h], [p[0] - v[0] * h, p[1] - v[1] * h]])])
+      if (c > 1e-6) parts.push([closeRing([[p[0] + w[0] * h, p[1] + w[1] * h], [o[0] + w[0] * h, o[1] + w[1] * h], [o[0] - w[0] * h, o[1] - w[1] * h], [p[0] - w[0] * h, p[1] - w[1] * h]])])
       parts.push(circle(o, h))
       continue
     }

@@ -215,3 +215,9 @@
 /* 막대는 위에서부터 같은 간격으로 붙이고 남는 자리는 아래 빈칸(하니무스 12-15 「간격 벌리는 방법 별로」) */
 .paneBody { justify-content: flex-start; gap: 14px; }
 .paneBody[data-tight] .snapPage { justify-content: flex-start; gap: 14px; }
+/* 보기 아이콘은 미리보기 오른쪽 아래(하니무스 12-15 「우상단 말고 우하단」), 흐린 글자 안내는 왼쪽 아래로 비킴 */
+.viewTools { top: auto; bottom: 6px; flex-direction: column-reverse; }
+.viewTools > .textInput { top: auto; bottom: 0; }
+.previewNote.previewNote { right: auto; left: 10px; }
+/* 문장 보기 글자 크기는 글자 높이(44px)로만: 칸 크기 CSS(width 100%)가 문장 글자에 걸려 브라우저마다 크기가 출렁이지 않게 */
+.lineGlyph > svg { width: auto; height: auto; flex: none; }

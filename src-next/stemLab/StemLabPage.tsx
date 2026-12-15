@@ -17,7 +17,8 @@ import { EDIT_COLOR } from '../editColors'
 import { drawnStem, STEMS, type DrawnStem, type StemKind } from '../strokeLab'
 import { bendStems, densify, type DrawnBends } from '../stemEngine/bend'
 import { keepApart } from '../stemEngine/rules'
-import { minGapCuts, originalTouches, resolveTouches, type Cut, type Front, type TouchMode } from '../stemEngine/touch'
+import { resolveTouches, type Cut, type TouchMode } from '../stemEngine/touch'
+import { jamoGroups, settleGaps, type GapMode } from './spacing'
 import { drawStems } from '../stemEngine/draw'
 import type { Stem } from '../stemEngine/types'
 import { loadAvg, WEIGHTS, type Weight } from './data'
@@ -103,13 +104,19 @@ function inkD(ink: MultiPolygon): string {
   return d
 }
 
-type Look = Pick<GlyphStyle, 'end' | 'rough' | 'bleed' | 'serif' | 'corner'>
-const inkOf = (stems: Stem[], cuts: Cut[] | undefined, gap: number | undefined, look?: Look) => {
+type Look = Pick<GlyphStyle, 'end' | 'rough' | 'bleed' | 'serif' | 'corner'> & { space?: GapMode }
+/** 펜 · 부리 · 모서리 · 질감까지 다 그린 잉크 */
+function finishInk(stems: Stem[], cuts: Cut[] | undefined, gap: number | undefined, look?: Look): MultiPolygon {
   let ink = drawStems(stems, { joins: true, cuts, gap, round: look?.end === 'round' }).ink
   const sf = look ? serifs(stems, look.serif) : []
   if (sf.length && ink.length) ink = union(ink, sf)
   if (look?.corner) ink = roundCorners(ink, stems, look.corner)
   return look && (look.rough || look.bleed) ? textureInk(ink, look.rough, look.bleed) : ink
+}
+/** 틈(흰 선 · 밀어내기)은 맨 마지막 후보정: 자소마다 다 그린 잉크끼리 잰다(spacing.ts) */
+const inkOf = (stems: Stem[], cuts: Cut[] | undefined, gap: number | undefined, look?: Look) => {
+  if (!look?.space || look.space === 'off' || !gap) return finishInk(stems, cuts, gap, look)
+  return settleGaps(jamoGroups(stems).map((g) => finishInk(g, undefined, gap, look)), gap, look.space)
 }
 
 interface Ext { x0: number; y0: number; x1: number; y1: number }
@@ -163,12 +170,12 @@ function gridCells(ink: MultiPolygon, stepU: number): [number, number][] {
   return out
 }
 
-function Glyph({ ink, box, width, height, testId, dots, char, grid }: { ink: MultiPolygon | undefined; box: string; width: number; height: number; testId?: string; dots?: number; char?: string; grid?: { kind: GridKind; k: number } }) {
+function Glyph({ ink, box, width, height, testId, dots, char, grid, fixed }: { ink: MultiPolygon | undefined; box: string; width: number; height: number; testId?: string; dots?: number; char?: string; grid?: { kind: GridKind; k: number }; fixed?: boolean }) {
   const d = useMemo(() => ink ? inkD(ink) : '', [ink])
   const cells = useMemo(() => ink && dots && grid && grid.k > 0 ? gridCells(ink, dots) : [], [ink, dots, grid])
   const pid = useId()
   const [bx, by, bw, bh] = box.split(' ').map(Number)
-  return <svg viewBox={box} width={width} height={height} className={styles.glyph} data-testid={testId} data-empty={!ink || undefined} overflow="visible">
+  return <svg viewBox={box} width={width} height={height} className={styles.glyph} style={fixed ? { width, height } : undefined} data-testid={testId} data-empty={!ink || undefined} overflow="visible">
     {/* 바탕 점 격자(u 눈금, 0에서 시작해 모든 글자가 같은 격자 위) */}
     {dots ? <>
       <defs><pattern id={pid} width={dots} height={dots} patternUnits="userSpaceOnUse"><circle cx={0} cy={0} r={Math.max(3, dots * 0.07)} fill={EDIT_COLOR.editGuide} /><circle cx={dots} cy={0} r={Math.max(3, dots * 0.07)} fill={EDIT_COLOR.editGuide} /><circle cx={0} cy={dots} r={Math.max(3, dots * 0.07)} fill={EDIT_COLOR.editGuide} /><circle cx={dots} cy={dots} r={Math.max(3, dots * 0.07)} fill={EDIT_COLOR.editGuide} /></pattern></defs>
@@ -260,12 +267,10 @@ function thicken(stems: Stem[], k: number): Stem[] {
 }
 
 /** 뼈대 → 굵기 → 휨 → 기본 규칙(닿자 · 홀자 안 넘기, 안 이어진 줄기 안 넘기) → 만날 때 풀기 */
-function makeGlyph(avg: Stem[], bends: DrawnBends, thick: number, gap: number, mode: TouchMode, st: GlyphStyle = PLAIN_STYLE, minGap = 0, front: Front = 'vowel'): { stems: Stem[]; cuts: Cut[] } {
+function makeGlyph(avg: Stem[], bends: DrawnBends, thick: number, gap: number, mode: TouchMode, st: GlyphStyle = PLAIN_STYLE): { stems: Stem[]; cuts: Cut[] } {
   const base = thicken(densify(styleBase(avg, st)), thick)
-  // 원래 디자인 = 이 굵기 평균 뼈대 그대로(꾸밈 · 휨 없음): 흰 선은 여기서 붙은 짝만, 최소 틈은 여기서 떨어진 짝만
-  const ref = densify(avg)
-  const t = resolveTouches(bendStems(base, bends, (own) => keepApart(base, own, gap).stems), gap, mode, front)
-  const out = { stems: t.stems, cuts: [...originalTouches(t.cuts, ref), ...minGapCuts(t.stems, ref, minGap)] }
+  // 자소 사이 틈은 여기서 안 함: 다 그린 뒤 맨 마지막(inkOf · spacing.ts)
+  const out = resolveTouches(bendStems(base, bends, (own) => keepApart(base, own, gap).stems), gap, mode)
   const nibbed = st.nib ? { ...out, stems: nibStems(out.stems, st.nib, st.nibAngle) } : out
   return st.end === 'sharp' ? { ...nibbed, stems: sharpenEnds(nibbed.stems, st.sharp) } : nibbed
 }
@@ -316,15 +321,19 @@ const KNOBS: { id: keyof GlyphStyle; stage: 'tool' | 'form'; label: string; hint
   { id: 'pillarAlign', stage: 'form', label: '기둥 맞춤', hint: '짧은 기둥 맞춤', tid: 'pillar-align', min: -100, max: 100, step: 5, scale: 100, marks: [-100, 100], show: (v) => v <= -0.96 ? '위' : v >= 0.96 ? '아래' : Math.abs(v) < 0.04 ? '가운데' : `${Math.round(v * 100)}`, info: '짧아진 왼 기둥을 위(−100) · 가운데(0) · 아래(100) 중 어디에 맞출지예요. 두 기둥 대비가 0이면 바뀌지 않아요.', sample: '개' },
   { id: 'double', stage: 'form', label: '쌍닿자', hint: '쌍닿자 크기 · ㄲ ㄸ ㅃ ㅆ ㅉ(+ 앞이 큼 · − 뒤가 큼)', tid: 'double', min: -30, max: 30, step: 1, scale: 100, show: (v) => `${Math.round(v * 100) > 0 ? '+' : ''}${Math.round(v * 100)}%`, info: 'ㄲ ㄸ ㅃ ㅆ ㅉ에서 앞(+) · 뒤(−) 닿자 크기 몫을 바꿔요. 묶음 전체 자리는 그대로예요.', sample: '깨' },
 ]
-type Cat = 'pen' | 'ends' | 'brush' | 'split' | 'jong' | 'whole' | 'vowel' | 'cut' | 'set' | 'stem'
+type Cat = 'pen' | 'ends' | 'brush' | 'split' | 'jong' | 'whole' | 'vowel' | 'cut' | 'set' | 'stem' | 'typeset'
 /** 아래 판 왼쪽 세로 분류(하니무스 18:56 「세로로 분류 뎁스, 안으로 그 분류 막대」). 도구 = 붓에 딸린 것, 형태 = 글자 모양 */
-const CATS: { id: Cat; stage: 'tool' | 'form'; label: string; keys?: (keyof GlyphStyle)[] }[] = [
+type Stage = 'form' | 'type' | 'tool'
+const STAGE_NAME: Record<Stage, string> = { form: '형태', type: '조판', tool: '도구' }
+const CATS: { id: Cat; stage: Stage; label: string; keys?: (keyof GlyphStyle)[] }[] = [
   // 도구는 쓰는 순서대로(하니무스 12-15 「의미 있는 순서로」): 펜을 고르고 → 손이 어떻게 움직이나 → 얼마나 눕혀 쓰나 → 굵기 대비 → 종이 · 잉크
   { id: 'pen', stage: 'tool', label: '펜', keys: ['end', 'nib', 'nibAngle', 'sharp', 'corner', 'contrast', 'rough', 'bleed'] },
   { id: 'ends', stage: 'tool', label: '부리', keys: ['serif'] },
   { id: 'brush', stage: 'tool', label: '휨' },
   // 흰 선으로 깎기 = 지우개처럼 쓰는 도구(하니무스 12-15 「형태가 아니라 도구」)
   { id: 'cut', stage: 'tool', label: '틈' },
+  // 그리드 = 도구 맨 끝(하니무스 12-15 「그리드도 도구 쪽, 맨 끝으로」)
+  { id: 'set', stage: 'tool', label: '그리드' },
   // 형태는 자리별로 묶음(하니무스 12-15 「묶을 수 있는 애들은 더 묶어서」): 글자 전체 · 홀자 · 닿자 · 줄기 끝 · 조판
   // 글자 전체 → 닿자 → 홀자 → 받침 → 부리 → 글줄(글자를 읽는 차례, 12-15 안)
   { id: 'whole', stage: 'form', label: '전체', keys: ['width', 'slant'] },
@@ -332,9 +341,10 @@ const CATS: { id: Cat; stage: 'tool' | 'form'; label: string; keys?: (keyof Glyp
   { id: 'split', stage: 'form', label: '자소', keys: ['splitX', 'splitY', 'cho', 'ju', 'jong', 'choX', 'choY', 'waist', 'double'] },
   // 막대 넷은 한 판에 안 들어가 쌍닿자는 따로(판 높이 고정)
   { id: 'vowel', stage: 'form', label: '홀자', keys: ['beam', 'beam2', 'beamGap', 'pillar', 'pillarAlign'] },
-  { id: 'set', stage: 'form', label: '그리드' },
   // 바탕 점 격자(하니무스 12-15 「배경 도트부터」). 나중에 동그라미 · 사선 바탕 + 붙기 세기 막대
   // 글자를 눌렀을 때만 맨 끝에(앞 분류 자리가 밀리지 않게)
+  // 조판 = 형태 다음 무리(하니무스 12-15 「그리드라고 한 거 조판으로, 형태 다음 카테고리로」): 자간 · 줄 높이
+  { id: 'typeset', stage: 'type', label: '조판' },
   { id: 'stem', stage: 'form', label: '줄기' },
 ]
 /** 부리 그림 고르기(하니무스 12-15 「부리도 탭으로 안 해도」): 가로줄기 + 세로줄기 그림, 부리 붙는 자리에 쐐기 */
@@ -352,9 +362,10 @@ const NOTE_INFO: Record<string, { label: string; info: string }> = {
   lead: { label: '줄 높이', info: '줄과 줄 사이 높이예요. 글자 크기의 몇 배인지로 보여요.' },
 }
 
-const TOUCH: { mode: TouchMode; label: string }[] = [
-  { mode: 'keep', label: '끔' },
-  { mode: 'cut', label: '켬' },
+const SPACE: { mode: GapMode; label: string }[] = [
+  { mode: 'off', label: '끔' },
+  { mode: 'cut', label: '흰 선' },
+  { mode: 'push', label: '밀어내기' },
 ]
 
 /** 판에서 글자 하나 고치기: 줄기를 눌러 고르고 끌어 옮긴다, 두께는 막대. 휨 · 규칙은 고친 뼈대 위에 다시 건다 */
@@ -428,11 +439,9 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
   const [source, setSource] = useState<Source>('preset')
   const thick = 100
   const [gapU, setGapU] = useState(20)
-  const [mode, setMode] = useState<TouchMode>('keep')
-  /** 최소 틈(u, 0 = 끔): 원래 떨어진 획이 가까워질 때만 [임시] 처음 20u */
-  const [minGapU, setMinGapU] = useState(20)
-  /** 흰 선에서 앞에 오는(안 깎이는) 쪽 */
-  const [front, setFront] = useState<Front>('vowel')
+  const mode: TouchMode = 'keep'
+  /** 자소 사이 틈 방식(맨 마지막 후보정): 끔 · 흰 선 · 밀어내기 */
+  const [space, setSpace] = useState<GapMode>('off')
   const [avg, setAvg] = useState<Map<string, Stem[]> | null>(null)
   useEffect(() => {
     let live = true
@@ -450,7 +459,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
   const [mineK, setMineK] = useState(1)
   const used = useMemo(() => source === 'mine' ? strengthBends(bends, mineK) : spectrumBends(spec, seed), [source, spec, seed, bends, mineK])
   const [st, setSt] = useState<GlyphStyle>(PLAIN_STYLE)
-  const look = useMemo<Look>(() => ({ end: st.end, rough: st.rough, bleed: st.bleed, serif: st.serif, corner: st.corner }), [st.end, st.rough, st.bleed, st.serif, st.corner])
+  const look = useMemo<Look>(() => ({ end: st.end, rough: st.rough, bleed: st.bleed, serif: st.serif, corner: st.corner, space }), [st.end, st.rough, st.bleed, st.serif, st.corner, space])
   const [view, setView] = useState<'cells' | 'line'>('cells')
   // 조판: 자간(u, 너비를 바꾸면 글자 폭은 저절로 따라감 = 너비 × 1000u + 자간) · 줄 높이(em 몫)
   const [track, setTrack] = useState(0)
@@ -481,8 +490,8 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
     if (!char.trim()) return { char, space: true as const }
     const raw = avg?.get(char)
     const base = raw && applyEdits(raw, effOf(char))
-    return { char, base, made: base && makeGlyph(base, used, thick / 100, gapU / 1000, mode, st, minGapU / 1000, front) }
-  }), [avg, text, used, thick, gapU, mode, effOf, st, minGapU, front])
+    return { char, base, made: base && makeGlyph(base, used, thick / 100, gapU / 1000, mode, st) }
+  }), [avg, text, used, thick, gapU, mode, effOf, st])
   const cells = glyphs.filter((g) => !('space' in g)) as { char: string; base?: Stem[]; made?: { stems: Stem[]; cuts: Cut[] } }[]
   const opened = open ? cells.find((g) => g.char === open) : undefined
   const missing = avg ? cells.filter((g) => !g.made).length : 0
@@ -510,7 +519,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
   const [sel, setSel] = useState<number | null>(null)
   // 한 휠에 형태 무리 → 도구 무리를 잇는다(하니무스 12-15 「형태 · 도구를 탭 말고 내리는 다이얼에」), 줄기는 글자를 눌렀을 때만 맨 끝
   const [catNow, setCat] = useState<Cat>('whole')
-  const cats = [...CATS.filter((c) => c.stage === 'form' && c.id !== 'stem'), ...CATS.filter((c) => c.stage === 'tool'), ...(opened ? CATS.filter((c) => c.id === 'stem') : [])]
+  const cats = [...CATS.filter((c) => c.stage === 'form' && c.id !== 'stem'), ...CATS.filter((c) => c.stage === 'type'), ...CATS.filter((c) => c.stage === 'tool'), ...(opened ? CATS.filter((c) => c.id === 'stem') : [])]
   const cat = cats.some((c) => c.id === catNow) ? catNow : 'whole'
   const stage = CATS.find((c) => c.id === cat)?.stage ?? 'form'
   const openGlyph = (char: string) => { setOpen(char); setSel(null); setCat('stem') }
@@ -525,10 +534,10 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
     return [...DRAW_SAMPLE].flatMap((char) => {
       const raw = avg.get(char)
       if (!raw) return []
-      const m = makeGlyph(raw, bends, thick / 100, gap, mode, st, minGapU / 1000, front)
+      const m = makeGlyph(raw, bends, thick / 100, gap, mode, st)
       return [{ char, ink: inkOf(m.stems, m.cuts, gap, look) }]
     })
-  }, [drawOpen, avg, bends, gap, mode, st, look, minGapU, front])
+  }, [drawOpen, avg, bends, gap, mode, st, look])
   // 범위 띠: 판에 있는 글자 가운데 이 고침이 닿는 글자는 진하게
   const stripChars = useMemo(() => [...new Set(cells.filter((g) => g.made).map((g) => g.char))].slice(0, 9), [cells])
   const openCho = opened ? choOf(opened.char) : null
@@ -548,10 +557,10 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
     const vals = [infoKnob.min / infoKnob.scale, def, infoKnob.max / infoKnob.scale].filter((v, i, all) => all.indexOf(v) === i)
     return vals.map((v) => {
       const s2: GlyphStyle = { ...st, [infoKnob.id]: v, ...(infoKnob.id === 'nibAngle' && !st.nib ? { nib: 0.6 } : {}) }
-      const m = makeGlyph(base, used, thick / 100, gap, mode, s2, minGapU / 1000, front)
-      return { v, def: v === def, ink: inkOf(m.stems, m.cuts, gap, { end: s2.end, rough: s2.rough, bleed: s2.bleed, serif: s2.serif, corner: s2.corner }) }
+      const m = makeGlyph(base, used, thick / 100, gap, mode, s2)
+      return { v, def: v === def, ink: inkOf(m.stems, m.cuts, gap, { end: s2.end, rough: s2.rough, bleed: s2.bleed, serif: s2.serif, corner: s2.corner, space }) }
     })
-  }, [infoKnob, avg, effOf, st, used, gap, mode, minGapU, front])
+  }, [infoKnob, avg, effOf, st, used, gap, mode, space])
   const knobRange = (id: keyof GlyphStyle) => {
     const k = KNOBS.find((x) => x.id === id)!
     const v = st[id] as number
@@ -570,8 +579,9 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
       case 'jong': return knob('jong')
       case 'split': return st.splitX || st.splitY || st.cho !== 1 || st.ju !== 1 || st.jong !== 1 || st.choX || st.choY || st.waist || st.double ? '바뀜' : '그대로'
       case 'ends': return SERIFS.find((e) => e.id === st.serif)?.label ?? ''
-      case 'cut': return [mode === 'cut' && '흰 선', minGapU > 0 && `최소 ${Math.round(minGapU)}u`].filter(Boolean).join(' · ') || '안 함'
-      case 'set': return dots ? `${GRIDS.find((g) => g.id === gridKind)?.label} ${Math.round(dots)}u` : track || lead !== 1.3 ? '바뀜' : '그대로'
+      case 'cut': return space === 'off' ? '안 함' : `${space === 'cut' ? '흰 선' : '밀어내기'} ${Math.round(gapU)}u`
+      case 'set': return dots ? `${GRIDS.find((g) => g.id === gridKind)?.label} ${Math.round(dots)}u` : '없음'
+      case 'typeset': return track || lead !== 1.3 ? '바뀜' : '그대로'
       case 'stem': return opened ? `「${opened.char}」` : ''
       default: return knob(id as keyof GlyphStyle)
     }
@@ -580,18 +590,20 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
   const catInfo = CATS.find((c) => c.id === cat)
   const isDefault = (): boolean => {
     if (cat === 'brush') return source === 'preset' && spec === 0 && seed === 0 && mineK === 1
-    if (cat === 'cut') return mode === 'keep' && gapU === 20 && minGapU === 20 && front === 'vowel'
-    if (cat === 'set') return track === 0 && lead === 1.3 && dots === 0 && dotStep === 50
+    if (cat === 'cut') return space === 'off' && gapU === 20
+    if (cat === 'typeset') return track === 0 && lead === 1.3
+    if (cat === 'set') return dots === 0 && dotStep === 50
     if (cat === 'stem') return Object.keys(ownEdits).length === 0
     return (catInfo?.keys ?? []).every((k) => st[k] === PLAIN_STYLE[k])
   }
   const resetCat = () => {
     if (cat === 'brush') { setSource('preset'); setSpec(0); setSeed(0); setMineK(1); return }
-    if (cat === 'set') { setTrack(0); setLead(1.3); setDots(0); setDotStep(50); setGridKind('square'); setSnap(1); return }
+    if (cat === 'typeset') { setTrack(0); setLead(1.3); return }
+    if (cat === 'set') { setDots(0); setDotStep(50); setGridKind('square'); setSnap(1); return }
     if (cat === 'stem') { clearCurEdits(); setSel(null); return }
     const next = { ...st }
     for (const k of catInfo?.keys ?? []) (next as Record<string, unknown>)[k] = PLAIN_STYLE[k]
-    if (cat === 'cut') { setMode('keep'); setGapU(20); setMinGapU(20); setFront('vowel'); return }
+    if (cat === 'cut') { setSpace('off'); setGapU(20); return }
     setSt(next)
   }
   const pane = (): ReactNode => {
@@ -698,31 +710,21 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
         </div>
       </>
       case 'cut': return <>
-        {/* 두 경우를 나란히: ① 원래 붙은 자소 = 흰 선 ② 굵기 · 레이아웃으로 가까워진 획 = 최소 틈(하니무스 12-15, 안쪽 모서리 파기는 뺌) */}
-        <Field label="붙은 자소 · 흰 선">
-          <ChoiceGroup variant="segment" aria-label="붙은 자소 흰 선">
-            {TOUCH.map((t) => <ChoiceItem key={t.mode} checked={mode === t.mode} onClick={() => setMode(t.mode)} data-testid={`stem-touch-${t.mode}`}>{t.label}</ChoiceItem>)}
-          </ChoiceGroup>
-        </Field>
-        {mode === 'cut' && <ChoiceGroup variant="segment" aria-label="앞에 오는 쪽">
-          <ChoiceItem checked={front === 'vowel'} onClick={() => setFront('vowel')} data-testid="stem-front-vowel">홀자가 앞</ChoiceItem>
-          <ChoiceItem checked={front === 'cons'} onClick={() => setFront('cons')} data-testid="stem-front-cons">닿자가 앞</ChoiceItem>
-        </ChoiceGroup>}
-        {mode === 'cut' && <Field label="흰 선 굵기" value={`${Math.round(gapU)}u`}>
-          <LabRange onActive={setBusy} min={0} max={60} value={gapU} detents={[20]} onValue={setGapU} aria-label="흰 선 굵기" data-testid="stem-gap" />
+        {/* 자소 사이 틈 두 방식(하니무스 12-15): 흰 선 = 뒤에 쓴 자소를 깎음 · 밀어내기 = 뒤에 쓴 자소를 옮겨 빈 공간. 둘 다 맨 마지막 후보정 */}
+        <ChoiceGroup variant="segment" aria-label="자소 사이 틈">
+          {SPACE.map((t) => <ChoiceItem key={t.mode} checked={space === t.mode} onClick={() => setSpace(t.mode)} data-testid={`stem-space-${t.mode}`}>{t.label}</ChoiceItem>)}
+        </ChoiceGroup>
+        {space !== 'off' && <Field label="틈" value={`${Math.round(gapU)}u`}>
+          <LabRange onActive={setBusy} min={0} max={60} value={gapU} detents={[20]} onValue={setGapU} aria-label="틈" data-testid="stem-gap" />
         </Field>}
-        <Field label="가까워진 획 · 최소 틈" value={minGapU > 0 ? `${Math.round(minGapU)}u` : '끔'}>
-          <LabRange onActive={setBusy} min={0} max={60} value={minGapU} detents={[0, 20]} onValue={setMinGapU} aria-label="최소 틈" data-testid="stem-min-gap" />
-        </Field>
       </>
-      case 'set': return <>
-        {/* 자간 · 줄 높이는 문장 보기에서만 먹으니 그때만(칸 보기에선 그리드만) */}
-        {view === 'line' && <><Field as="div" label={noteLabel('track')} value={`${Math.round(track) > 0 ? '+' : ''}${Math.round(track)}u`}>
+      case 'typeset': return <><Field as="div" label={noteLabel('track')} value={`${Math.round(track) > 0 ? '+' : ''}${Math.round(track)}u`}>
           <LabRange onActive={setBusy} min={-100} max={200} value={track} detents={[0]} onValue={setTrack} aria-label="자간" data-testid="stem-track" />
         </Field>
         <Field as="div" label={noteLabel('lead')} value={`${Math.round(lead * 100)}%`}>
           <LabRange onActive={setBusy} min={100} max={200} value={lead * 100} detents={[130, 100, 150, 200]} onValue={(x) => setLead(x / 100)} aria-label="줄 높이" data-testid="stem-lead" />
-        </Field></>}
+        </Field></>
+      case 'set': return <>
         <Field label="그리드">
           <ChoiceGroup variant="segment" aria-label="그리드">
             <ChoiceItem checked={!dots} onClick={() => setDots(0)} data-testid="stem-bg-none">없음</ChoiceItem>
@@ -758,7 +760,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
     }
   }
 
-  return <section className={styles.board} aria-label={stage === 'tool' ? '도구' : '형태'}>
+  return <section className={styles.board} aria-label={STAGE_NAME[stage]}>
     <div className={styles.previewWrap}>
     {/* 보기 조작은 미리보기 모서리 작은 아이콘(하니무스 12-15 「한 줄을 늘 차지할 필요 없다」), 글자 넣기는 누를 때만 펼침 */}
     {!opened && <div className={styles.viewTools} data-testid="stem-view-tools">
@@ -786,7 +788,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
             {glyphs.map((g, at) => 'space' in g
               ? <span key={`s-${at}`} className={styles.lineSpace} />
               : <Pressable key={`${g.char}-${at}`} className={styles.lineGlyph} disabled={!g.made} onClick={() => openGlyph(g.char)} aria-label={g.char}>
-                <Glyph ink={inkOfGlyph.get(g.char)} box={`${(500 - adv / 2).toFixed(1)} ${ext.y0.toFixed(1)} ${adv.toFixed(1)} ${lineH.toFixed(1)}`} width={Math.max(4, LINE * adv / lineH)} height={LINE} dots={dots} grid={gridLook} char={g.char} />
+                <Glyph ink={inkOfGlyph.get(g.char)} box={`${(500 - adv / 2).toFixed(1)} ${ext.y0.toFixed(1)} ${adv.toFixed(1)} ${lineH.toFixed(1)}`} width={Math.max(4, LINE * adv / lineH)} height={LINE} fixed dots={dots} grid={gridLook} char={g.char} />
               </Pressable>)}
           </div>}
       {!opened && missing > 0 && <span className={styles.previewNote}>흐린 {missing}자는 아직 못 그려요</span>}
@@ -798,10 +800,10 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
     </ChoiceGroup>
     <div className={styles.dock}>
       <div className={styles.railCol}>
-        <span className={styles.stageName} data-testid="stem-stage">{stage === 'tool' ? '도구' : '형태'}</span>
+        <span className={styles.stageName} data-testid="stem-stage">{STAGE_NAME[stage]}</span>
         <WheelPicker className={styles.rail} aria-label="분류" data-testid="stem-rail"
-          items={cats.map((c, i) => ({ id: c.id, label: i > 0 && c.stage !== cats[i - 1].stage ? `${c.stage === 'tool' ? '도구' : '형태'} · ${c.label}` : c.label, detail: catDetail(c.id) }))}
-          value={Math.max(0, cats.findIndex((c) => c.id === cat))} onValueChange={(i) => setCat(cats[i].id)} />
+          items={cats.map((c, i) => ({ id: c.id, label: i > 0 && c.stage !== cats[i - 1].stage ? `${STAGE_NAME[c.stage]} · ${c.label}` : c.label, detail: catDetail(c.id) }))}
+          value={Math.max(0, cats.findIndex((c) => c.id === cat))} onValueChange={(i) => { setCat(cats[i].id); if (cats[i].id === 'typeset') setView('line') }} />
       </div>
       <div className={styles.pane} data-testid={`stem-pane-${cat}`}>
         <div className={styles.paneBody} data-top={cat === 'pen' || cat === 'ends' || cat === 'brush' || cat === 'cut' || cat === 'split' || cat === 'vowel' || undefined} data-tight={cat === 'split' || cat === 'pen' || undefined}>{pane()}</div>
