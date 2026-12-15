@@ -135,3 +135,7 @@
 .brushHead > button { margin-block: -6px; }
 /* 문장 보기는 흰 바탕 */
 .line { background: rgb(var(--color-surface)); }
+/* 보기 줄은 낮게(하니무스 12-15 「탭 메뉴 높이 줄여도」) */
+.viewRow input { height: 36px; }
+.viewToggle > * { min-height: 34px; }
+.weights > * { min-height: 34px; }

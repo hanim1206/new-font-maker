@@ -106,8 +106,9 @@ function extentOf(inks: readonly (MultiPolygon | undefined)[]): Ext {
   return { x0, y0, x1, y1 }
 }
 /** 테두리를 담는 정사각 viewBox(가운데 맞춤) */
-function heightBox(e: Ext): string {
-  const side = e.y1 - e.y0
+function heightBox(e: Ext, width: number): string {
+  // 너비 몫만큼 늘어난 폭은 빼고 셈(너비를 바꿔도 글자 크기 그대로), 그 밖에 넘친 잉크(닿자 · 받침 크기 등)는 칸을 넓혀 다 보이게
+  const side = Math.max(e.y1 - e.y0, (e.x1 - e.x0) / Math.max(1, width))
   return `${(510 - side / 2).toFixed(1)} ${e.y0.toFixed(1)} ${side.toFixed(1)} ${side.toFixed(1)}`
 }
 function squareBox(e: Ext): string {
@@ -249,7 +250,7 @@ const KNOBS: { id: keyof GlyphStyle; stage: 'tool' | 'form'; label: string; hint
   { id: 'choY', stage: 'form', label: '닿자 세로', hint: '닿자 세로 자리', tid: 'cho-y', min: -60, max: 60, step: 1, scale: 1, show: (v) => `${Math.round(v) > 0 ? '+' : ''}${Math.round(v)}u`, info: '닿자를 위(−) · 아래(+)로 옮겨요.', sample: '가' },
   { id: 'beam', stage: 'form', label: '보 높이', hint: '보 높이 · ㅏ ㅐ 가운데 가로(− 위 · + 아래)', tid: 'beam', min: -80, max: 80, step: 5, scale: 1, show: (v) => `${Math.round(v) > 0 ? '+' : ''}${Math.round(v)}u`, info: 'ㅏ ㅐ ㅓ처럼 기둥에 붙은 곁줄기 높이를 위(−) · 아래(+)로 옮겨요.', sample: '개' },
   { id: 'pillar', stage: 'form', label: '두 기둥 대비', hint: '두 기둥 높이 대비', tid: 'pillar', min: 0, max: 35, step: 1, scale: 100, show: (v) => `${Math.round(v * 100)}%`, info: 'ㅐ ㅔ처럼 기둥이 둘인 홀자에서 두 기둥의 높이 차이를 키워요(왼 기둥이 짧아져요). 어디에 맞출지는 「기둥 맞춤」에서요.', sample: '개' },
-  { id: 'pillarAlign', stage: 'form', label: '기둥 맞춤', hint: '짧은 기둥 맞춤', tid: 'pillar-align', min: -100, max: 100, step: 5, scale: 100, marks: [-100, 0], show: (v) => v <= -0.96 ? '위' : v >= 0.96 ? '아래' : Math.abs(v) < 0.04 ? '가운데' : `${Math.round(v * 100)}`, info: '짧아진 왼 기둥을 위(−100) · 가운데(0) · 아래(100) 중 어디에 맞출지예요. 두 기둥 대비가 0이면 바뀌지 않아요.', sample: '개' },
+  { id: 'pillarAlign', stage: 'form', label: '기둥 맞춤', hint: '짧은 기둥 맞춤', tid: 'pillar-align', min: -100, max: 100, step: 5, scale: 100, marks: [-100, 100], show: (v) => v <= -0.96 ? '위' : v >= 0.96 ? '아래' : Math.abs(v) < 0.04 ? '가운데' : `${Math.round(v * 100)}`, info: '짧아진 왼 기둥을 위(−100) · 가운데(0) · 아래(100) 중 어디에 맞출지예요. 두 기둥 대비가 0이면 바뀌지 않아요.', sample: '개' },
   { id: 'double', stage: 'form', label: '쌍닿자', hint: '쌍닿자 크기 · ㄲ ㄸ ㅃ ㅆ ㅉ(+ 앞이 큼 · − 뒤가 큼)', tid: 'double', min: -30, max: 30, step: 1, scale: 100, show: (v) => `${Math.round(v * 100) > 0 ? '+' : ''}${Math.round(v * 100)}%`, info: 'ㄲ ㄸ ㅃ ㅆ ㅉ에서 앞(+) · 뒤(−) 닿자 크기 몫을 바꿔요. 묶음 전체 자리는 그대로예요.', sample: '깨' },
 ]
 type Cat = 'pen' | 'brush' | 'balance' | 'place' | 'contrast' | 'texture' | 'whole' | 'vowel' | 'cons' | 'ends' | 'cut' | 'set' | 'stem'
@@ -388,11 +389,11 @@ function Board({ bends, stage }: { bends: DrawnBends; stage: 'tool' | 'form' }) 
   }, [avg, glyphs, gap, look])
   // 판 전체가 한 테두리(한 글자만 넘쳐도 그 글자만 작아 보이지 않게)
   const extNow = useMemo(() => extentOf([...inkOfGlyph.values()]), [inkOfGlyph])
-  const held = useRef({ ext: extNow, adv: 1000 * st.width + track })
-  if (!busy) held.current = { ext: extNow, adv: 1000 * st.width + track }
+  const held = useRef({ ext: extNow, adv: 1000 * st.width + track, w: st.width })
+  if (!busy) held.current = { ext: extNow, adv: 1000 * st.width + track, w: st.width }
   const ext = held.current.ext
   // 너비를 바꿔도 글자 크기는 그대로(하니무스 12-15): 칸 크기는 높이로만 정하고 옆으로 넘친 잉크는 칸 밖으로
-  const gridBox = heightBox(ext)
+  const gridBox = heightBox(ext, held.current.w)
   const LINE = 44
   const lineH = ext.y1 - ext.y0
   const adv = held.current.adv
