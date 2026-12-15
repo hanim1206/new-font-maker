@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
-import { AlignLeft, AlignVerticalJustifyCenter, ArrowLeftRight, ArrowUpDown, ChevronLeft, AlignVerticalJustifyEnd, AlignVerticalJustifyStart, Check, Dices, Info, LayoutGrid, PenLine, RotateCcw, Type } from 'lucide-react'
+import { AlignLeft, AlignVerticalJustifyCenter, ArrowLeftRight, ArrowUpDown, ChevronLeft, AlignVerticalJustifyEnd, Shuffle, AlignVerticalJustifyStart, Check, Dices, Info, LayoutGrid, PenLine, RotateCcw, Type } from 'lucide-react'
 import type { PenPoint } from '../../src/services/penStrokeFit'
 import type { MultiPolygon } from '../../src/services/polygonBoolean'
 import { pointsToSvgD } from '../../src/utils/pathUtils'
@@ -543,6 +543,25 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
       return out
     }
   }, [avg, edits, scope])
+  const randomAll = () => {
+    const r = Math.random
+    const pick = <T,>(xs: readonly T[]) => xs[Math.floor(r() * xs.length)]
+    const next: GlyphStyle = { ...st }
+    for (const k of KNOBS) {
+      if (k.max <= k.min) continue
+      const v = k.min + r() * (k.max - k.min), q = Math.round(v / k.step) * k.step
+      ;(next as unknown as Record<string, number>)[k.id] = q / k.scale
+    }
+    next.splitX = Math.round((r() * 2 - 1) * 100) / 100
+    next.splitY = Math.round((r() * 2 - 1) * 100) / 100
+    next.beam2 = next.beam
+    next.beamGap = Math.round((r() * 2 - 1) * 150)
+    next.serifHead = pick(['none', 'add', 'twist'] as const)
+    next.serifTail = pick(['none', 'add', 'twist'] as const)
+    setSt(next)
+    setSource('preset'); setSpec(Math.round(r() * SPECTRUM_MAX * 100) / 100); setSeed(Math.floor(r() * 1000))
+    setTrack(Math.round(-100 + r() * 300)); setLead(Math.round(100 + r() * 100) / 100)
+  }
   const glyphs = useMemo(() => [...text].map((char) => {
     if (!char.trim()) return { char, space: true as const }
     const raw = avg?.get(char)
@@ -872,11 +891,15 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
       {WEIGHTS.map((w) => <ChoiceItem key={w} checked={weight === w} onClick={() => setWeight(w)} data-testid={`stem-weight-${w}`}>{w}</ChoiceItem>)}
     </ChoiceGroup>
     <div className={styles.dock}>
-      <div className={styles.railCol}>
+      <div className={styles.railCol} data-rand={mid == null ? '' : undefined}>
         {mid == null
-          ? <WheelPicker className={styles.rail} aria-label="분류" data-testid="stem-rail"
-            items={(['form', 'tool', 'type'] as const).map((g) => ({ id: g, label: GROUP_NAME[g], detail: groupDetail(g) }))}
-            value={(['form', 'tool', 'type'] as const).indexOf(group)} onValueChange={(i) => setGroup((['form', 'tool', 'type'] as const)[i] ?? 'form')} />
+          ? <>
+            <WheelPicker className={styles.rail} aria-label="분류" data-testid="stem-rail"
+              items={(['form', 'tool', 'type'] as const).map((g) => ({ id: g, label: GROUP_NAME[g], detail: groupDetail(g) }))}
+              value={(['form', 'tool', 'type'] as const).indexOf(group)} onValueChange={(i) => setGroup((['form', 'tool', 'type'] as const)[i] ?? 'form')} />
+            {/* 완전 랜덤(하니무스 12-15): 형태 · 도구 · 조판 값을 모두 제 범위 안에서 한꺼번에 무작위로. 굵기 · 보기 · 글자는 그대로 */}
+            <Button variant="outline" size="sm" className={styles.randAll} onClick={randomAll} data-testid="stem-random-all"><Shuffle aria-hidden="true" />랜덤</Button>
+          </>
           : <>
             <Button variant="ghost" size="sm" className={styles.back} onClick={() => { if (opened) closeGlyph(); setMid(null) }} data-testid="stem-back"><ChevronLeft aria-hidden="true" />분류</Button>
             {/* 큰 분류 휠과 같은 휠(하니무스 12-15 「여기도 형태 도구 쪽과 같은 UI로」): 중간 무리들 */}

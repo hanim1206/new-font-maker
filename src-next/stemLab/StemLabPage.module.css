@@ -247,3 +247,6 @@
 .paneItem + .paneItem { padding-top: 12px; border-top: 1px solid rgb(var(--color-border)); }
 .paneItemName { font-size: var(--font-12); font-weight: var(--weight-semibold); color: rgb(var(--color-text-3)); }
 .railCol { grid-template-rows: auto minmax(0, 1fr); }
+/* 완전 랜덤 단추: 큰 분류 휠 아래(하니무스 12-15) */
+.railCol[data-rand] { grid-template-rows: minmax(0, 1fr) auto; }
+.randAll { min-height: 44px; gap: 4px; padding-inline: 4px; }
