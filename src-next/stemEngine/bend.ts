@@ -24,7 +24,15 @@ export interface DrawnBend {
   shape?: RelPoint[]
   /** 동그라미: 0–1로 편 닫힌 점 */
   loop?: LoopPoint[]
+  /** 기본 붓 물결 · 흔들림: 줄기 길이와 상관없이 em 기준(같은 간격 · 같은 세기). 있으면 shape 대신 쓴다 */
+  wave?: EmWave
 }
+
+/** 중심선을 따라 잰 거리 s(em)에서 옆 어긋남(em) */
+export type EmWave = (s: number) => number
+
+/** 줄기 끝에서 em 물결을 0으로 줄이는 길이 */
+const WAVE_EDGE = 0.04
 
 export type DrawnBends = Partial<Record<BendKind, DrawnBend>>
 
@@ -98,6 +106,23 @@ function bendAt(line: Vec[], t: number): number {
 /** 이어진 끝 가까이에서 휨을 0으로 부드럽게 줄이는 길이(줄기 길이에 견준 몫) */
 const JOIN_RAMP = 0.25
 const ease = (x: number) => (x >= 1 ? 1 : x <= 0 ? 0 : x * x * (3 - 2 * x))
+
+function waveOpen(points: Vec[], wave: EmWave, mirror: boolean, joined: [boolean, boolean]): Vec[] {
+  const nv = points.map((_, i) => {
+    const a = points[Math.max(0, i - 1)], b = points[Math.min(points.length - 1, i + 1)]
+    const d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
+    return [(b[1] - a[1]) / d, -(b[0] - a[0]) / d] as Vec
+  })
+  const arc = [0]
+  for (let i = 1; i < points.length; i++) arc.push(arc[i - 1] + Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]))
+  const L = arc[arc.length - 1]
+  const edge = (d: number, j: boolean) => ease(d / (j ? Math.max(WAVE_EDGE, JOIN_RAMP * L) : WAVE_EDGE))
+  const sign = mirror ? -1 : 1
+  return points.map((p, i) => {
+    const off = sign * wave(arc[i]) * edge(arc[i], joined[0]) * edge(L - arc[i], joined[1])
+    return [p[0] + nv[i][0] * off, p[1] + nv[i][1] * off]
+  })
+}
 
 function bendOpen(points: Vec[], shape: RelPoint[], mirror: boolean, joined: [boolean, boolean] = [false, false]): Vec[] {
   const a = points[0], b = points[points.length - 1]
@@ -176,8 +201,15 @@ function shiftNear(before: Vec[], after: Vec[], p: Vec): Vec {
  * 휜 줄기에 끝이 닿아 있던 줄기(곁줄기 · 짧은기둥 …)는 제 휨을 입은 뒤, 닿은 자리가 옮겨진 만큼 따라간다:
  * 다른 끝이 열려 있으면 통째로, 두 끝이 다 닿아 있으면 끝마다 따로 옮기고 사이는 고르게 잇는다.
  */
-export function bendStems(stems: readonly Stem[], drawn: DrawnBends): Stem[] {
-  const bent = bendOwn(stems, drawn)
+export function bendStems(stems: readonly Stem[], drawn: DrawnBends, fix?: (own: Stem[]) => Stem[]): Stem[] {
+  const own = bendOwn(stems, drawn)
+  // fix: 제 휨만 입힌 뒤(따라가기 전에) 규칙으로 고칠 자리 — 고친 뒤 따라가야 닿은 끝이 안 떨어진다
+  const bent = fix ? fix(own) : own
+  return follow(stems, bent)
+}
+
+/** 휜 줄기에 끝이 닿아 있던 줄기를 닿은 자리가 옮겨진 만큼 옮긴다 */
+function follow(stems: readonly Stem[], bent: Stem[]): Stem[] {
   const byN = new Map(stems.map((stem, i) => [stem.n, i]))
   return bent.map((stem, i) => {
     if (stem.closed) return stem
@@ -201,19 +233,22 @@ export function bendStems(stems: readonly Stem[], drawn: DrawnBends): Stem[] {
   })
 }
 
-/** 끝이 다른 줄기와 이어져 있나(제가 닿거나, 다른 줄기 끝이 제 끝 바로 옆에 와서 닿은 모서리) */
+/**
+ * 끝이 모서리인가(제 끝과 다른 줄기 끝이 바로 옆에서 만남: ㅁ ㄷ ㄹ 꺾임). 모서리 끝만 휨을 줄인다.
+ * 다른 줄기 몸통에 닿는 끝(ㅅ 내림 머리 · ㅈ 삐침 머리 · ㅏ 곁줄기)은 그리기가 중심선까지만 내미므로 휨을 그대로 둔다.
+ */
 function joinedEnds(stem: OpenStem, stems: readonly Stem[]): [boolean, boolean] {
   const P = stem.points
-  const out: [boolean, boolean] = [stem.rel.head != null, stem.rel.tail != null]
+  const mine = [P[0], P[P.length - 1]]
+  const out: [boolean, boolean] = [false, false]
   const h = stem.thickness / 2
   for (const y of stems) {
     if (y === stem || y.closed) continue
-    for (const [e, i] of [['head', 0], ['tail', y.points.length - 1]] as const) {
-      if (y.rel[e] !== stem.n) continue
-      const q = y.points[i]
-      const reach = h + y.thickness / 2 + 0.01
-      if (Math.hypot(q[0] - P[0][0], q[1] - P[0][1]) <= reach) out[0] = true
-      if (Math.hypot(q[0] - P[P.length - 1][0], q[1] - P[P.length - 1][1]) <= reach) out[1] = true
+    const linked = stem.rel.head === y.n || stem.rel.tail === y.n || y.rel.head === stem.n || y.rel.tail === stem.n
+    if (!linked) continue
+    const reach = h + y.thickness / 2 + 0.01
+    for (const q of [y.points[0], y.points[y.points.length - 1]]) {
+      mine.forEach((p, k) => { if (Math.hypot(q[0] - p[0], q[1] - p[1]) <= reach) out[k] = true })
     }
   }
   return out
@@ -225,14 +260,15 @@ function bendOwn(stems: readonly Stem[], drawn: DrawnBends): Stem[] {
     const bend = drawn[how.kind]
     if (!bend) return stem
     if (stem.closed) return bend.loop ? bendRing(stem, bend.loop) : stem
-    if (!bend.shape) return stem
+    if (!bend.shape && !bend.wave) return stem
     // 긋기 판과 같은 방향(세로 · 대각선은 위 → 아래, 가로는 왼 → 오른)으로 맞춘 뒤 입힌다
     const a = stem.points[0], b = stem.points[stem.points.length - 1]
     const horizontal = how.kind === 'horizontal' || how.kind === 'longHorizontal'
     const flip = horizontal ? b[0] < a[0] : b[1] < a[1]
     const pts = flip ? [...stem.points].reverse() : stem.points
     const j = joinedEnds(stem, stems)
-    const bent = bendOpen(pts, bend.shape, how.mirror === true, flip ? [j[1], j[0]] : j)
+    const ends: [boolean, boolean] = flip ? [j[1], j[0]] : j
+    const bent = bend.wave ? waveOpen(pts, bend.wave, how.mirror === true, ends) : bendOpen(pts, bend.shape!, how.mirror === true, ends)
     return { ...stem, points: flip ? bent.reverse() : bent }
   })
 }

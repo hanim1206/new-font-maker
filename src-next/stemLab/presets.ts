@@ -34,18 +34,29 @@ function noise(seed: number) {
   }
 }
 
-function all(r: (t: number, at: number) => number, k: (a: number) => number): DrawnBends {
+/** em 기준 흔들림: 0.06em마다 마디, 늘 같은 꼴 */
+function noiseEm(seed: number) {
+  const knot = (i: number) => { const x = Math.sin(seed * 12.9898 + i * 78.233) * 43758.5453; return x - Math.floor(x) }
+  return (s: number) => {
+    const x = s / 0.06, i = Math.floor(x), f = x - i
+    const a = knot(i), b = knot(i + 1)
+    return a + (b - a) * (f * f * (3 - 2 * f))
+  }
+}
+
+function all(r: (t: number, at: number) => number, k: (a: number) => number, wave?: (s: number, at: number) => number): DrawnBends {
   const out: DrawnBends = {}
-  KINDS.forEach((kind, at) => { out[kind] = { shape: line((t) => r(t, at)) } })
+  KINDS.forEach((kind, at) => { out[kind] = { shape: line((t) => r(t, at)), ...(wave ? { wave: (s: number) => wave(s, at) } : {}) } })
   out.circle = { loop: loop(k) }
   return out
 }
 
 export const PRESETS: Preset[] = [
   { id: 'straight', label: '곧게', bends: all(() => 0, () => 1) },
-  { id: 'bow', label: '살짝 휨', bends: all((t) => 0.035 * Math.sin(Math.PI * t), (a) => 1 + 0.04 * Math.cos(2 * a)) },
-  { id: 'wave', label: '물결', bends: all((t) => 0.022 * Math.sin(3 * Math.PI * t), (a) => 1 + 0.04 * Math.cos(5 * a)) },
-  { id: 'shaky', label: '흔들림', bends: all((t, at) => 0.03 * (noise(at + 1)(t) - 0.5) * Math.sin(Math.PI * t) * 2, (a) => 1 + 0.06 * (noise(7)(a / (2 * Math.PI)) - 0.5)) },
+  { id: 'bow', label: '살짝 휨', bends: all((t) => 0.035 * Math.sin(Math.PI * t), (a) => 1 + 0.06 * Math.cos(2 * a)) },
+  // 물결 · 흔들림은 em 기준: 한 물결 0.3em, 세기 12u / 흔들림 마디 0.06em, 세기 ±8u — 길든 짧든 같은 꼴
+  { id: 'wave', label: '물결', bends: all((t) => 0.03 * Math.sin(3 * Math.PI * t), (a) => 1 + 0.08 * Math.cos(6 * a), (s) => 0.012 * Math.sin((2 * Math.PI * s) / 0.3)) },
+  { id: 'shaky', label: '흔들림', bends: all((t, at) => 0.03 * (noise(at + 1)(t) - 0.5) * Math.sin(Math.PI * t) * 2, (a) => 1 + 0.06 * Math.sin(3 * a + 1) + 0.05 * Math.sin(7 * a + 2) + 0.03 * Math.sin(11 * a), (s, at) => 0.016 * (noiseEm(at + 1)(s) - 0.5)) },
 ]
 
 /** 붓 미리보기 선(세로 줄기 꼴, 0–1 상자) */

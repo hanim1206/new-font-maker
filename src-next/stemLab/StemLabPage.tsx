@@ -162,7 +162,7 @@ function thicken(stems: Stem[], k: number): Stem[] {
 /** 뼈대 → 굵기 → 휨 → 기본 규칙(닿자 · 홀자 안 넘기, 안 이어진 줄기 안 넘기) → 만날 때 풀기 */
 function makeGlyph(avg: Stem[], bends: DrawnBends, thick: number, gap: number, mode: TouchMode): { stems: Stem[]; cuts: Cut[] } {
   const base = thicken(densify(avg), thick)
-  return resolveTouches(keepApart(base, bendStems(base, bends), gap).stems, gap, mode)
+  return resolveTouches(bendStems(base, bends, (own) => keepApart(base, own, gap).stems), gap, mode)
 }
 
 const TOUCH: { mode: TouchMode; label: string }[] = [

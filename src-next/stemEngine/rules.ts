@@ -13,6 +13,8 @@ import type { Stem } from './types'
 
 /** 휜 뒤에도 남길 틈(em). 20u — 400 굵기 닿자 ↔ 홀자 틈 가운데의 약 절반 [임시] */
 export const GAP_MIN = 0.02
+/** 재는 오차로 보는 몫(em). 3u */
+const SLACK = 0.003
 
 type Vec = [number, number]
 
@@ -50,25 +52,72 @@ export function inkGap(a: Stem, b: Stem): number {
 const linked = (a: Stem, b: Stem) =>
   (!a.closed && (a.rel.head === b.n || a.rel.tail === b.n)) || (!b.closed && (b.rel.head === a.n || b.rel.tail === a.n))
 
-function blend(base: Stem, bent: Stem, k: number): Stem {
-  if (k >= 1) return bent
-  return { ...bent, points: bent.points.map((p, i) => [base.points[i][0] + (p[0] - base.points[i][0]) * k, base.points[i][1] + (p[1] - base.points[i][1]) * k] as Vec) } as Stem
+function blend(base: Stem, bent: Stem, k: number | readonly number[]): Stem {
+  const at = (i: number) => (typeof k === 'number' ? k : k[i])
+  if (typeof k === 'number' ? k >= 1 : k.every((v) => v >= 1)) return bent
+  return { ...bent, points: bent.points.map((p, i) => [base.points[i][0] + (p[0] - base.points[i][0]) * at(i), base.points[i][1] + (p[1] - base.points[i][1]) * at(i)] as Vec) } as Stem
+}
+
+/** 점마다 남은 틈(중심선 거리 − 반 두께 둘) */
+function pointGaps(a: Stem, b: Stem): number[] {
+  const sb = segs(b), h = halfOf(a) + halfOf(b)
+  return (a.points as Vec[]).map((p) => Math.min(...sb.map(([q, r]) => segDist(p, q, r))) - h)
+}
+
+/** 모자란 점 둘레만 휨을 줄이는 몫(가운데 0 → 옆으로 부드럽게 1). 닫힌 고리는 한 바퀴로 잇는다 */
+function localKeep(gaps: number[], need: number, closed: boolean, prev: readonly number[]): number[] {
+  const n = gaps.length, spread = Math.max(3, Math.round(n / 6))
+  const out = [...prev]
+  gaps.forEach((g, i) => {
+    if (g >= need) return
+    for (let d = -spread; d <= spread; d++) {
+      let j = i + d
+      if (closed) j = (j + n) % n
+      else if (j < 0 || j >= n) continue
+      const f = Math.abs(d) / (spread + 1)
+      out[j] = Math.min(out[j], f * f * (3 - 2 * f))
+    }
+  })
+  return out
 }
 
 /**
  * base = 휨 전 뼈대, bent = bendStems 결과(같은 차례 · 같은 점 수). 고친 목록과 고친 줄기 번호를 낸다.
+ * 모자란 자리 둘레만 휨을 줄인다(줄기 끝은 휨에서 안 움직이므로 이음은 그대로). 그래도 모자라면 이어진 묶음째 같은 몫으로 줄인다.
+ * bendStems(base, bends, (own) => keepApart(base, own).stems)처럼 따라가기 전에 부른다.
+ * 뼈대에서 이미 붙어 있던 두 줄기는 더 파고들지만 않게(틈 ≥ 뼈대 틈) 본다 — 물결 · 흔들림이 닿자를 홀자 안으로 밀어 넣지 않게.
  */
 export function keepApart(base: readonly Stem[], bent: readonly Stem[], gapMin = GAP_MIN): { stems: Stem[]; fixed: number[] } {
   const keep = bent.map(() => 1)
+  const local = bent.map((s) => s.points.map(() => 1))
+  const cur = (i: number) => blend(base[i], bent[i], local[i].map((v) => Math.min(v, keep[i])))
   for (let i = 0; i < base.length; i++) for (let j = i + 1; j < base.length; j++) {
     const a0 = base[i], b0 = base[j]
     if (bent[i] === a0 && bent[j] === b0) continue
     if (linked(a0, b0)) continue
     const g0 = inkGap(a0, b0)
-    if (g0 <= 0) continue
-    const need = Math.min(g0, gapMin)
-    const ok = (k: number) => inkGap(blend(a0, bent[i], Math.min(keep[i], k)), blend(b0, bent[j], Math.min(keep[j], k))) >= need - 1e-9
-    if (ok(1)) continue
+    // 이미 붙어 있던 두 줄기는 더 파고들지만 않게(SLACK 만큼은 봐준다)
+    const need = g0 > 0 ? Math.min(g0, gapMin) - SLACK : g0 - SLACK
+    if (inkGap(cur(i), cur(j)) >= need - 1e-9) continue
+    // 1) 홀로 선 줄기는 모자란 자리만
+    // 모자란 자리에서 더 많이 움직인 쪽부터 줄인다(가로줄기 물결이 꼭지를 밀면 가로줄기 쪽만)
+    const moved = (x: number, y: number) => {
+      const g = pointGaps(cur(x), cur(y))
+      let m = 0
+      g.forEach((v, k) => { if (v < need) m = Math.max(m, Math.hypot(cur(x).points[k][0] - base[x].points[k][0], cur(x).points[k][1] - base[x].points[k][1])) })
+      return m
+    }
+    const first = moved(i, j) >= moved(j, i) ? [i, j] : [j, i]
+    for (let pass = 0; pass < 5; pass++) {
+      for (const [x, y] of [[first[0], first[1]], [first[1], first[0]]]) {
+        local[x] = localKeep(pointGaps(cur(x), cur(y)), need, base[x].closed, local[x])
+        if (inkGap(cur(i), cur(j)) >= need - 1e-9) break
+      }
+      if (inkGap(cur(i), cur(j)) >= need - 1e-9) break
+    }
+    if (inkGap(cur(i), cur(j)) >= need - 1e-9) continue
+    // 2) 그래도 모자라면 두 줄기 몫을 같이 줄인다
+    const ok = (k: number) => inkGap(blend(a0, bent[i], local[i].map((v) => Math.min(v, keep[i], k))), blend(b0, bent[j], local[j].map((v) => Math.min(v, keep[j], k)))) >= need - 1e-9
     let lo = 0, hi = 1
     for (let step = 0; step < 10; step++) { const m = (lo + hi) / 2; if (ok(m)) lo = m; else hi = m }
     keep[i] = Math.min(keep[i], lo)
@@ -84,9 +133,10 @@ export function keepApart(base: readonly Stem[], bent: readonly Stem[], gapMin =
   }
   const fixed: number[] = []
   const stems = bent.map((s, i) => {
-    if (keep[i] >= 1) return s
+    const k = local[i].map((v) => Math.min(v, keep[i]))
+    if (k.every((v) => v >= 1)) return s
     fixed.push(s.n)
-    return blend(base[i], s, keep[i])
+    return blend(base[i], s, k)
   })
   return { stems, fixed }
 }
