@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
-import { AlignLeft, AlignVerticalJustifyCenter, ArrowLeftRight, ArrowUpDown, ChevronLeft, AlignVerticalJustifyEnd, Shuffle, AlignVerticalJustifyStart, Check, Copy, Dices, Download, GalleryHorizontalEnd, Info, Star, ThumbsDown, Trash2, Undo2, LayoutGrid, PenLine, RotateCcw, Type } from 'lucide-react'
+import { AlignLeft, AlignVerticalJustifyCenter, ArrowLeftRight, ArrowUpDown, ChevronLeft, AlignVerticalJustifyEnd, Shuffle, AlignVerticalJustifyStart, Check, Copy, Dices, Download, Smartphone, GalleryHorizontalEnd, Info, Star, ThumbsDown, Trash2, Undo2, LayoutGrid, PenLine, RotateCcw, Type } from 'lucide-react'
 import type { PenPoint } from '../../src/services/penStrokeFit'
 import type { MultiPolygon } from '../../src/services/polygonBoolean'
 import { pointsToSvgD } from '../../src/utils/pathUtils'
@@ -684,6 +684,17 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
     }
   }
   const [fontNote, setFontNote] = useState('')
+  // 아이폰 · 아이패드: 설정 프로파일(.mobileconfig)로 싸서 사파리가 열게 함(앱 없이 설치). 아티팩트는 이 파일 종류를 못 내려받아 웹에서만
+  const inArtifact = typeof window !== 'undefined' && !!(window as unknown as { claude?: unknown }).claude
+  const installOnIos = async () => {
+    if (font?.phase !== 'ready') return
+    const { fontProfile } = await import('../stemExport/mobileconfig')
+    const xml = fontProfile({ displayName: `줄기체 ${font.key} ${weight}`, fileName: `Julgi-${font.key}-${weight}.otf`, bytes: font.otf, key: `${font.key}-${weight}` })
+    const url = URL.createObjectURL(new Blob([xml], { type: 'application/x-apple-aspen-config' }))
+    const a = document.createElement('a'); a.href = url; a.download = `Julgi-${font.key}-${weight}.mobileconfig`; a.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 60000)
+    setFontNote('「허용」을 누른 뒤 설정 앱 › 「프로파일 다운로드됨」에서 설치해 주세요.')
+  }
   const saveFont = async (kind: 'otf' | 'ttf') => {
     if (font?.phase !== 'ready') return
     const bytes = kind === 'otf' ? font.otf : font.ttf
@@ -1163,6 +1174,9 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
             <Button onClick={() => void saveFont('otf')} data-testid="stem-font-otf"><Download aria-hidden="true" />OTF</Button>
             <Button variant="outline" onClick={() => void saveFont('ttf')} disabled={!font.ttf} data-testid="stem-font-ttf"><Download aria-hidden="true" />TTF</Button>
           </div>
+          {!inArtifact && <div className={styles.actions}>
+            <Button variant="outline" onClick={() => void installOnIos()} data-testid="stem-font-ios"><Smartphone aria-hidden="true" />아이폰 · 아이패드에 설치</Button>
+          </div>}
           {fontNote && <DialogDescription data-testid="stem-font-note">{fontNote}</DialogDescription>}
         </>}
       </DialogContent>

@@ -52,4 +52,6 @@ export const NON_SCREEN_ROUTES = [
   '/medial-guide-lab',
   // 관리자 화면 접두어(`/admin/*`). 명세 없는 개발용 틀이고, 실험실도 여기(`/admin/labs/<랩>`)에서 연다.
   '/admin',
+  // 줄기 시험판 공개판(숨은 주소, 로그인 없음). 화면은 랩 `/stem-lab`과 같은 것이라 명세를 따로 두지 않는다.
+  '/julgi',
 ] as const

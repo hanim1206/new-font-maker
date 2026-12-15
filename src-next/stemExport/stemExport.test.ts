@@ -142,3 +142,16 @@ describe('화면 = 파일(400, 글자 열둘)', () => {
     }
   }, 120000)
 })
+
+describe('아이폰 설정 프로파일', () => {
+  it('폰트 꾸러미 하나, 바이트가 그대로 돌아온다', async () => {
+    const { fontProfile } = await import('./mobileconfig')
+    const bytes = new Uint8Array([0, 1, 2, 250, 255, 60, 62, 38]).buffer
+    const xml = fontProfile({ displayName: '줄기체 <A&B> 400', fileName: 'Julgi-AB-400.otf', bytes, key: 'AB-400' })
+    expect(xml).toContain('<string>com.apple.font</string>')
+    expect(xml).toContain('줄기체 &lt;A&amp;B&gt; 400')
+    const b64 = xml.match(/<data>([\s\S]*?)<\/data>/)![1].replace(/\s/g, '')
+    expect([...atob(b64)].map((c) => c.charCodeAt(0))).toEqual([0, 1, 2, 250, 255, 60, 62, 38])
+    expect(xml.match(/com\.hangulkangul\.julgi\.AB400/g)?.length).toBe(2)
+  })
+})
