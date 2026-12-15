@@ -8,6 +8,7 @@ import { Button } from '../components/ui/button'
 import { ChoiceGroup, ChoiceItem } from '../components/ui/choice-group'
 import { Input } from '../components/ui/input'
 import { Pressable } from '../components/ui/pressable'
+import { WheelPicker } from '../components/ui/wheel-picker'
 import { Field } from '../components/ui/range'
 import { LabRange } from './LabRange'
 import { EDIT_COLOR } from '../editColors'
@@ -347,6 +348,20 @@ function Board({ bends, stage, onBack, onNext }: { bends: DrawnBends; stage: 'to
       <LabRange min={k.min} max={k.max} step={k.step} value={Math.round(v * k.scale)} onChange={(event) => setSt({ ...st, [id]: Number(event.target.value) / k.scale })} aria-label={k.label} data-testid={`stem-${k.tid}`} />
     </Field>
   }
+  /** 휠 줄 밑 작은 값: 지금 고른 것 */
+  const catDetail = (id: Cat): string => {
+    const knob = (k: keyof GlyphStyle) => KNOBS.find((x) => x.id === k)!.show(st[k] as number)
+    switch (id) {
+      case 'text': return `${weight} · ${view === 'cells' ? '칸' : '문장'}`
+      case 'brush': return source === 'mine' ? '내가 그은' : PRESETS.find((p) => p.id === source)?.label ?? ''
+      case 'end': return ENDS.find((e) => e.id === st.end)?.label ?? ''
+      case 'texture': return `${st.rough}u · ${st.bleed}u`
+      case 'serif': return SERIFS.find((e) => e.id === st.serif)?.label ?? ''
+      case 'touch': return mode === 'cut' ? `깎기 ${gapU}u` : '그대로'
+      case 'stem': return opened ? `「${opened.char}」` : ''
+      default: return knob(id)
+    }
+  }
   const pane = (): ReactNode => {
     switch (cat) {
       case 'text': return <>
@@ -415,9 +430,9 @@ function Board({ bends, stage, onBack, onNext }: { bends: DrawnBends; stage: 'to
       {!opened && missing > 0 && <span className={styles.previewNote}>「없음」 {missing}자 = 통과 글자 823자 밖</span>}
     </div>
     <div className={styles.dock}>
-      <nav className={styles.rail} aria-label={stage === 'tool' ? '도구 분류' : '형태 분류'}>
-        {cats.map((c) => <Button key={c.id} variant="chip" size="chip" aria-pressed={cat === c.id} data-changed={c.keys?.some((k) => st[k] !== PLAIN_STYLE[k]) || undefined} onClick={() => setCat(c.id)} data-testid={`stem-cat-${c.id}`}>{c.label}</Button>)}
-      </nav>
+      <WheelPicker className={styles.rail} aria-label={stage === 'tool' ? '도구 분류' : '형태 분류'} data-testid="stem-rail"
+        items={cats.map((c) => ({ id: c.id, label: c.label, detail: catDetail(c.id) }))}
+        value={Math.max(0, cats.findIndex((c) => c.id === cat))} onValueChange={(i) => setCat(cats[i].id)} />
       <div className={styles.pane} data-testid={`stem-pane-${cat}`}>{pane()}</div>
     </div>
     <div className={styles.actions}>

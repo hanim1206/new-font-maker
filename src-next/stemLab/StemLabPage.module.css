@@ -77,11 +77,8 @@
 .board { display: grid; grid-template-rows: minmax(0, 1fr) auto auto; gap: 8px; min-height: 0; }
 .preview { position: relative; min-height: 0; overflow: auto; border: 1px solid rgb(var(--color-border)); border-radius: var(--radius-lg); background: rgb(var(--color-surface)); padding: 6px; overscroll-behavior: contain; }
 .previewNote { position: absolute; right: 8px; bottom: 6px; font-size: var(--font-11); color: rgb(var(--color-text-4)); background: rgb(var(--color-surface)); padding: 0 4px; border-radius: var(--radius-sm); }
-.dock { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 8px; height: 268px; padding: 8px; border: 1px solid rgb(var(--color-border)); border-radius: var(--radius-lg); background: rgb(var(--color-surface)); }
-.rail { display: grid; align-content: start; gap: 3px; overflow-y: auto; overscroll-behavior: contain; }
-.rail > button { width: 100%; min-width: 0; height: 28px; padding-inline: 4px; justify-content: center; }
-.rail > button[aria-pressed='true'] { background: rgb(var(--color-foreground)); color: rgb(var(--color-surface)); }
-.rail > button[data-changed]:not([aria-pressed='true']) { color: rgb(var(--color-edit-select)); }
+.dock { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 8px; height: 268px; padding: 8px; border: 1px solid rgb(var(--color-border)); border-radius: var(--radius-lg); background: rgb(var(--color-surface)); }
+.rail { min-height: 0; height: 100%; }
 .pane { display: grid; align-content: center; gap: 10px; min-width: 0; padding-inline: 4px; }
 .pane .sources { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .paneNote { color: rgb(var(--color-text-4)); font-size: var(--font-13); text-align: center; }
