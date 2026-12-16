@@ -433,11 +433,6 @@ const NOTE_INFO: Record<string, { label: string; info: string }> = {
   lead: { label: '줄 높이', info: '줄과 줄 사이 높이예요. 글자 크기의 몇 배인지로 보여요.' },
 }
 
-/** 틈(하니무스 12-15 「그렇게 하자」): 하나로 — 켜면 자소끼리는 흰 선, 한 자소 안 떨어진 획끼리는 최소 틈 */
-const SPACE: { mode: GapMode; label: string }[] = [
-  { mode: 'off', label: '끔' },
-  { mode: 'on', label: '켬' },
-]
 
 /** 판에서 글자 하나 고치기: 줄기를 눌러 고르고 끌어 옮긴다, 두께는 막대. 휨 · 규칙은 고친 뼈대 위에 다시 건다 */
 function GlyphEditor({ char, base, made, cuts, gap, look, edits, setEdit, sel, setSel, strip }: {
@@ -961,12 +956,15 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
       case 'gap': return <>
         {/* 틈 하나(하니무스 12-15 「그렇게 하자」): 켜면 자소끼리는 흰 선(필순 뒤가 깎임), 한 자소 안 원래 떨어진 획끼리는 최소 틈. 맨 마지막 후보정 */}
         {/* 옛 풀이: 두 방식(하니무스 12-15): 흰 선 = 뒤에 쓴 자소를 깎음 · 최소 틈 = 획을 짧게 줄여 처음부터 안 겹치게(홀자 기준, 닿자 · 받침이 양보). 둘 다 맨 마지막 후보정 */}
-        <ChoiceGroup variant="segment" aria-label="자소 사이 틈">
-          {SPACE.map((t) => <ChoiceItem key={t.mode} checked={space === t.mode} onClick={() => setSpace(t.mode)} data-testid={`stem-space-${t.mode}`}>{t.label}</ChoiceItem>)}
-        </ChoiceGroup>
-        {space !== 'off' && <Field label="틈" value={`${Math.round(gapPct)}%`}>
-          <LabRange onActive={setBusy} min={0} max={60} value={gapPct} detents={[GAP_PCT0]} onValue={setGapPct} aria-label="틈 (줄기 두께에 대한 몫)" data-testid="stem-gap" />
-        </Field>}
+        <label className={styles.toggleRow}>
+          <span>틈 내기</span>
+          <Switch checked={space !== 'off'} onCheckedChange={(on) => setSpace(on ? 'on' : 'off')} aria-label="틈 켜기" data-testid="stem-space-toggle" />
+        </label>
+        <div className={styles.knobsOff} data-off={space === 'off' || undefined} inert={space === 'off' || undefined}>
+          <Field label="틈" value={`${Math.round(gapPct)}%`}>
+            <LabRange onActive={setBusy} min={0} max={60} value={gapPct} detents={[GAP_PCT0]} onValue={setGapPct} aria-label="틈 (줄기 두께에 대한 몫)" data-testid="stem-gap" />
+          </Field>
+        </div>
       </>
       case 'track': return <Field as="div" label={noteLabel('track')} value={`${Math.round(track) > 0 ? '+' : ''}${Math.round(track)}u`}>
           <LabRange onActive={setBusy} min={-100} max={200} value={track} detents={[0]} onValue={setTrack} aria-label="자간" data-testid="stem-track" />
@@ -975,18 +973,21 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
           <LabRange onActive={setBusy} min={100} max={200} value={lead * 100} detents={[130, 100, 150, 200]} onValue={(x) => setLead(x / 100)} aria-label="줄 높이" data-testid="stem-lead" />
         </Field>
       case 'grid': return <>
-          <ChoiceGroup variant="segment" aria-label="그리드">
-            <ChoiceItem checked={!dots} onClick={() => setDots(0)} data-testid="stem-bg-none">없음</ChoiceItem>
-            {GRIDS.map((g) => <ChoiceItem key={g.id} checked={!!dots && gridKind === g.id} onClick={() => { setGridKind(g.id); setDots(dotStep) }} data-testid={`stem-grid-${g.id}`}>{g.label}</ChoiceItem>)}
+        <label className={styles.toggleRow}>
+          <span>그리드 입히기</span>
+          <Switch checked={!!dots} onCheckedChange={(on) => setDots(on ? dotStep : 0)} aria-label="그리드 켜기" data-testid="stem-grid-toggle" />
+        </label>
+        <div className={styles.knobsOff} data-off={!dots || undefined} inert={!dots || undefined}>
+          <ChoiceGroup variant="segment" aria-label="그리드 꼴">
+            {GRIDS.map((g) => <ChoiceItem key={g.id} checked={gridKind === g.id} onClick={() => setGridKind(g.id)} data-testid={`stem-grid-${g.id}`}>{g.label}</ChoiceItem>)}
           </ChoiceGroup>
-        {!!dots && <>
           <Field as="div" label="칸 크기" value={`${Math.round(dotStep)}u`}>
             <LabRange onActive={setBusy} min={20} max={125} value={dotStep} detents={[50, 25, 100, 125]} onValue={(x) => { setDotStep(x); setDots(x) }} aria-label="칸 크기" data-testid="stem-dot-step" />
           </Field>
           <Field as="div" label="세기" value={`${Math.round(snap * 100)}%`}>
             <LabRange onActive={setBusy} min={0} max={100} value={snap * 100} detents={[0, 50, 100]} onValue={(x) => setSnap(x / 100)} aria-label="그리드 세기" data-testid="stem-snap" />
           </Field>
-        </>}
+        </div>
       </>
       case 'stem': return <>
         {openCho && <Field label="닿자 줄기 범위">
@@ -1067,7 +1068,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
         </div>
         {mids.length > 1
           ? <WheelPicker className={styles.rail} aria-label={`${GROUP_NAME[group]} 무리`} data-testid="stem-mid-rail"
-            items={mids.map((m) => ({ id: m.id, label: m.label, detail: m.id === 'stem' ? (opened ? `「${opened.char}」` : '글자') : m.items.some((x) => !isDefault(x)) ? '바뀜' : '그대로' }))}
+            items={mids.map((m) => ({ id: m.id, label: <span className={styles.midLabel}>{m.label}{m.id !== 'stem' && m.items.some((x) => !isDefault(x)) && <span className={styles.midDot} aria-label="바뀜" />}</span>, detail: m.id === 'stem' && opened ? `「${opened.char}」` : undefined }))}
             value={Math.max(0, mids.findIndex((m) => m.id === mid.id))} onValueChange={(i) => { if (mids[i]) pickMid(mids[i]) }} />
           : <span />}
         {/* 랜덤은 한곳에: 고딕 · 개성 · 뒤로 */}
