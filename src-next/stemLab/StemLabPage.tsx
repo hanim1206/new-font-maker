@@ -7,6 +7,7 @@ import { pointsToSvgD } from '../../src/utils/pathUtils'
 import { Button } from '../components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../components/ui/dialog'
 import { ChoiceGroup, ChoiceItem } from '../components/ui/choice-group'
+import { Switch } from '../components/ui/switch'
 import { Input } from '../components/ui/input'
 import { Pressable } from '../components/ui/pressable'
 import { openGallery, type Mark, type Saved } from './gallery'
@@ -915,12 +916,12 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
       </>
       case 'texture': return <>{knobRange('rough')}{knobRange('bleed')}</>
       case 'filter': return <>
-        {/* 필터 = 다 그리고 틈까지 낸 뒤 맨 마지막에 얹음(하니무스 12-15 「망점은 질감 말고 마지막에 필터로」) */}
-        <ChoiceGroup variant="segment" aria-label="필터">
-          <ChoiceItem checked={!st.ht} onClick={() => setSt({ ...st, ht: 0 })} data-testid="stem-ht-off">없음</ChoiceItem>
-          <ChoiceItem checked={!!st.ht} onClick={() => setSt({ ...st, ht: 1 })} data-testid="stem-ht-on">망점</ChoiceItem>
-        </ChoiceGroup>
-        {!!st.ht && <>{knobRange('htSize')}{knobRange('htStep')}{knobRange('htAngle')}</>}
+        {/* 필터 = 다 그리고 틈까지 낸 뒤 맨 마지막에 얹음. 켬 · 끔 토글, 꺼져도 막대는 보이되 못 만짐(하니무스 12-16 댓글) */}
+        <label className={styles.toggleRow}>
+          <span>망점</span>
+          <Switch checked={!!st.ht} onCheckedChange={(on) => setSt({ ...st, ht: on ? 1 : 0 })} aria-label="망점 켜기" data-testid="stem-ht-toggle" />
+        </label>
+        <div className={styles.knobsOff} data-off={!st.ht || undefined} inert={!st.ht || undefined}>{knobRange('htSize')}{knobRange('htStep')}{knobRange('htAngle')}</div>
       </>
       case 'whole': return <>{knobRange('width')}{knobRange('slant')}{knobRange('waist')}</>
       // 나눔 = 몫 나누기끼리: 닿자 · 홀자 · 받침 나눔 패드 + 쌍닿자 앞뒤 몫

@@ -296,3 +296,9 @@
 .paneBody :global([data-slot=field]) > span:first-child { height: 20px; align-items: center; line-height: 20px; }
 .paneBody :global([data-slot=field]) > span:first-child output { font-size: var(--font-14); line-height: 20px; }
 .paneBody .infoBtn { height: 20px; min-height: 0; }
+
+/* 켬 · 끔 토글 줄(필터 등): 이름 왼쪽 · 스위치 오른쪽 */
+.toggleRow { display: flex; align-items: center; justify-content: space-between; min-height: 44px; gap: 12px; }
+/* 꺼진 효과의 막대: 보이되 흐리게 · 못 만짐 */
+.knobsOff { display: contents; }
+.knobsOff[data-off] > * { opacity: 0.4; }
