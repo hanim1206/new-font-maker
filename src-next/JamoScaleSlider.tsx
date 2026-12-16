@@ -11,9 +11,7 @@ const KEY_STEP = .02
  * 조그다 — 끄는 만큼 바뀌고, 손을 떼면 손잡이가 가운데로 돌아온다. 끌었다 놓은 한 번이 되돌리기 한 번이다.
  * 숫자는 요청이 아니라 실제로 커진 배율이다(`onChange`가 돌려준다) — 글자 칸에 막혀 덜 커지면 그만큼만 보인다.
  */
-export function JamoScaleSlider({ disabled, onStart, onChange, onCommit, onCancel, label = '자소 크기' }: {
-  /** 화면 읽기용 이름. 다른 크기(시험판 글자 크기)에 쓸 때만 바꾼다. */
-  label?: string
+export function JamoScaleSlider({ disabled, onStart, onChange, onCommit, onCancel }: {
   disabled: boolean
   onStart: () => void
   onChange: (factor: number) => number
@@ -72,7 +70,7 @@ export function JamoScaleSlider({ disabled, onStart, onChange, onCommit, onCance
       className={styles.track}
       role="slider"
       tabIndex={disabled ? -1 : 0}
-      aria-label={label}
+      aria-label="자소 크기"
       aria-orientation="vertical"
       aria-disabled={disabled}
       aria-valuemin={Math.round(factorOf(-1) * 100)}

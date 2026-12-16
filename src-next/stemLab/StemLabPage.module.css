@@ -422,3 +422,38 @@
 .pane { padding-left: 6px; }
 .pane::before { left: -8px; }
 .dock[data-nomid] { grid-template-columns: 50px minmax(0, 1fr); }
+/* 문장 보기: 글자를 누르면 그 글자 고치기, 입력 칸은 「문장 고치기」로 켠 동안만 손을 받음 */
+.lineInput { pointer-events: none; }
+.lineGlyph { cursor: pointer; }
+.sideRail > .viewTools > :first-child { margin-top: auto; }
+.sideRail > .viewTools > button[aria-pressed=true] { background: rgb(var(--color-foreground)); }
+/* 글자 크기 세로 막대: 자리 = 크기 */
+.sizeTrack { position: relative; flex: 1; width: 32px; touch-action: none; cursor: pointer; }
+.sizeTrack::before { content: ''; position: absolute; left: 15px; top: 12px; bottom: 12px; width: 2px; border-radius: var(--radius-full); background: rgb(var(--color-border)); }
+.sizeKnob { position: absolute; left: 7px; width: 18px; height: 18px; margin-bottom: -9px; box-sizing: border-box; border: 2px solid rgb(var(--color-foreground)); border-radius: var(--radius-full); background: rgb(var(--color-foreground)); pointer-events: none; }
+.sizeKnob[data-held] { background: rgb(var(--color-surface)); }
+/* 랜덤 · 뒤로 = 미리보기 왼쪽 위 세로로, 그 아래 글자 크기 막대. 위 여백이 없어진 만큼 조작부를 키움(하니무스 12-16) */
+.newBar { flex-direction: column; align-items: stretch; width: 36px; }
+.newBar .randAll { flex-direction: column; width: 36px; padding-inline: 0; gap: 0; font-size: var(--font-10); line-height: 1; }
+.preview[data-view] { padding-top: 8px; padding-bottom: 8px; }
+.preview[data-view=line] { padding-left: 48px; }
+.sizeBar { left: 8px; top: 90px; bottom: 6px; }
+.dock { position: relative; height: 396px; }
+.randMenu { top: 6px; left: 48px; }
+/* 개발 단추 넷 = 메뉴 줄 아래 */
+.markBar { left: 8px; bottom: 8px; gap: 0; padding: 2px; }
+.markBar > button { width: 31px; height: 31px; min-width: 0; min-height: 0; }
+.markBar > button svg { width: 15px; height: 15px; }
+/* 큰 분류 = 아래 가로 줄(알약), 개발 단추 넷은 그 오른쪽. 조작부는 둘째 줄 | 조작판 두 칸 */
+.gnbRow { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.gnbRow .bigCol { flex-direction: row; gap: 2px; padding: 3px; border: 1px solid rgb(var(--color-border)); border-radius: var(--radius-full); background: rgb(var(--color-surface)); box-shadow: var(--shadow-md); }
+.gnbRow .bigBtn { width: 42px; min-height: 40px; height: 40px; border-radius: var(--radius-full); }
+.gnbRow .bigBtn[data-font] { margin-top: 0; }
+.gnbRow .markBar { position: static; flex: none; }
+.dock { grid-template-columns: 84px minmax(0, 1fr); height: 356px; }
+.navCol { grid-template-columns: minmax(0, 1fr); }
+.dock[data-nomid] { grid-template-columns: minmax(0, 1fr); gap: 0; }
+.dock[data-nomid] .navCol { display: none; }
+.dock[data-nomid] .pane { padding-left: 4px; }
+.dock[data-nomid] .pane::before { display: none; }
+.lineCaret { margin-inline: -1px; }

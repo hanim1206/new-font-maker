@@ -48,5 +48,9 @@
 .tickLabel { position: absolute; top: calc(50% + 5px); transform: translateX(-50%); font-size: var(--font-10); line-height: 14px; color: rgb(var(--color-text-3)); pointer-events: none; white-space: nowrap; }
 .tickLabel[data-at=start] { transform: none; margin-left: 13px; }
 .tickLabel[data-at=end] { transform: translateX(-100%); margin-left: -13px; }
-.knob { position: absolute; top: 50%; z-index: 1; width: 18px; height: 18px; margin: -9px 0 0 -9px; border: 2px solid rgb(var(--color-foreground)); border-radius: var(--radius-full); background: rgb(var(--color-foreground)); pointer-events: none; box-sizing: border-box; }
-.knob[data-held] { background: rgb(var(--color-surface)); }
+.knob { position: absolute; top: calc(50% - 15px); z-index: 1; width: 18px; height: 24px; margin-left: -9px; pointer-events: none; }
+.knob svg { display: block; fill: rgb(var(--color-foreground)); stroke: rgb(var(--color-foreground)); }
+.knob[data-held] svg { fill: rgb(var(--color-surface)); }
+/* 끌기는 .wrap이 받음(기본 막대는 키보드 · 화면 읽기용으로만) */
+.wrap { touch-action: none; cursor: pointer; }
+.range { pointer-events: none; }
