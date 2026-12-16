@@ -513,6 +513,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
   const [caret, setCaret] = useState(9999)
   const caretTo = useRef<(x: number, y: number) => void>(() => {})
   const [lineW, setLineW] = useState(0)
+  const previewRef = useRef<HTMLDivElement>(null)
   const [lineMaxH, setLineMaxH] = useState(0)
   /** 키패드는 완료(엔터) · 「다 됐어요」 단추로만 닫음. 다른 곳을 눌러 포커스가 빠지면 되돌림 */
   const wantClose = useRef(false)
@@ -1205,7 +1206,8 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
         </div>
       </>}
     </>}
-    <div className={styles.preview} data-view={opened ? undefined : view}>
+    {!opened && <ScrollMark target={previewRef} />}
+    <div ref={previewRef} className={styles.preview} data-view={opened ? undefined : view}>
 
       {opened?.base && opened.made
         ? <GlyphEditor key={opened.char} char={opened.char} base={opened.base} made={opened.made.stems} cuts={opened.made.cuts} gap={gapU / 1000} look={look}
@@ -1245,7 +1247,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
     <div className={styles.dock} data-testid="stem-dock">
       <div className={styles.navCol}>
         {/* 둘째 줄 맨 위 = 큰 분류 이름(하니무스 12-16) */}
-        <strong className={styles.navTitle} data-testid="stem-nav-title">{fontPane ? '받기' : GROUP_NAME[group]}</strong>
+        <strong className={styles.navTitle} data-testid="stem-nav-title">{fontPane ? <Download aria-hidden="true" /> : GROUP_ICON[group]}{fontPane ? '받기' : GROUP_NAME[group]}</strong>
         {/* 둘째 줄은 늘 있음: 무리가 하나뿐이어도(조판 · 받기) 이름 한 줄로 같은 꼴(하니무스 12-16) */}
         {fontPane ? <div className={styles.midRail} data-testid="stem-mid-rail"><div className={styles.midRow} data-on><span className={styles.midLabel}>폰트 파일</span></div></div>
           : mids.length > 0
@@ -1391,6 +1393,27 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
       </DialogContent>}
     </Dialog>
   </section>
+}
+
+/** 미리보기 스크롤 표시(하니무스 12-16 「기본 스크롤바 말고 까만 막대, 스크롤될 땐 늘 보이게」): 넘칠 때만 그림, 그릴 때마다 다시 잼 */
+function ScrollMark({ target }: { target: React.RefObject<HTMLDivElement | null> }) {
+  const [at, setAt] = useState<{ top: number; size: number } | null>(null)
+  useEffect(() => {
+    const el = target.current
+    if (!el) return
+    const read = () => {
+      const next = el.scrollHeight > el.clientHeight + 1 ? { top: el.scrollTop / el.scrollHeight, size: el.clientHeight / el.scrollHeight } : null
+      setAt((old) => (old?.top === next?.top && old?.size === next?.size ? old : next))
+    }
+    read()
+    const ro = new ResizeObserver(read)
+    ro.observe(el)
+    for (const child of Array.from(el.children)) ro.observe(child)
+    el.addEventListener('scroll', read, { passive: true })
+    return () => { ro.disconnect(); el.removeEventListener('scroll', read) }
+  })
+  if (!at) return null
+  return <span className={styles.scrollMark} aria-hidden="true"><span style={{ top: `${at.top * 100}%`, height: `${at.size * 100}%` }} /></span>
 }
 
 export function StemLabPage() {

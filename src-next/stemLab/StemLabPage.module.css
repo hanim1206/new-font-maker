@@ -540,3 +540,10 @@
 /* 미리보기 왼쪽 띠(랜덤 · 뒤로 · 글자 크기 막대)에서 시작한 손길은 미리보기를 스크롤하지 않음(하니무스 12-16) */
 .previewWrap::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; z-index: 1; width: 48px; touch-action: none; }
 .newBar, .newBar button, .sizeBar { touch-action: none; }
+/* 미리보기 스크롤 표시: 기본 스크롤바는 숨기고 오른쪽에 까만 막대(넘칠 때 늘 보임) */
+.preview { scrollbar-width: none; }
+.preview::-webkit-scrollbar { display: none; }
+.scrollMark { position: absolute; top: 12px; right: 4px; bottom: 12px; z-index: 2; width: 4px; border-radius: var(--radius-full); background: rgb(var(--color-surface-3)); pointer-events: none; }
+.scrollMark > span { position: absolute; left: 0; width: 100%; min-height: 16px; border-radius: var(--radius-full); background: rgb(var(--color-foreground)); }
+.navTitle { gap: 5px; padding-left: 8px; font-size: var(--font-13); color: rgb(var(--color-text-2)); }
+.navTitle svg { flex: none; width: 15px; height: 15px; }
