@@ -517,3 +517,8 @@
 /* 패드는 조금 작게(제목 줄만큼), 조작부 아래는 커진 큰 분류 줄만큼 비움 */
 .padBlock svg { max-width: 190px; }
 .dock { height: 448px; padding-bottom: 68px; }
+/* 조작판 제목 줄: 왼쪽 둘째 줄 이름, 오른쪽 처음으로(또는 켬 · 끔 토글) */
+.paneHead { justify-content: space-between; height: 34px; min-height: 34px; }
+.paneHead strong { position: static; width: auto; height: auto; overflow: hidden; clip-path: none; font-size: var(--font-15); font-weight: 700; color: rgb(var(--color-foreground)); }
+.paneBody { padding-top: 6px; }
+.dock { height: 456px; }

@@ -513,10 +513,11 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
   const [caret, setCaret] = useState(9999)
   const caretTo = useRef<(x: number, y: number) => void>(() => {})
   const [lineW, setLineW] = useState(0)
+  const [lineMaxH, setLineMaxH] = useState(0)
   /** 키패드는 완료(엔터) · 「다 됐어요」 단추로만 닫음. 다른 곳을 눌러 포커스가 빠지면 되돌림 */
   const wantClose = useRef(false)
   const lineRef = useCallback((el: HTMLDivElement | null) => {
-    if (el) { const ro = new ResizeObserver(() => setLineW(el.clientWidth)); ro.observe(el) }
+    if (el) { const box = el.parentElement ?? el, ro = new ResizeObserver(() => { setLineW(el.clientWidth); setLineMaxH(box.clientHeight - 16) }); ro.observe(el); ro.observe(box) }
     // 입력 중 글자를 눌러도 키패드가 안 닫히게 touchend를 막고 직접 커서를 옮김(아이폰)
     el?.addEventListener('touchend', (event) => { if (el.dataset.typing === undefined) return; event.preventDefault(); const t = event.changedTouches[0]; if (t) caretTo.current(t.clientX, t.clientY) }, { passive: false })
   }, [])
@@ -883,7 +884,8 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
   const lineH = ext.y1 - ext.y0
   const adv = held.current.adv
   // 글자 높이 = 한 줄에 lineCols자가 꽉 차는 크기(줄 폭을 아직 못 쟀으면 44px)
-  const LINE = lineW > 0 ? Math.max(8, Math.floor(((lineW - 13) / lineCols) * (lineH / adv) * 100) / 100) : 44
+  // 큰 단계(1 · 2자)는 미리보기 높이도 넘지 않게(글자가 아래로 잘리지 않게)
+  const LINE = lineW > 0 ? Math.max(8, Math.min(lineMaxH > 40 ? lineMaxH : Infinity, Math.floor(((lineW - 13) / lineCols) * (lineH / adv) * 100) / 100)) : 44
   const lineGap = Math.max(0, LINE * (1000 * lead / lineH) - LINE)
 
   const [sel, setSel] = useState<number | null>(null)
@@ -1039,10 +1041,6 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
       case 'texture': return <>{knobRange('rough')}{knobRange('bleed')}</>
       case 'filter': return <>
         {/* 필터 = 다 그리고 틈까지 낸 뒤 맨 마지막에 얹음. 켬 · 끔 토글, 꺼져도 막대는 보이되 못 만짐(하니무스 12-16 댓글) */}
-        <label className={styles.toggleRow}>
-          <span>망점</span>
-          <Switch checked={!!st.ht} onCheckedChange={(on) => setSt({ ...st, ht: on ? 1 : 0 })} aria-label="망점 켜기" data-testid="stem-ht-toggle" />
-        </label>
         <div className={styles.knobsOff} data-off={!st.ht || undefined} inert={!st.ht || undefined}>{knobRange('htSize')}{knobRange('htStep')}{knobRange('htAngle')}</div>
       </>
       // 굵기(100~900)는 미리보기 아래 줄에서 이 판 맨 위 막대로(하니무스 12-16 「너비 위에」). 100씩 걸림
@@ -1100,10 +1098,6 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
       case 'gap': return <>
         {/* 틈 하나(하니무스 12-15 「그렇게 하자」): 켜면 자소끼리는 흰 선(필순 뒤가 깎임), 한 자소 안 원래 떨어진 획끼리는 최소 틈. 맨 마지막 후보정 */}
         {/* 옛 풀이: 두 방식(하니무스 12-15): 흰 선 = 뒤에 쓴 자소를 깎음 · 최소 틈 = 획을 짧게 줄여 처음부터 안 겹치게(홀자 기준, 닿자 · 받침이 양보). 둘 다 맨 마지막 후보정 */}
-        <label className={styles.toggleRow}>
-          <span>틈 내기</span>
-          <Switch checked={space !== 'off'} onCheckedChange={(on) => setSpace(on ? 'on' : 'off')} aria-label="틈 켜기" data-testid="stem-space-toggle" />
-        </label>
         <div className={styles.knobsOff} data-off={space === 'off' || undefined} inert={space === 'off' || undefined}>
           <Field label="틈" value={knobIcon('gap', gapPct, `${Math.round(gapPct)}%`)}>
             <LabRange onActive={setBusy} min={0} max={60} value={gapPct} labels={{ [GAP_PCT0]: `${GAP_PCT0}%` }} detents={[GAP_PCT0]} onValue={setGapPct} aria-label="틈 (줄기 두께에 대한 몫)" data-testid="stem-gap" />
@@ -1117,10 +1111,6 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
           <LabRange onActive={setBusy} min={100} max={200} value={lead * 100} labels={{ 130: '130%' }} detents={[130, 100, 150, 200]} onValue={(x) => setLead(x / 100)} aria-label="줄 높이" data-testid="stem-lead" />
         </Field>
       case 'grid': return <>
-        <label className={styles.toggleRow}>
-          <span>그리드 입히기</span>
-          <Switch checked={!!dots} onCheckedChange={(on) => setDots(on ? dotStep : 0)} aria-label="그리드 켜기" data-testid="stem-grid-toggle" />
-        </label>
         <div className={styles.knobsOff} data-off={!dots || undefined} inert={!dots || undefined}>
           <ChoiceGroup variant="segment" aria-label="그리드 꼴">
             {GRIDS.map((g) => <ChoiceItem key={g.id} checked={gridKind === g.id} onClick={() => setGridKind(g.id)} data-testid={`stem-grid-${g.id}`}>{g.label}</ChoiceItem>)}
@@ -1270,8 +1260,12 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
         </div>
       </div> :       <div className={styles.pane} data-testid={`stem-pane-${mid.id}`}>
         <div className={styles.paneHead}>
-          <strong data-testid="stem-crumb">{mids.length > 1 ? `${GROUP_NAME[group]} › ` : ''}{mid.id === 'stem' && opened ? `「${opened.char}」 줄기` : mid.label}</strong>
-          <Button variant="outline" size="icon" className={styles.reset} disabled={mid.items.every((x) => isDefault(x))} onClick={resetMid} aria-label="처음으로" data-testid="stem-cat-reset"><RotateCcw aria-hidden="true" /></Button>
+          <strong data-testid="stem-crumb">{mid.id === 'filter' ? '망점' : mid.id === 'stem' && opened ? `「${opened.char}」 줄기` : mid.label}</strong>
+          {/* 켬 · 끔이 있는 판(필터 · 틈 · 그리드)은 처음으로 대신 토글을 제목 줄에(하니무스 12-16) */}
+          {mid.id === 'filter' ? <Switch checked={!!st.ht} onCheckedChange={(on) => setSt({ ...st, ht: on ? 1 : 0 })} aria-label="망점 켜기" data-testid="stem-ht-toggle" />
+            : mid.id === 'gap' ? <Switch checked={space !== 'off'} onCheckedChange={(on) => setSpace(on ? 'on' : 'off')} aria-label="틈 켜기" data-testid="stem-space-toggle" />
+            : mid.id === 'grid' ? <Switch checked={!!dots} onCheckedChange={(on) => setDots(on ? dotStep : 0)} aria-label="그리드 켜기" data-testid="stem-grid-toggle" />
+            : <Button variant="outline" size="icon" className={styles.reset} disabled={mid.items.every((x) => isDefault(x))} onClick={resetMid} aria-label="처음으로" data-testid="stem-cat-reset"><RotateCcw aria-hidden="true" /></Button>}
         </div>
         {/* 무리를 바꾸면 판 내용이 차분하게 나타남(하니무스 12-16 「조금 느리게 · 차분하게」) */}
         <div key={mid.id} className={styles.paneBody} data-testid="stem-pane-body">{panelOf(mid.id)}</div>
