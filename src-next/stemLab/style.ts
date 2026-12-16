@@ -502,12 +502,17 @@ export function serifs(stems: readonly Stem[], head: SerifMode, tail: SerifMode,
       const e: Vec = [P[i][0] + d[0] * cap, P[i][1] + d[1] * cap]
       const at = (along: number, across: number): Vec => [e[0] + d[0] * along + n[0] * across, e[1] + d[1] * along + n[1] * across]
       if (mode === 'add') {
-        const W = w * (0.5 + 0.3 * size), L = w * (0.2 + 0.3 * len), B = w * (0.3 + 0.8 * len)
+        // 판 + 받침 쐐기가 짧은 줄기(짧은기둥 등)보다 길면 줄기 건너편으로 삐져나와 옆 자소에 흰 선을 끌어옴(하니무스 12-16 「록 받침 ㄱ 뭉개짐」)
+        // → 줄기 길이의 60% 안으로 줄임
+        const room = 0.6 * lenOfPts(P)
+        let L = w * (0.2 + 0.3 * len), B = w * (0.3 + 0.8 * len)
+        if (L + B > room) { const k = Math.max(0, room) / (L + B); L *= k; B *= k }
+        const W = w * (0.5 + 0.3 * size)
         ring([at(0, W), at(0, -W), at(-L, -W), at(-L, W)])
         ring([at(-L, W), at(-L - B, w / 2), at(-L, w / 2)])
         ring([at(-L, -W), at(-L - B, -w / 2), at(-L, -w / 2)])
       } else {
-        const H = w * (0.12 + 0.5 * size), L = w * (0.6 + 1.0 * len)
+        const H = w * (0.12 + 0.5 * size), L = Math.min(w * (0.6 + 1.0 * len), 0.6 * lenOfPts(P))
         ring([at(-L, w / 2), at(0.05 * w, w / 2 + H), at(0.12 * w, w / 2), at(0, -w / 2), at(-0.5 * w, -w / 2)])
       }
     }
@@ -951,3 +956,6 @@ export function keepPoke(stems: readonly Stem[], orig: readonly Stem[]): Stem[] 
     return { ...s, points: P }
   })
 }
+
+
+function lenOfPts(P: readonly Vec[]): number { let L = 0; for (let i = 1; i < P.length; i++) L += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); return L }
