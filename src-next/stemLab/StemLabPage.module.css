@@ -551,3 +551,4 @@
 .navTitle { font-size: var(--font-14); font-weight: 700; color: rgb(var(--color-foreground)); }
 .midRow { font-weight: 500; color: rgb(var(--color-text-5)); }
 .midRow[data-on] { font-weight: 700; color: rgb(var(--color-foreground)); }
+.scrollMark { overflow: hidden; }

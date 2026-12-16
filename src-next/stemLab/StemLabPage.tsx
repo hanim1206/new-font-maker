@@ -360,7 +360,7 @@ const KNOBS: { id: keyof GlyphStyle; stage: 'tool' | 'form'; label: string; hint
   { id: 'end', stage: 'tool', label: '맺음', hint: '맺음 · 획 끝', tid: 'end', min: 0, max: 0, step: 1, scale: 1, show: String },
   { id: 'slant', stage: 'form', label: '기울기', hint: '글자를 눕힘', tid: 'slant', min: -15, max: 15, step: 1, scale: 1, show: (v) => `${Math.round(v)}°`, info: '붓을 눕혀 쓰듯 글자 전체를 오른쪽(+) · 왼쪽(−)으로 기울여요. 줄기 두께는 그대로예요.', sample: '한' },
   { id: 'width', stage: 'form', label: '너비', hint: '너비(장평)', tid: 'width', min: 75, max: 125, step: 1, scale: 100, marks: [85, 115], show: (v) => `${Math.round(v * 100)}%`, info: '글자를 옆으로 늘이거나 줄여요(장평). 문장 보기에선 글자 폭도 같이 바뀌어요.', sample: '한' },
-  { id: 'waist', stage: 'form', label: '무게 중심', hint: '무게 중심(− 위 · + 아래)', tid: 'waist', min: -60, max: 60, step: 1, scale: 1, show: (v) => `${Math.round(v) > 0 ? '+' : ''}${Math.round(v)}u`, info: '글자 키는 그대로 두고 허리선만 위(−) · 아래(+)로 옮겨요. 곁줄기 · 보와 닿자 밑이 같이 움직여요.', sample: '한' },
+  { id: 'waist', stage: 'form', label: '무게 중심', hint: '무게 중심(− 아래 · + 위)', tid: 'waist', min: -60, max: 60, step: 1, scale: -1, show: (v) => `${Math.round(-v) > 0 ? '+' : ''}${Math.round(-v)}u`, info: '글자 키는 그대로 두고 허리선만 아래(−) · 위(+)로 옮겨요. 곁줄기 · 보와 닿자 밑이 같이 움직여요.', sample: '한' },
   { id: 'contrast', stage: 'tool', label: '획 대비', hint: '획 대비 · 가로 가늘게 세로 굵게', tid: 'contrast', min: 0, max: 100, step: 5, scale: 100, show: (v) => `${Math.round(v * 100)}%`, info: '가로 줄기는 가늘게, 세로 줄기는 굵게 해요. 붓을 쓰는 방향과 상관없는 대비예요.', sample: '한' },
   { id: 'nib', stage: 'tool', label: '납작함', hint: '촉 납작함', tid: 'nib', min: 0, max: 80, step: 5, scale: 100, marks: [60], show: (v) => `${Math.round(v * 100)}%`, info: '촉이 납작할수록, 줄기가 가는 방향에 따라 두께 차이가 커져요. 0이면 어느 방향이든 같은 두께예요.', sample: '한' },
   { id: 'nibFollow', stage: 'tool', label: '따라 돎', hint: '촉이 획 방향을 따라 돎', tid: 'nib-follow', min: 0, max: 100, step: 5, scale: 100, marks: [20, 100], show: (v) => `${Math.round(v * 100)}%`, info: '0이면 촉을 늘 같은 각으로 쥐고, 100이면 획이 꺾이는 만큼 촉도 같이 돌아요. 납작함이 있어야 보여요.', sample: '를' },
@@ -875,7 +875,8 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
   // 조금 넘치는 잉크는 칸 밖으로 보이게 둠(overflow visible)
   const extNow = useMemo(() => boardExt(st.width, st.slant), [st.width, st.slant])
   const held = useRef({ ext: extNow, adv: 1000 * st.width + track, w: st.width })
-  if (!busy) held.current = { ext: extNow, adv: 1000 * st.width + track, w: st.width }
+  // 문장 보기는 한 줄 글자 수에 맞춰 크기를 셈하니 끄는 동안에도 바로 맞춤(하니무스 12-16 「너비 끝까지 끌면 놓을 때 크기가 튕김」). 칸 보기만 끄는 동안 묶어 둠
+  if (!busy || view === 'line') held.current = { ext: extNow, adv: 1000 * st.width + track, w: st.width }
   const ext = held.current.ext
   // 너비를 바꿔도 글자 크기는 그대로(하니무스 12-15): 칸 크기는 높이로만 정하고 옆으로 넘친 잉크는 칸 밖으로
   // 칸 보기: 너비 · 기울기로 넓어진 잉크도 칸 안에 다 들게(하니무스 12-15 「카드 밖으로 삐쳐 나옴」). 넘칠 때만 작아지고, 끄는 동안에도 바로 맞춤
@@ -1402,7 +1403,9 @@ function ScrollMark({ target }: { target: React.RefObject<HTMLDivElement | null>
     const el = target.current
     if (!el) return
     const read = () => {
-      const next = el.scrollHeight > el.clientHeight + 1 ? { top: el.scrollTop / el.scrollHeight, size: el.clientHeight / el.scrollHeight } : null
+      // 끝에서 튕길 때(scrollTop이 범위를 벗어남)도 막대는 길 안에만
+      const size = el.clientHeight / el.scrollHeight
+      const next = el.scrollHeight > el.clientHeight + 1 ? { top: Math.min(1 - size, Math.max(0, el.scrollTop / el.scrollHeight)), size } : null
       setAt((old) => (old?.top === next?.top && old?.size === next?.size ? old : next))
     }
     read()
