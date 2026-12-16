@@ -337,3 +337,12 @@
 @keyframes stemCaret { 50% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .lineCaret { animation: none; } }
 .preview[data-view] { padding-bottom: 46px; }
+/* 새로 만들기 묶음(다른 문장 · 랜덤 고딕 · 랜덤 개성 · 뒤로) = 미리보기 왼쪽 위 한 줄, 글 · 칸은 그 아래에서 시작 */
+.newBar { position: absolute; top: 6px; left: 6px; z-index: 2; display: flex; align-items: center; gap: 4px; }
+.newBar > button { background: rgb(var(--color-surface)); }
+.newBar .randAll { min-height: 36px; height: 36px; padding-inline: 8px; gap: 4px; font-size: var(--font-13); }
+.newBar .randAll svg { width: 14px; height: 14px; }
+.preview[data-view] { padding-top: 46px; }
+.navCol { grid-template-rows: minmax(0, 1fr); }
+.preview[data-view='cells'] .grid { grid-template-columns: repeat(5, 1fr); }
+.preview[data-view='cells'] .cell > svg { width: 100%; height: 100%; }

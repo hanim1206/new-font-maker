@@ -1045,8 +1045,13 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
         <Button variant={starred === 'ugly' ? 'default' : 'outline'} size="icon" onClick={() => saveNow('ugly')} aria-label="구림으로 저장" data-testid="stem-save-ugly">{starred === 'ugly' ? <Check aria-hidden="true" /> : <ThumbsDown aria-hidden="true" />}</Button>
         <Button variant="outline" size="icon" onClick={() => setShelf(true)} aria-label="전시 보기" data-testid="stem-shelf-open"><LayoutList aria-hidden="true" /></Button>
     </div>
-      {/* 다른 문장 주사위: 문장 보기에서만, 미리보기 맨 앞 왼쪽 위(하니무스 12-16) */}
-      {view === 'line' && <Button variant="outline" size="icon" className={styles.textDice} onClick={() => setText(rollSentence(avg ? (c) => avg.has(c) : undefined))} aria-label="다른 문장" data-testid="stem-text-dice"><Dices aria-hidden="true" /></Button>}
+      {/* 새로 만들기 묶음 = 미리보기 왼쪽 위 한 줄(하니무스 12-16): 다른 문장(문장 보기에서만) · 랜덤 고딕 · 랜덤 개성, 끝에 뒤로 */}
+      <div className={styles.newBar} data-testid="stem-new-bar">
+        {view === 'line' && <Button variant="outline" size="icon" onClick={() => setText(rollSentence(avg ? (c) => avg.has(c) : undefined))} aria-label="다른 문장" data-testid="stem-text-dice"><Dices aria-hidden="true" /></Button>}
+        <Button variant="outline" size="sm" className={styles.randAll} onClick={() => randomAll('gothic')} aria-label="랜덤 고딕" data-testid="stem-random-gothic"><Shuffle aria-hidden="true" />고딕</Button>
+        <Button variant="outline" size="sm" className={styles.randAll} onClick={() => randomAll('char')} aria-label="랜덤 개성" data-testid="stem-random-all"><Shuffle aria-hidden="true" />개성</Button>
+        <Button variant="outline" size="icon" onClick={randomBack} disabled={!randHist.length} aria-label="랜덤 뒤로" data-testid="stem-random-back"><Undo2 aria-hidden="true" /></Button>
+      </div>
     </>}
     <div className={styles.preview} data-view={opened ? undefined : view}>
 
@@ -1064,7 +1069,6 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
             </Pressable>)}
           </div>
           : <div className={styles.line} data-testid="stem-line" aria-busy={!avg} data-typing={typing || undefined} style={{ rowGap: lineGap }}>
-            <span className={styles.lineLead} aria-hidden="true" />
             {glyphs.map((g, at) => 'space' in g
               ? <span key={`s-${at}`} className={styles.lineSpace} />
               : <span key={`${g.char}-${at}`} className={styles.lineGlyph} data-missing={!g.made || undefined}>
@@ -1100,12 +1104,6 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
             </Pressable>)}
           </div>
           : <span />}
-        {/* 랜덤은 한곳에: 고딕 · 개성 · 뒤로 */}
-        <div className={styles.randRow}>
-          <Button variant="outline" size="sm" className={styles.randAll} onClick={() => randomAll('gothic')} aria-label="랜덤 고딕" data-testid="stem-random-gothic"><Shuffle aria-hidden="true" />고딕</Button>
-          <Button variant="outline" size="sm" className={styles.randAll} onClick={() => randomAll('char')} aria-label="랜덤 개성" data-testid="stem-random-all"><Shuffle aria-hidden="true" />개성</Button>
-          <Button variant="outline" size="sm" className={styles.randAll} onClick={randomBack} disabled={!randHist.length} aria-label="랜덤 뒤로" data-testid="stem-random-back"><Undo2 aria-hidden="true" /></Button>
-        </div>
       </div>
       <div className={styles.pane} data-testid={`stem-pane-${mid.id}`}>
         <div className={styles.paneHead}>
