@@ -522,3 +522,5 @@
 .paneHead strong { position: static; width: auto; height: auto; overflow: hidden; clip-path: none; font-size: var(--font-15); font-weight: 700; color: rgb(var(--color-foreground)); }
 .paneBody { padding-top: 6px; }
 .dock { height: 456px; }
+/* 큰 분류 줄: 테두리 없이 면 + 그림자(뒤 조작부 테두리와 겹쳐 보이지 않게) */
+.gnbRow .bigCol { border: 0; background: rgb(var(--color-surface-3)); box-shadow: var(--shadow-lg, var(--shadow-md)); }
