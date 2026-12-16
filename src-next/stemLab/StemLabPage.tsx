@@ -1,4 +1,4 @@
-import { Fragment, memo, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { Fragment, memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { AlignLeft, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, Shuffle, AlignVerticalJustifyStart, Check, Copy, Dices, Download, Smartphone, Info, ThumbsUp, ThumbsDown, Trash2, Undo2, LayoutGrid, LayoutList, PenLine, PenTool, RotateCcw, Shapes, Sparkles, Type } from 'lucide-react'
 import type { PenPoint } from '../../src/services/penStrokeFit'
@@ -491,6 +491,14 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
   const [drawOpen, setDrawOpen] = useState(false)
   const [typing, setTyping] = useState(false)
   const typingOff = useRef(0)
+  // 입력 중 주사위: 눌러도 키패드가 안 닫히게(하니무스 12-16, 아이폰). 아이폰은 touchend 기본 동작을 막아야 포커스가 안 옮겨 가고, 혹시 풀려도 입력 칸을 다시 잡음
+  const lineInputRef = useRef<HTMLTextAreaElement>(null)
+  const rollRef = useRef(() => {})
+  const rollText = () => rollRef.current()
+  const diceRef = useCallback((el: HTMLButtonElement | null) => {
+    if (!el) return
+    el.addEventListener('touchend', (event) => { event.preventDefault(); rollRef.current() }, { passive: false })
+  }, [])
   // 바탕 점 격자: 0 = 없음, 아니면 점 사이 u
   const [dots, setDots] = useState(0)
   const [dotStep, setDotStep] = useState(50)
@@ -804,6 +812,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
     step()
   }, [job, chars, open])
   useEffect(() => { const w = work.current; return () => { cancelAnimationFrame(w.raf); w.raf = 0 } }, [])
+  rollRef.current = () => { window.clearTimeout(typingOff.current); setText(rollSentence(avg ? (c) => avg.has(c) : undefined)); const el = lineInputRef.current; if (el && document.activeElement !== el) el.focus({ preventScroll: true }) }
   const glyphs = useMemo(() => [...text].map((char) => {
     if (!char.trim()) return { char, space: true as const }
     const d = drawn.get(char)
@@ -1000,7 +1009,13 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
         </label>
         <div className={styles.knobsOff} data-off={!st.ht || undefined} inert={!st.ht || undefined}>{knobRange('htSize')}{knobRange('htStep')}{knobRange('htAngle')}</div>
       </>
-      case 'whole': return <>{knobRange('width')}{knobRange('slant')}{knobRange('waist')}</>
+      // 굵기(100~900)는 미리보기 아래 줄에서 이 판 맨 위 막대로(하니무스 12-16 「너비 위에」). 100씩 걸림
+      case 'whole': return <>
+        <Field as="div" label="굵기" value={String(weight)}>
+          <LabRange onActive={setBusy} min={100} max={900} value={weight} detents={[...WEIGHTS]} labels={{}} onValue={(x) => { const w = Math.round(x / 100) * 100 as Weight; if (w !== weight && WEIGHTS.includes(w)) setWeight(w) }} aria-label="굵기" data-testid="stem-weight" />
+        </Field>
+        {knobRange('width')}{knobRange('slant')}{knobRange('waist')}
+      </>
       // 나눔 = 몫 나누기끼리: 닿자 · 홀자 · 받침 나눔 패드 + 쌍닿자 앞뒤 몫
       case 'split': return <>
         <BalancePad x={st.splitX} y={st.splitY} onActive={setBusy} onChange={(x, y) => setSt({ ...st, splitX: x, splitY: y })} />
@@ -1105,7 +1120,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
     {!opened && <div ref={railRef} className={styles.sideRail} data-cols={railCols} data-testid="stem-side-rail">
       <div className={styles.viewTools} data-testid="stem-view-tools">
         {/* 다른 문장 주사위 = 문장을 눌러 입력 중일 때만, 보기 단추 바로 위(하니무스 12-16). 눌러도 입력이 안 풀리게 포커스는 그대로 */}
-        {view === 'line' && typing && <Button variant="outline" size="icon" onPointerDown={(event) => event.preventDefault()} onClick={() => setText(rollSentence(avg ? (c) => avg.has(c) : undefined))} aria-label="다른 문장" data-testid="stem-text-dice"><Dices aria-hidden="true" /></Button>}
+        {view === 'line' && typing && <Button ref={diceRef} variant="outline" size="icon" onPointerDown={(event) => event.preventDefault()} onMouseDown={(event) => event.preventDefault()} onClick={rollText} aria-label="다른 문장" data-testid="stem-text-dice"><Dices aria-hidden="true" /></Button>}
         <Button variant="outline" size="icon" onClick={() => setView(view === 'cells' ? 'line' : 'cells')} aria-label={view === 'cells' ? '문장으로 보기' : '칸으로 보기'} data-testid={view === 'cells' ? 'stem-view-line' : 'stem-view-cells'}>{view === 'cells' ? <AlignLeft aria-hidden="true" /> : <LayoutGrid aria-hidden="true" />}</Button>
       </div>
     </div>}
@@ -1158,7 +1173,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
               </span>)}
             {typing && <span className={styles.lineCaret} style={{ height: LINE }} aria-hidden="true" />}
             {/* 문장 보기 = 글을 눌러 그 자리에서 바로 입력(하니무스 12-16 「텍스트 인풋 따로 받지 말고 그 안에서」). 투명한 입력 칸이 글 위를 덮고, 보이는 건 엔진이 그린 글자 */}
-            <textarea className={styles.lineInput} value={text} aria-label="글자 넣기" data-testid="stem-text" enterKeyHint="done" autoCapitalize="off" autoCorrect="off" spellCheck={false}
+            <textarea ref={lineInputRef} className={styles.lineInput} value={text} aria-label="글자 넣기" data-testid="stem-text" enterKeyHint="done" autoCapitalize="off" autoCorrect="off" spellCheck={false}
               onFocus={(event) => { window.clearTimeout(typingOff.current); setTyping(true); const n = event.target.value.length; event.target.setSelectionRange(n, n) }} onBlur={() => { typingOff.current = window.setTimeout(() => setTyping(false), 150) }}
               onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur() } }}
               onChange={(event) => { const t = event.target.value.replace(/\n/g, ' '); if (t.trimStart().startsWith('{') && loadSnapshot(t)) { event.target.blur(); return } setText(t) }} />
@@ -1166,10 +1181,6 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
       {!opened && missing > 0 && <span className={styles.previewNote}>흐린 {missing}자는 아직 못 그려요</span>}
     </div>
     </div>
-    {/* 굵기는 미리보기와 아래 조작 판 사이에 따로, 낮게(하니무스 12-15) */}
-    <ChoiceGroup variant="segment" aria-label="평균 글자 굵기" className={styles.weights} data-testid="stem-viewbar">
-      {WEIGHTS.map((w) => <ChoiceItem key={w} checked={weight === w} onClick={() => setWeight(w)} data-testid={`stem-weight-${w}`}>{w}</ChoiceItem>)}
-    </ChoiceGroup>
     {/* 묶음 트리(하니무스 12-16 「추천으로 ㄱ」, board/lab/줄기시험판-묶음-트리.md): 늘 세 줄 — 큰 분류 줄 · 무리 휠 · 손잡이 판. 줄의 뜻이 안 바뀌고 한 무리가 한 화면 */}
     <div className={styles.dock} data-testid="stem-dock">
       <div className={styles.navCol}>
