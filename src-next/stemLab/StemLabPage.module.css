@@ -355,3 +355,8 @@
 .markBar { background: rgb(var(--color-foreground)); }
 .markBar > button, .markBar > button:hover { color: rgb(var(--color-surface)); background: transparent; }
 .markBar > button[data-variant=default] { background: rgb(var(--color-primary)); }
+/* 폰트 받기 창: 진행 막대 · 파일 이름 칸(하니무스 12-16) */
+.fontBar { height: 8px; border-radius: 999px; background: rgb(var(--color-border)); overflow: hidden; }
+.fontBar > span { display: block; height: 100%; background: rgb(var(--color-primary)); transition: width .2s ease-out; }
+.fontFileInput.fontFileInput { width: 100%; height: 44px; }
+@media (prefers-reduced-motion: reduce) { .fontBar > span { transition: none; } }

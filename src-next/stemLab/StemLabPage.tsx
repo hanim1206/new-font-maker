@@ -658,9 +658,21 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
     return () => ro.disconnect()
   })
   const [font, setFont] = useState<FontJob | null>(null)
+  // 만드는 중 창을 닫으면 「취소할까요?」(하니무스 12-16), 예면 멈추고 닫음
+  const fontAbort = useRef<AbortController | null>(null)
+  const [askCancel, setAskCancel] = useState(false)
+  // 파일 이름: 기본값을 채워 두고 바꿀 수 있게(하니무스 12-16). 확장자는 받을 때 붙임
+  const [fontFile, setFontFile] = useState('')
+  const fileBase = () => {
+    const clean = fontFile.replace(/\.(otf|ttf|mobileconfig)$/i, '').replace(/[\\/:*?"<>|]/g, '').trim()
+    return clean || (font && font.phase !== 'make' ? `Julgi-${font.key}-${weight}` : 'Julgi')
+  }
+  const closeFont = () => { fontAbort.current?.abort(); fontAbort.current = null; setAskCancel(false); setFont(null) }
   const makeFont = async () => {
     if (!avg || font?.phase === 'make') return
     const key = (() => { let h = 0; for (const c of snapshot()) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h.toString(36).slice(-4).toUpperCase() })()
+    const ctrl = new AbortController(); fontAbort.current = ctrl
+    setAskCancel(false)
     setFont({ phase: 'make', done: 0, total: avg.size, key })
     try {
       const { exportStemFont } = await import('../stemExport/exportFont')
@@ -669,10 +681,16 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
         familyName: `줄기체 ${key}`, asciiFamilyName: `Julgi ${key}`, ttf: true,
         inkFor: (char, raw) => { const base = applyEdits(raw, effOf(char)); const m = makeGlyph(base, used, thick / 100, gap, mode, st); return inkOf(m.stems, m.cuts, gap, look, base) },
         onProgress: (done, total) => setFont((f) => f && f.phase === 'make' && f.key === key ? { ...f, done, total } : f),
+        signal: ctrl.signal,
       })
+      if (ctrl.signal.aborted) return
       if (!r.otf.bytes) throw new Error(r.otf.error ?? '폰트를 만들지 못했어요.')
+      fontAbort.current = null; setAskCancel(false)
+      setFontFile(`Julgi-${key}-${weight}`)
       setFont({ phase: 'ready', key, made: r.made, failed: r.failed.length, otf: r.otf.bytes, ttf: r.ttf })
     } catch (error) {
+      if (ctrl.signal.aborted) return
+      fontAbort.current = null; setAskCancel(false)
       setFont({ phase: 'error', key, message: error instanceof Error ? error.message : String(error) })
     }
   }
@@ -682,9 +700,9 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
   const installOnIos = async () => {
     if (font?.phase !== 'ready') return
     const { fontProfile } = await import('../stemExport/mobileconfig')
-    const xml = fontProfile({ displayName: `줄기체 ${font.key} ${weight}`, fileName: `Julgi-${font.key}-${weight}.otf`, bytes: font.otf, key: `${font.key}-${weight}` })
+    const xml = fontProfile({ displayName: `줄기체 ${font.key} ${weight}`, fileName: `${fileBase()}.otf`, bytes: font.otf, key: `${font.key}-${weight}` })
     const url = URL.createObjectURL(new Blob([xml], { type: 'application/x-apple-aspen-config' }))
-    const a = document.createElement('a'); a.href = url; a.download = `Julgi-${font.key}-${weight}.mobileconfig`; a.click()
+    const a = document.createElement('a'); a.href = url; a.download = `${fileBase()}.mobileconfig`; a.click()
     window.setTimeout(() => URL.revokeObjectURL(url), 60000)
     setFontNote('「허용」을 누른 뒤 설정 앱 › 「프로파일 다운로드됨」에서 설치해 주세요.')
   }
@@ -692,7 +710,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
     if (font?.phase !== 'ready') return
     const bytes = kind === 'otf' ? font.otf : font.ttf
     if (!bytes) return
-    const filename = `Julgi-${font.key}-${weight}.${kind}`
+    const filename = `${fileBase()}.${kind}`
     setFontNote('')
     const claude = (window as unknown as { claude?: { use(name: string): Promise<unknown> } }).claude
     const downloads = claude ? await claude.use('downloads').catch(() => null) as { save(r: { filename: string; data: Blob }): Promise<unknown> } | null : null
@@ -1124,13 +1142,28 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
           </div>} />
       </DialogContent>
     </Dialog>
-    <Dialog open={!!font} onOpenChange={(o) => { if (!o && font?.phase !== 'make') setFont(null) }}>
+    <Dialog open={!!font} onOpenChange={(o) => { if (o) return; if (font?.phase === 'make') setAskCancel(true); else closeFont() }}>
       <DialogContent className={styles.shelfDialog} data-testid="stem-font-dialog">
         <DialogTitle>폰트 파일 받기</DialogTitle>
-        {font?.phase === 'make' && <DialogDescription>만드는 중 {font.done} / {font.total}자</DialogDescription>}
+        {font?.phase === 'make' && <>
+          <DialogDescription>만드는 중 {font.done} / {font.total}자</DialogDescription>
+          <div className={styles.fontBar} role="progressbar" aria-label="폰트 만드는 중" aria-valuemin={0} aria-valuemax={font.total} aria-valuenow={font.done} data-testid="stem-font-progress">
+            <span style={{ width: `${font.total ? Math.round((font.done / font.total) * 100) : 0}%` }} />
+          </div>
+          {askCancel && <>
+            <DialogDescription data-testid="stem-font-ask-cancel">폰트 파일 받기를 취소할까요?</DialogDescription>
+            <div className={styles.actions}>
+              <Button variant="outline" onClick={closeFont} data-testid="stem-font-cancel-yes">취소하고 나가기</Button>
+              <Button onClick={() => setAskCancel(false)} data-testid="stem-font-cancel-no">계속 만들기</Button>
+            </div>
+          </>}
+        </>}
         {font?.phase === 'error' && <DialogDescription>만들지 못했어요: {font.message}</DialogDescription>}
         {font?.phase === 'ready' && <>
           <DialogDescription>줄기체 {font.key} · {weight} · {font.made}자{font.failed ? ` (실패 ${font.failed}자)` : ''}. 지금 보이는 모양 그대로예요. 뼈대가 있는 글자만 들어 있어요.</DialogDescription>
+          <Field label="파일 이름">
+            <Input value={fontFile} onChange={(event) => setFontFile(event.target.value)} aria-label="파일 이름" className={styles.fontFileInput} data-testid="stem-font-name" />
+          </Field>
           <div className={styles.actions}>
             <Button onClick={() => void saveFont('otf')} data-testid="stem-font-otf"><Download aria-hidden="true" />OTF</Button>
             <Button variant="outline" onClick={() => void saveFont('ttf')} disabled={!font.ttf} data-testid="stem-font-ttf"><Download aria-hidden="true" />TTF</Button>

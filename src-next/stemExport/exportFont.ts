@@ -29,6 +29,8 @@ export async function exportStemFont(
     inkFor?: (char: string, stems: Stem[]) => MultiPolygon | null
     /** 그린 글자 수 알림. 주면 40자마다 한 번 쉬어 화면이 멈추지 않게 함 */
     onProgress?: (done: number, total: number) => void
+    /** 취소(창을 닫고 「예」): 쉴 때마다 보고 멈춘다 */
+    signal?: AbortSignal
   },
 ): Promise<StemFontResult> {
   const epsilon = options.epsilon ?? epsilonOf(settings)
@@ -46,6 +48,7 @@ export async function exportStemFont(
     if (options.onProgress && (glyphs.length + failed.length) % 40 === 0) {
       options.onProgress(glyphs.length + failed.length, total)
       await new Promise((resolve) => setTimeout(resolve, 0))
+      if (options.signal?.aborted) throw new DOMException('폰트 만들기를 취소했어요.', 'AbortError')
     }
     try {
       const ink = options.inkFor ? options.inkFor(ch, stems) : stemGlyphInk(stems, settings)
