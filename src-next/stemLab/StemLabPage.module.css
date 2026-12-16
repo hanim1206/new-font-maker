@@ -480,3 +480,27 @@
 /* 알약이 아이콘 위를 지나갈 때 아이콘이 뒤집혀 보이게(겹친 곳만 색 뒤집기) */
 .gnbThumb { z-index: 1; background: rgb(var(--color-surface)); mix-blend-mode: difference; }
 .gnbRow .bigBtn[data-on] { color: inherit; }
+/* 바뀜 점 = 이름 왼쪽 위에 고정(이름 길이와 상관없이 같은 자리) */
+.midDot { right: auto; left: -8px; top: -1px; }
+/* 처음으로 단추 = 조작판 오른쪽 위 한 줄(첫 막대와 안 겹치게 줄을 따로 둠) */
+.paneHead { height: 32px; min-height: 32px; justify-content: flex-end; }
+.paneHead .reset { position: static; width: 32px; height: 32px; min-width: 0; min-height: 0; }
+.paneHead .reset svg { width: 15px; height: 15px; }
+.paneBody { padding-top: 2px; }
+.dock { height: 420px; }
+/* 개발 단추 넷 = 미리보기 위에 따로 한 줄(개발에서만 보이는 줄) */
+.board { grid-template-rows: auto minmax(0, 1fr) auto; }
+.gnbRow .markBar { position: static; order: -1; justify-self: end; }
+/* 큰 분류 줄: 더 크고 옆으로 넓게, 끄는 동안 알약이 조금 커짐. 알약과 겹친 아이콘은 하얗게(색 뒤집기라 아이콘은 먹색으로 둠) */
+.gnbRow .bigBtn { width: 56px; min-height: 46px; height: 46px; color: rgb(var(--color-foreground)); }
+.gnbRow .bigBtn svg { width: 22px; height: 22px; }
+.gnbThumb { width: 56px; height: 46px; transition: left 0.2s ease, transform 0.15s ease; }
+.gnbThumb[data-drag] { transition: transform 0.15s ease; transform: scale(1.14); }
+/* 조작판이 넓어졌으니 막대 묶음 사이를 더 띄움 */
+.paneBody { gap: 12px; }
+.dock { height: 446px; }
+/* 무리를 바꿀 때 판 내용: 살짝 늦게 · 천천히 나타남 */
+.paneBody { animation: stemPaneIn 0.32s ease-out both; }
+@keyframes stemPaneIn { 0% { opacity: 0; } 30% { opacity: 0; } 100% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .paneBody { animation: none; } }
+.bigCol { touch-action: manipulation; }

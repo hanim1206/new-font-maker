@@ -47,6 +47,10 @@ export function LabRange({ value, min, max, onValue, detents: all = [], onActive
     drag.current = { id: event.pointerId, off }
     event.currentTarget.setPointerCapture(event.pointerId)
     hold(true)
+    // 손 뗌을 놓치지 않게 창에서도 한 번 더 받음(기기에 따라 붙잡은 칸으로 pointerup이 안 올 때가 있음)
+    const end = () => { window.removeEventListener('pointerup', end, true); window.removeEventListener('pointercancel', end, true); window.removeEventListener('touchend', end, true)
+      if (drag.current) { drag.current = null; hold(false) } }
+    window.addEventListener('pointerup', end, true); window.addEventListener('pointercancel', end, true); window.addEventListener('touchend', end, true)
     if (!off) input(at(event.clientX))
   }
   const move = (event: React.PointerEvent<HTMLSpanElement>) => { const d = drag.current; if (d && d.id === event.pointerId) input(at(event.clientX - d.off)) }

@@ -896,14 +896,6 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
   // 분류 줄을 누른 채 끌면 손가락 아래 항목이 바로 골라짐(하니무스 12-16). 「줄기」는 글자 고치기 창을 여니 톡 눌렀을 때만
   const slideId = (event: ReactPointerEvent<HTMLElement>) => event.buttons === 1
     ? document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-pick]')?.dataset.pick : undefined
-  /** 끌어 고르기는 조금 무디게(하니무스 12-16 「빨리 감기 느낌」): 손가락이 새 칸에 0.12초 머물러야 넘어감 */
-  const slow = useRef<{ id?: string; t: number }>({ t: 0 })
-  const slowPick = (id: string | undefined, run: () => void) => {
-    if (id === slow.current.id) return
-    window.clearTimeout(slow.current.t); slow.current.id = id
-    if (id) slow.current.t = window.setTimeout(run, 120)
-  }
-  const slowEnd = () => { window.clearTimeout(slow.current.t); slow.current.id = undefined }
   const pickGroup = (g: Group) => { setFontPane(false); if (opened) closeGlyph(); setGroup(g); if (g === 'type') setView('line') }
   const pickMid = (m: Mid) => {
     // 줄기 = 글자 하나를 골라 고치는 판: 고른 글자가 없으면 첫 글자를 연다
@@ -912,7 +904,6 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
     setFontPane(false); setGroup(m.group); setMidBy((all) => ({ ...all, [m.group]: m.id }))
   }
   const [juKind, setJuKind] = useState<'ju' | 'juH'>('ju')
-  const [gnbX, setGnbX] = useState<number | null>(null)
   const [juTab, setJuTab] = useState<'pos' | 'vowel'>('pos')
   const openGlyph = (char: string) => { setOpen(char); setSel(null) }
   const closeGlyph = () => { setOpen(null); setSel(null) }
@@ -1251,8 +1242,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
         {/* 둘째 줄은 늘 있음: 무리가 하나뿐이어도(조판 · 받기) 이름 한 줄로 같은 꼴(하니무스 12-16) */}
         {fontPane ? <div className={styles.midRail} data-testid="stem-mid-rail"><div className={styles.midRow} data-on><span className={styles.midLabel}>폰트 파일</span></div></div>
           : mids.length > 0
-          ? <div ref={midRailRef} className={styles.midRail} role="listbox" aria-label={`${GROUP_NAME[group]} 무리`} data-testid="stem-mid-rail" onPointerMove={(event) => { const id = slideId(event), m = mids.find((x) => x.id === id); slowPick(m && m.id !== 'stem' ? m.id : undefined, () => { if (m) pickMid(m) }) }}
-            onPointerUp={slowEnd} onPointerLeave={slowEnd} onPointerCancel={slowEnd}>
+          ? <div ref={midRailRef} className={styles.midRail} role="listbox" aria-label={`${GROUP_NAME[group]} 무리`} data-testid="stem-mid-rail" onPointerMove={(event) => { const id = slideId(event), m = mids.find((x) => x.id === id); if (m && m.id !== mid.id && m.id !== 'stem') pickMid(m) }}>
             {/* 무리 줄은 제자리 고정(하니무스 12-16): 고른다고 줄이 움직이지 않고, 넘칠 때만 고른 줄을 가운데로 */}
             {mids.map((m) => <Pressable key={m.id} role="option" aria-selected={m.id === mid.id} className={styles.midRow} data-pick={m.id} data-on={m.id === mid.id || undefined} onClick={() => pickMid(m)} data-testid={`wheel-${m.id}`}>
               <span className={styles.midLabel}>{m.id === 'stem' && opened ? `「${opened.char}」 줄기` : m.label}{m.id !== 'stem' && changedMids.current[m.id] && <span className={styles.midDot} aria-label="바뀜" />}</span>
@@ -1279,17 +1269,15 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
           <strong data-testid="stem-crumb">{mids.length > 1 ? `${GROUP_NAME[group]} › ` : ''}{mid.id === 'stem' && opened ? `「${opened.char}」 줄기` : mid.label}</strong>
           <Button variant="outline" size="icon" className={styles.reset} disabled={mid.items.every((x) => isDefault(x))} onClick={resetMid} aria-label="처음으로" data-testid="stem-cat-reset"><RotateCcw aria-hidden="true" /></Button>
         </div>
-        <div className={styles.paneBody} data-testid="stem-pane-body">{panelOf(mid.id)}</div>
+        {/* 무리를 바꾸면 판 내용이 차분하게 나타남(하니무스 12-16 「조금 느리게 · 차분하게」) */}
+        <div key={mid.id} className={styles.paneBody} data-testid="stem-pane-body">{panelOf(mid.id)}</div>
       </div>}
     </div>
     {/* 큰 분류 = 화면 아래 가로로 띄운 줄(하니무스 12-16 「진행하자」), 그 옆에 개발용 단추 넷 */}
     <div className={styles.gnbRow} data-testid="stem-gnb">
-        <div className={styles.bigCol} role="tablist" aria-label="큰 분류" data-testid="stem-big"
-          onPointerMove={(event) => { if (event.buttons !== 1) return; const r = event.currentTarget.getBoundingClientRect(); setGnbX(Math.min(r.width - 45, Math.max(3, event.clientX - r.left - 21)))
-            const id = slideId(event); slowPick(id, () => { if (id === 'font') { if (avg) { closeGlyph(); setFontPane(true) } } else pickGroup(id as Group) }) }}
-          onPointerUp={() => { setGnbX(null); slowEnd() }} onPointerLeave={() => { setGnbX(null); slowEnd() }} onPointerCancel={() => { setGnbX(null); slowEnd() }}>
-          {/* 고른 표시(알약)는 끄는 동안 손가락을 따라 미끄러지고, 떼면 고른 칸에 맞춤. 아이콘은 제자리(하니무스 12-16) */}
-          <span className={styles.gnbThumb} data-drag={gnbX !== null || undefined} style={{ left: gnbX ?? 3 + (fontPane ? GROUPS.length : GROUPS.indexOf(group)) * 44 }} aria-hidden="true" />
+        <div className={styles.bigCol} role="tablist" aria-label="큰 분류" data-testid="stem-big">
+          {/* 큰 분류는 톡으로만 고름(하니무스 12-16). 고른 표시(알약)가 새 칸으로 미끄러져 감 */}
+          <span className={styles.gnbThumb} style={{ left: 3 + (fontPane ? GROUPS.length : GROUPS.indexOf(group)) * 58 }} aria-hidden="true" />
           {GROUPS.map((g) => <Button key={g} role="tab" aria-selected={!fontPane && group === g} variant="ghost" size="sm" className={styles.bigBtn} data-on={(!fontPane && group === g) || undefined} data-pick={g} aria-label={GROUP_NAME[g]} onClick={() => pickGroup(g)} data-testid={`stem-group-${g}`}>
             {GROUP_ICON[g]}
           </Button>)}
