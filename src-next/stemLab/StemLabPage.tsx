@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { Fragment, memo, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { AlignLeft, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, Shuffle, AlignVerticalJustifyStart, Check, Copy, Dices, Download, Smartphone, Info, ThumbsUp, ThumbsDown, Trash2, Undo2, LayoutGrid, LayoutList, PenLine, PenTool, RotateCcw, Shapes, Sparkles, Type } from 'lucide-react'
 import type { PenPoint } from '../../src/services/penStrokeFit'
@@ -203,7 +203,7 @@ function gridCells(ink: MultiPolygon, stepU: number): [number, number][] {
   return out
 }
 
-function Glyph({ ink, box, width, height, testId, dots, char, grid, fixed }: { ink: MultiPolygon | undefined; box: string; width: number; height: number; testId?: string; dots?: number; char?: string; grid?: { kind: GridKind; k: number }; fixed?: boolean }) {
+const Glyph = memo(function Glyph({ ink, box, width, height, testId, dots, char, grid, fixed }: { ink: MultiPolygon | undefined; box: string; width: number; height: number; testId?: string; dots?: number; char?: string; grid?: { kind: GridKind; k: number }; fixed?: boolean }) {
   const d = useMemo(() => ink ? inkD(ink) : '', [ink])
   const cells = useMemo(() => ink && dots && grid && grid.k > 0 ? gridCells(ink, dots) : [], [ink, dots, grid])
   const pid = useId()
@@ -223,7 +223,7 @@ function Glyph({ ink, box, width, height, testId, dots, char, grid, fixed }: { i
       </g>
     </> : ink ? <path d={d} fill={EDIT_COLOR.foreground} fillRule="evenodd" /> : <text x={500} y={780} textAnchor="middle" fontSize={800} fill={EDIT_COLOR.editGuide}>{char}</text>}
   </svg>
-}
+})
 
 /** 줄기 하나 긋는 판(하니무스 12-15 「긋기 여섯 개 캔버스가 한 화면에 다 보이게, 탭 말고」) */
 function DrawPad({ kind, no, raw, stem, setRaws }: { kind: StemKind; no: number; raw: PenPoint[] | undefined; stem: DrawnStem | undefined; setRaws: (update: (all: Raws) => Raws) => void }) {
@@ -733,21 +733,55 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
       return true
     } catch { return false }
   }
+  // 글자는 한꺼번에 다시 그리지 않고 프레임마다 조금씩(약 8ms) 돌아가며 그림(하니무스 12-16 「막대 끌 때 반응이 느리다」).
+  // 스무 자를 한 번에 그리면 85~350ms 동안 화면이 멈춰 막대 손잡이가 손을 못 따라옴. 값이 또 바뀌면 그리던 자리에서 새 값으로 이어 감
+  const job = useMemo(() => ({ avg, used, thick, gapU, mode, effOf, st, look }), [avg, used, thick, gapU, mode, effOf, st, look])
+  const chars = useMemo(() => [...new Set([...text].filter((c) => c.trim()))], [text])
+  type Drawn = { base: Stem[]; made: { stems: Stem[]; cuts: Cut[] }; ink: MultiPolygon }
+  const work = useRef({ job, chars, first: open, done: new Map<string, { job: object; r: Drawn | null }>(), at: 0, raf: 0 })
+  const [drawn, setDrawn] = useState<Map<string, Drawn>>(() => new Map())
+  useEffect(() => {
+    const w = work.current
+    w.job = job; w.chars = chars; w.first = open
+    if (w.raf) return
+    w.at = Math.max(0, open ? chars.indexOf(open) : 0)
+    const step = () => {
+      w.raf = 0
+      const { job: j, chars: cs } = w
+      if (!j.avg || !cs.length) return
+      const t0 = performance.now()
+      let changed = false, left = false
+      for (let n = 0; n < cs.length; n++) {
+        const at = (w.at + n) % cs.length, c = cs[at]
+        if (w.done.get(c)?.job === j) continue
+        if (changed && performance.now() - t0 > 8) { left = true; w.at = at; break }
+        const raw = j.avg.get(c)
+        const base = raw && applyEdits(raw, j.effOf(c))
+        const made = base && makeGlyph(base, j.used, j.thick / 100, j.gapU / 1000, j.mode, j.st)
+        w.done.set(c, { job: j, r: base && made ? { base, made, ink: inkOf(made.stems, made.cuts, j.gapU / 1000, j.look, base) } : null })
+        changed = true
+      }
+      if (changed) {
+        if (w.done.size > 300) for (const k of [...w.done.keys()]) if (!cs.includes(k)) w.done.delete(k)
+        const m = new Map<string, Drawn>()
+        for (const [k, v] of w.done) if (v.r) m.set(k, v.r)
+        setDrawn(m)
+      }
+      if (left) w.raf = requestAnimationFrame(step)
+    }
+    step()
+  }, [job, chars, open])
+  useEffect(() => { const w = work.current; return () => { cancelAnimationFrame(w.raf); w.raf = 0 } }, [])
   const glyphs = useMemo(() => [...text].map((char) => {
     if (!char.trim()) return { char, space: true as const }
-    const raw = avg?.get(char)
-    const base = raw && applyEdits(raw, effOf(char))
-    return { char, base, made: base && makeGlyph(base, used, thick / 100, gapU / 1000, mode, st) }
-  }), [avg, text, used, thick, gapU, mode, effOf, st])
+    const d = drawn.get(char)
+    return { char, base: d?.base, made: d?.made }
+  }), [text, drawn])
   const cells = glyphs.filter((g) => !('space' in g)) as { char: string; base?: Stem[]; made?: { stems: Stem[]; cuts: Cut[] } }[]
   const opened = open ? cells.find((g) => g.char === open) : undefined
-  const missing = avg ? cells.filter((g) => !g.made).length : 0
+  const missing = avg ? cells.filter((g) => !avg.get(g.char)).length : 0
   const gap = gapU / 1000
-  const inkOfGlyph = useMemo(() => {
-    const m = new Map<string, MultiPolygon>()
-    if (avg) for (const g of glyphs) if (!('space' in g) && g.made && !m.has(g.char)) m.set(g.char, inkOf(g.made.stems, g.made.cuts, gap, look, g.base))
-    return m
-  }, [avg, glyphs, gap, look])
+  const inkOfGlyph = useMemo(() => { const m = new Map<string, MultiPolygon>(); for (const [k, v] of drawn) m.set(k, v.ink); return m }, [drawn])
   // 전시용 개성체(하니무스 12-15): ☆ = 지금 값 저장(이름 자동, 전시 창에서 고침), 전시 창 = 저장한 것 모아 보기 · 누르면 불러옴
   const gallery = useMemo(() => openGallery(), [])
   const [saved, setSaved] = useState<Saved[]>([])
@@ -1036,7 +1070,6 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
     {!opened && <div ref={railRef} className={styles.sideRail} data-cols={railCols} data-testid="stem-side-rail">
       <div className={styles.viewTools} data-testid="stem-view-tools">
         <Button variant="outline" size="icon" onClick={() => { setFontNote(''); void makeFont() }} disabled={!avg} aria-label="폰트 파일 받기" data-testid="stem-font"><Download aria-hidden="true" /></Button>
-        <Button variant={copied ? 'default' : 'outline'} size="icon" onClick={copyAll} aria-label="값 복사" data-testid="stem-copy">{copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}</Button>
         <Button variant="outline" size="icon" onClick={() => setView(view === 'cells' ? 'line' : 'cells')} aria-label={view === 'cells' ? '문장으로 보기' : '칸으로 보기'} data-testid={view === 'cells' ? 'stem-view-line' : 'stem-view-cells'}>{view === 'cells' ? <AlignLeft aria-hidden="true" /> : <LayoutGrid aria-hidden="true" />}</Button>
       </div>
     </div>}
@@ -1045,6 +1078,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
         <Button variant={starred === 'pretty' ? 'default' : 'outline'} size="icon" onClick={() => saveNow('pretty')} aria-label="예쁨으로 저장" data-testid="stem-save">{starred === 'pretty' ? <Check aria-hidden="true" /> : <ThumbsUp aria-hidden="true" />}</Button>
         <Button variant={starred === 'ugly' ? 'default' : 'outline'} size="icon" onClick={() => saveNow('ugly')} aria-label="구림으로 저장" data-testid="stem-save-ugly">{starred === 'ugly' ? <Check aria-hidden="true" /> : <ThumbsDown aria-hidden="true" />}</Button>
         <Button variant="outline" size="icon" onClick={() => setShelf(true)} aria-label="전시 보기" data-testid="stem-shelf-open"><LayoutList aria-hidden="true" /></Button>
+        <Button variant={copied ? 'default' : 'outline'} size="icon" onClick={copyAll} aria-label="값 복사" data-testid="stem-copy">{copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}</Button>
     </div>
       {/* 새로 만들기 묶음 = 미리보기 왼쪽 위 한 줄(하니무스 12-16): 다른 문장(문장 보기에서만) · 랜덤 고딕 · 랜덤 개성, 끝에 뒤로 */}
       <div className={styles.newBar} data-testid="stem-new-bar">
