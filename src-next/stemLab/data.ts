@@ -131,6 +131,7 @@ export function mergeRest(base: ReadonlyMap<string, Stem[]>, file: unknown): { s
   const stems = new Map(base)
   const fail = new Set(f.fail)
   for (const [char, list] of Object.entries(f.g)) if (!fail.has(char)) stems.set(char, shareHead(list.map((s) => unpack(f.nm, f.tg, s))))
+  for (const char of fail) stems.delete(char) // 906자 안에도 새 판에서 통과 못 한 글자가 있으면 폰트에선 뺌(p29: 1자)
   return { stems, fail: f.fail }
 }
 
