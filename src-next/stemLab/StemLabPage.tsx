@@ -580,7 +580,8 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
     const n = next as unknown as Record<string, number>
     // 원래 값에서 한쪽 끝을 향해, 거리의 50~100%
     // 고딕은 자소 크기 · 나눔 · 자리를 원래 근처(끝까지 거리의 0~25%)에서만(하니무스 12-15 「고딕은 자소 비율이 안정적으로」)
-    const JAMO = ['cho', 'ju', 'jong', 'double', 'waist', 'choX', 'choY', 'juX', 'juY', 'juHX', 'juHY', 'jongX', 'jongY']
+    // 고딕은 보 높이도 가운데 근처에서만(하니무스 12-16 「보 위치가 너무 다이나믹하지 않게, 중간값 정도에서」)
+    const JAMO = ['beam', 'cho', 'ju', 'jong', 'double', 'waist', 'choX', 'choY', 'juX', 'juY', 'juHX', 'juHY', 'jongX', 'jongY']
     const far = (id: string) => {
       const k = KNOBS.find((x) => x.id === id)
       if (!k || k.max <= k.min) return
@@ -605,7 +606,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
     some(0.3 * fp, ['cho']); some(0.3 * fp, ['ju']); some(0.3 * fp, ['jong']); some(0.3 * fp, ['double'])
     some(0.25 * fp, ['choX', 'choY']); some(0.2 * fp, ['juX', 'juY']); some(0.2 * fp, ['juHX', 'juHY']); some(0.2 * fp, ['jongX', 'jongY'])
     next.beam2 = next.beam
-    next.beamGap = r() < 0.4 ? Math.round((r() * 2 - 1) * 150) : 0
+    next.beamGap = r() < 0.4 ? Math.round((r() * 2 - 1) * (g ? 40 : 150)) : 0
     if (!g && r() < 0.7) {
       next.serifHead = pick(['add', 'twist'] as const); next.serifTail = pick(['none', 'add', 'twist'] as const)
       far('serifSize'); far('serifLen')
