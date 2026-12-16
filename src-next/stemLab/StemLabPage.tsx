@@ -203,6 +203,8 @@ function gridCells(ink: MultiPolygon, stepU: number): [number, number][] {
   return out
 }
 
+const RAND_NAME = { mix: '아무거나', gothic: '고딕', char: '개성' } as const
+
 const Glyph = memo(function Glyph({ ink, box, width, height, testId, dots, char, grid, fixed }: { ink: MultiPolygon | undefined; box: string; width: number; height: number; testId?: string; dots?: number; char?: string; grid?: { kind: GridKind; k: number }; fixed?: boolean }) {
   const d = useMemo(() => ink ? inkD(ink) : '', [ink])
   const cells = useMemo(() => ink && dots && grid && grid.k > 0 ? gridCells(ink, dots) : [], [ink, dots, grid])
@@ -569,6 +571,9 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
     setRandHist(randHist.slice(0, -1))
     loadSnapshot(last)
   }
+  const [randKind, setRandKind] = useState<'mix' | 'gothic' | 'char'>('mix')
+  const [randMenu, setRandMenu] = useState(false)
+  const randHold = useRef({ t: 0, long: false })
   const randomAll = (kind: 'gothic' | 'char') => {
     // 뒤로 단추용: 바꾸기 전 값을 쌓아 둠(하니무스 12-15 「이전 글자 다시 보여주게 뒤로」)
     setRandHist((h) => [...h.slice(-49), snapshot()])
@@ -1090,7 +1095,6 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
     {/* 오른쪽 아이콘 줄 하나(하니무스 12-16 「아이콘들이 겹쳐서 안 보인다」): 위 = 예쁨 · 구림 · 전시, 아래 = 보기 · 내보내기. 키가 모자라면 왼쪽에 둘째 줄 */}
     {!opened && <div ref={railRef} className={styles.sideRail} data-cols={railCols} data-testid="stem-side-rail">
       <div className={styles.viewTools} data-testid="stem-view-tools">
-        <Button variant="outline" size="icon" onClick={() => { setFontNote(''); void makeFont() }} disabled={!avg} aria-label="폰트 파일 받기" data-testid="stem-font"><Download aria-hidden="true" /></Button>
         <Button variant="outline" size="icon" onClick={() => setView(view === 'cells' ? 'line' : 'cells')} aria-label={view === 'cells' ? '문장으로 보기' : '칸으로 보기'} data-testid={view === 'cells' ? 'stem-view-line' : 'stem-view-cells'}>{view === 'cells' ? <AlignLeft aria-hidden="true" /> : <LayoutGrid aria-hidden="true" />}</Button>
       </div>
     </div>}
@@ -1104,10 +1108,22 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
       {/* 새로 만들기 묶음 = 미리보기 왼쪽 위 한 줄(하니무스 12-16): 다른 문장(문장 보기에서만) · 랜덤 고딕 · 랜덤 개성, 끝에 뒤로 */}
       <div className={styles.newBar} data-testid="stem-new-bar">
         {view === 'line' && <Button variant="outline" size="icon" onClick={() => setText(rollSentence(avg ? (c) => avg.has(c) : undefined))} aria-label="다른 문장" data-testid="stem-text-dice"><Dices aria-hidden="true" /></Button>}
-        <Button variant="outline" size="sm" className={styles.randAll} onClick={() => randomAll('gothic')} aria-label="랜덤 고딕" data-testid="stem-random-gothic"><Shuffle aria-hidden="true" />고딕</Button>
-        <Button variant="outline" size="sm" className={styles.randAll} onClick={() => randomAll('char')} aria-label="랜덤 개성" data-testid="stem-random-all"><Shuffle aria-hidden="true" />개성</Button>
+        {/* 랜덤 단추 하나(하니무스 12-16): 톡 = 고딕 · 개성 중 아무거나, 길게 누르면 고딕이나 개성으로 고정 */}
+        <Button variant="outline" size="sm" className={styles.randAll} aria-label={`랜덤 ${RAND_NAME[randKind]}`} aria-haspopup="menu" data-kind={randKind} data-testid="stem-random-all"
+          onPointerDown={() => { randHold.current.long = false; window.clearTimeout(randHold.current.t); randHold.current.t = window.setTimeout(() => { randHold.current.long = true; setRandMenu(true) }, 450) }}
+          onPointerUp={() => window.clearTimeout(randHold.current.t)} onPointerLeave={() => window.clearTimeout(randHold.current.t)} onPointerCancel={() => window.clearTimeout(randHold.current.t)}
+          onContextMenu={(event) => event.preventDefault()}
+          onClick={() => { if (randHold.current.long) { randHold.current.long = false; return } randomAll(randKind === 'mix' ? (Math.random() < 0.5 ? 'gothic' : 'char') : randKind) }}>
+          <Shuffle aria-hidden="true" />{randKind !== 'mix' && RAND_NAME[randKind]}
+        </Button>
         <Button variant="outline" size="icon" onClick={randomBack} disabled={!randHist.length} aria-label="랜덤 뒤로" data-testid="stem-random-back"><Undo2 aria-hidden="true" /></Button>
       </div>
+      {randMenu && <>
+        <div className={styles.randShade} onPointerDown={() => setRandMenu(false)} aria-hidden="true" />
+        <div className={styles.randMenu} role="menu" aria-label="랜덤 종류" data-testid="stem-random-menu">
+          {(['mix', 'gothic', 'char'] as const).map((k) => <Button key={k} role="menuitemradio" aria-checked={randKind === k} variant={randKind === k ? 'default' : 'ghost'} size="sm" onClick={() => { setRandKind(k); setRandMenu(false) }} data-testid={`stem-random-kind-${k}`}>{RAND_NAME[k]}</Button>)}
+        </div>
+      </>}
     </>}
     <div className={styles.preview} data-view={opened ? undefined : view}>
 
@@ -1132,7 +1148,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
               </span>)}
             {typing && <span className={styles.lineCaret} style={{ height: LINE }} aria-hidden="true" />}
             {/* 문장 보기 = 글을 눌러 그 자리에서 바로 입력(하니무스 12-16 「텍스트 인풋 따로 받지 말고 그 안에서」). 투명한 입력 칸이 글 위를 덮고, 보이는 건 엔진이 그린 글자 */}
-            <textarea className={styles.lineInput} value={text} aria-label="글자 넣기" data-testid="stem-text" autoCapitalize="off" autoCorrect="off" spellCheck={false}
+            <textarea className={styles.lineInput} value={text} aria-label="글자 넣기" data-testid="stem-text" enterKeyHint="done" autoCapitalize="off" autoCorrect="off" spellCheck={false}
               onFocus={(event) => { setTyping(true); const n = event.target.value.length; event.target.setSelectionRange(n, n) }} onBlur={() => setTyping(false)}
               onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur() } }}
               onChange={(event) => { const t = event.target.value.replace(/\n/g, ' '); if (t.trimStart().startsWith('{') && loadSnapshot(t)) { event.target.blur(); return } setText(t) }} />
@@ -1151,6 +1167,8 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
           {GROUPS.map((g) => <Button key={g} role="tab" aria-selected={group === g} variant={group === g ? 'default' : 'ghost'} size="sm" className={styles.bigBtn} data-pick={g} aria-label={GROUP_NAME[g]} onClick={() => pickGroup(g)} data-testid={`stem-group-${g}`}>
             {GROUP_ICON[g]}
           </Button>)}
+          {/* 폰트 파일 받기 = 큰 분류 줄 맨 아래, 조판 밑(하니무스 12-16) */}
+          <Button variant="ghost" size="sm" className={styles.bigBtn} data-font onClick={() => { setFontNote(''); void makeFont() }} disabled={!avg} aria-label="폰트 파일 받기" data-testid="stem-font"><Download aria-hidden="true" /></Button>
         </div>
         {mids.length > 1
           ? <div ref={midRailRef} className={styles.midRail} role="listbox" aria-label={`${GROUP_NAME[group]} 무리`} data-testid="stem-mid-rail" onPointerMove={(event) => { const id = slideId(event), m = mids.find((x) => x.id === id); if (m && m.id !== mid.id && m.id !== 'stem') pickMid(m) }}>
@@ -1199,7 +1217,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
         {font?.phase === 'ready' && <>
           <DialogDescription>줄기체 {font.key} · {weight} · {font.made}자{font.failed ? ` (실패 ${font.failed}자)` : ''}. 지금 보이는 모양 그대로예요. 뼈대가 있는 글자만 들어 있어요.</DialogDescription>
           <Field label="파일 이름">
-            <Input value={fontFile} onChange={(event) => setFontFile(event.target.value)} aria-label="파일 이름" className={styles.fontFileInput} data-testid="stem-font-name" />
+            <Input value={fontFile} onChange={(event) => setFontFile(event.target.value)} aria-label="파일 이름" enterKeyHint="done" onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }} className={styles.fontFileInput} data-testid="stem-font-name" />
           </Field>
           <div className={styles.actions}>
             <Button onClick={() => void saveFont('otf')} data-testid="stem-font-otf"><Download aria-hidden="true" />OTF</Button>
@@ -1224,7 +1242,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
               {x.d.map((d, i) => <svg key={i} viewBox={x.box} width={40} height={40} aria-hidden="true"><path d={d} fill={EDIT_COLOR.foreground} fillRule="evenodd" /></svg>)}
             </Pressable>
             <div className={styles.shelfRow}>
-              <Input defaultValue={x.name} aria-label="이름" className={styles.shelfName} onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== x.name) void gallery.rename(x.id, v) }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} />
+              <Input defaultValue={x.name} aria-label="이름" enterKeyHint="done" className={styles.shelfName} onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== x.name) void gallery.rename(x.id, v) }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} />
               <Button variant="ghost" size="icon" onClick={() => void gallery.remove(x.id)} aria-label={`${x.name} 지우기`}><Trash2 aria-hidden="true" /></Button>
             </div>
           </div>)}</div>}

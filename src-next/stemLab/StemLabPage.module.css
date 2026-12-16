@@ -298,7 +298,7 @@
 .paneBody .infoBtn { height: 20px; min-height: 0; }
 
 /* 켬 · 끔 토글 줄(필터 등): 이름 왼쪽 · 스위치 오른쪽 */
-.toggleRow { display: flex; align-items: center; justify-content: space-between; min-height: 44px; gap: 12px; }
+.toggleRow { display: flex; align-items: center; justify-content: space-between; min-height: 44px; gap: 12px; font-size: var(--font-14); font-weight: 600; color: rgb(var(--color-text-3)); }
 /* 꺼진 효과의 막대: 보이되 흐리게 · 못 만짐 */
 .knobsOff { display: contents; }
 .knobsOff[data-off] > * { opacity: 0.4; }
@@ -363,3 +363,16 @@
 
 /* 분류 줄 끌어서 고르기: 끄는 동안 화면이 같이 밀리지 않게 */
 .bigCol, .midRail { touch-action: none; }
+
+/* 랜덤 단추 하나: 길게 누르면 종류 고르기(작은 판) */
+.newBar .randAll { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+.randShade { position: absolute; inset: 0; z-index: 3; }
+.randMenu { position: absolute; top: 46px; left: 6px; z-index: 4; display: flex; gap: 2px; padding: 4px; border: 1px solid rgb(var(--color-border)); border-radius: var(--radius-md); background: rgb(var(--color-surface)); box-shadow: var(--shadow-md); animation: stemFadeIn 0.12s ease-out; }
+.randMenu > button { min-height: 44px; }
+
+/* 판 제목 줄 없앰(하니무스 12-16 「제목 빼」 — 손잡이 자리 넓히기). 이름은 화면 읽기용으로만 남기고, 처음으로 단추는 판 오른쪽 아래 구석에 작게 */
+.pane { position: relative; gap: 0; }
+.paneHead { min-height: 0; height: 0; }
+.paneHead strong { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.paneHead .reset { position: absolute; right: 0; bottom: 0; z-index: 2; margin: 0; }
+.bigBtn[data-font] { margin-top: 8px; color: rgb(var(--color-text-3)); }
