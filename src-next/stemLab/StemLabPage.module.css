@@ -346,3 +346,8 @@
 .navCol { grid-template-rows: minmax(0, 1fr); }
 .preview[data-view='cells'] .grid { grid-template-columns: repeat(5, 1fr); }
 .preview[data-view='cells'] .cell > svg { width: 100%; height: 100%; }
+/* 좋아요 · 구려요 · 전시 = 개발용 도구라 따로 뜬 알약(다른 바탕 + 그림자), 위 내용과는 간격을 둠(하니무스 12-16) */
+.markBar { left: 8px; bottom: 8px; gap: 2px; padding: 3px; border-radius: var(--radius-full); background: rgb(var(--color-surface-3)); box-shadow: var(--shadow-md); }
+.markBar > button { border-color: transparent; border-radius: var(--radius-full); background: transparent; }
+.markBar > button[data-variant=default], .markBar > button[aria-pressed=true] { background: rgb(var(--color-foreground)); }
+.preview[data-view] { padding-bottom: 62px; }
