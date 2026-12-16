@@ -321,7 +321,9 @@ export function minGapStems(stems: readonly Stem[], gap: number, round = false, 
       const total = lenOf(P)
       for (const e of ends) {
         const tryL = (L: number) => { const t = trimEnd(s as OpenStem, e, L); return { t, ink: one(t) } }
-        const max = total * 0.6
+        // 한 자소 안에서는 끝만 조금(두께 1.5배까지) — 몸통 가운데가 가까운 것을 끝을 반 넘게 잘라 풀던 흠(하니무스 12-16 「ㅎ 둘째 가로줄기 짧아져」, 무게 중심 −60)
+        const tt = (s as OpenStem).thickness
+        const max = opt.within ? Math.min(total * 0.6, 1.5 * tt) : total * 0.6
         const far = tryL(max)
         if (others.some((p) => tooClose(p.ink, far.ink, p.g))) continue
         let lo = 0, hi = max
