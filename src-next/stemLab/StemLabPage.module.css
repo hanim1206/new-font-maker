@@ -393,3 +393,8 @@
 /* 조작판 왼쪽 여백 넓힘(하니무스 12-16): 구분선에서 12px. 메뉴 줄을 6px 줄여 조작 폭은 거의 그대로 */
 .dock { grid-template-columns: 130px minmax(0, 1fr); }
 .pane { padding-left: 12px; }
+
+/* 둘째 줄(무리)이 없는 큰 분류(조판 · 폰트 받기)는 조작판을 그 자리까지 넓힘(하니무스 12-16) */
+.dock[data-nomid] { grid-template-columns: 50px minmax(0, 1fr); }
+.dock[data-nomid] .navCol { grid-template-columns: 50px; }
+.dock[data-nomid] .navCol > span { display: none; }

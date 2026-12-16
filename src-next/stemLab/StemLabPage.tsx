@@ -1182,7 +1182,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
     </div>
     </div>
     {/* 묶음 트리(하니무스 12-16 「추천으로 ㄱ」, board/lab/줄기시험판-묶음-트리.md): 늘 세 줄 — 큰 분류 줄 · 무리 휠 · 손잡이 판. 줄의 뜻이 안 바뀌고 한 무리가 한 화면 */}
-    <div className={styles.dock} data-testid="stem-dock">
+    <div className={styles.dock} data-nomid={mids.length <= 1 || fontPane || undefined} data-testid="stem-dock">
       <div className={styles.navCol}>
         <div className={styles.bigCol} role="tablist" aria-label="큰 분류" data-testid="stem-big" onPointerMove={(event) => { const g = slideId(event) as Group | undefined; if (g && (g !== group || fontPane)) pickGroup(g) }}>
           {GROUPS.map((g) => <Button key={g} role="tab" aria-selected={!fontPane && group === g} variant={!fontPane && group === g ? 'default' : 'ghost'} size="sm" className={styles.bigBtn} data-pick={g} aria-label={GROUP_NAME[g]} onClick={() => pickGroup(g)} data-testid={`stem-group-${g}`}>
