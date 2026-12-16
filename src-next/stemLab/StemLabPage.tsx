@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
-import { AlignLeft, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, Shuffle, AlignVerticalJustifyStart, Check, Copy, Dices, Download, Smartphone, GalleryHorizontalEnd, Info, Star, ThumbsDown, Trash2, Undo2, LayoutGrid, PenLine, RotateCcw, Type } from 'lucide-react'
+import { AlignLeft, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, Shuffle, AlignVerticalJustifyStart, Check, Copy, Dices, Download, Smartphone, Info, ThumbsUp, ThumbsDown, Trash2, Undo2, LayoutGrid, LayoutList, PenLine, PenTool, RotateCcw, Shapes, Sparkles, Type } from 'lucide-react'
 import type { PenPoint } from '../../src/services/penStrokeFit'
 import type { MultiPolygon } from '../../src/services/polygonBoolean'
 import { pointsToSvgD } from '../../src/utils/pathUtils'
@@ -11,7 +11,6 @@ import { Switch } from '../components/ui/switch'
 import { Input } from '../components/ui/input'
 import { Pressable } from '../components/ui/pressable'
 import { openGallery, type Mark, type Saved } from './gallery'
-import { WheelPicker } from '../components/ui/wheel-picker'
 import { Field } from '../components/ui/range'
 import { LabRange } from './LabRange'
 import { knobIcon } from './KnobIcon'
@@ -378,6 +377,7 @@ type Group = 'form' | 'tool' | 'finish' | 'type'
 const GROUPS: Group[] = ['form', 'tool', 'finish', 'type']
 // 형태 = 뼈대(큰 것 → 작은 것) · 도구 = 무엇으로 긋나 · 마무리 = 다 그린 뒤 얹는 것(그리는 순서) · 조판 = 글줄
 const GROUP_NAME: Record<Group, string> = { form: '형태', tool: '도구', finish: '마무리', type: '조판' }
+const GROUP_ICON: Record<Group, ReactNode> = { form: <Shapes aria-hidden="true" />, tool: <PenTool aria-hidden="true" />, finish: <Sparkles aria-hidden="true" />, type: <Type aria-hidden="true" /> }
 type Item = 'whole' | 'split' | 'cho' | 'ju' | 'vowel' | 'jong' | 'stem' | 'nib' | 'weight' | 'brush' | 'serif' | 'gap' | 'texture' | 'filter' | 'grid' | 'track' | 'lead'
 /** 판 하나가 쥔 값(처음 값인지 · 처음으로 돌리기에 씀). 손잡이는 한 판에만 둔다 */
 const ITEMS: { id: Item; keys?: (keyof GlyphStyle)[] }[] = [
@@ -644,6 +644,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
   // 그리기는 화면과 같은 길(휨 · 줄기 고치기 · 압력 포함), 그리드 점은 화면 보기라 안 들어감
   // 아이콘 줄이 미리보기 키에 다 안 들어가면 두 줄로(글자 칸도 그만큼 비움)
   const railRef = useRef<HTMLDivElement>(null)
+  const midRailRef = useRef<HTMLDivElement>(null)
   const [railCols, setRailCols] = useState(1)
   useEffect(() => {
     const el = railRef.current
@@ -867,7 +868,6 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
   }
   /** 이 무리만 처음 값으로 */
   const resetMid = () => { if (mid) setSt(mid.items.reduce((acc, it) => resetItem(it, acc), st)) }
-  const groupChanged = (g: Group) => MIDS.some((m) => m.group === g && m.items.some((x) => !isDefault(x)))
   const panelOf = (id: string): ReactNode => (MIDS.find((m) => m.id === id)?.items ?? []).map((it) => <Fragment key={it}>{paneOf(it)}</Fragment>)
   const paneOf = (item: Item): ReactNode => {
     switch (item) {
@@ -1022,26 +1022,33 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
     }
   }
 
+  const midId = mid?.id
+  useEffect(() => {
+    const rail = midRailRef.current, row = rail?.querySelector<HTMLElement>('[data-on]')
+    if (!rail || !row || rail.scrollHeight <= rail.clientHeight + 1) return
+    rail.scrollTo({ top: row.offsetTop - (rail.clientHeight - row.offsetHeight) / 2, behavior: 'smooth' })
+  }, [midId, group])
   return <section className={styles.board} aria-label={GROUP_NAME[mid?.group ?? group]}>
     <div className={styles.previewWrap} data-cols={opened ? undefined : railCols}>
     {/* 보기 조작은 미리보기 모서리 작은 아이콘(하니무스 12-15 「한 줄을 늘 차지할 필요 없다」), 글자 넣기는 누를 때만 펼침 */}
     {/* 오른쪽 아이콘 줄 하나(하니무스 12-16 「아이콘들이 겹쳐서 안 보인다」): 위 = 예쁨 · 구림 · 전시, 아래 = 보기 · 내보내기. 키가 모자라면 왼쪽에 둘째 줄 */}
     {!opened && <div ref={railRef} className={styles.sideRail} data-cols={railCols} data-testid="stem-side-rail">
-      <div className={styles.markTools} data-testid="stem-mark-tools">
-        <Button variant={starred === 'pretty' ? 'default' : 'outline'} size="icon" onClick={() => saveNow('pretty')} aria-label="예쁨으로 저장" data-testid="stem-save">{starred === 'pretty' ? <Check aria-hidden="true" /> : <Star aria-hidden="true" />}</Button>
-        <Button variant={starred === 'ugly' ? 'default' : 'outline'} size="icon" onClick={() => saveNow('ugly')} aria-label="구림으로 저장" data-testid="stem-save-ugly">{starred === 'ugly' ? <Check aria-hidden="true" /> : <ThumbsDown aria-hidden="true" />}</Button>
-        <Button variant="outline" size="icon" onClick={() => setShelf(true)} aria-label="전시 보기" data-testid="stem-shelf-open"><GalleryHorizontalEnd aria-hidden="true" /></Button>
-      </div>
       <div className={styles.viewTools} data-testid="stem-view-tools">
         <Button variant="outline" size="icon" onClick={() => { setFontNote(''); void makeFont() }} disabled={!avg} aria-label="폰트 파일 받기" data-testid="stem-font"><Download aria-hidden="true" /></Button>
         <Button variant={copied ? 'default' : 'outline'} size="icon" onClick={copyAll} aria-label="값 복사" data-testid="stem-copy">{copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}</Button>
         <Button variant="outline" size="icon" onClick={() => setView(view === 'cells' ? 'line' : 'cells')} aria-label={view === 'cells' ? '문장으로 보기' : '칸으로 보기'} data-testid={view === 'cells' ? 'stem-view-line' : 'stem-view-cells'}>{view === 'cells' ? <AlignLeft aria-hidden="true" /> : <LayoutGrid aria-hidden="true" />}</Button>
-        <Button variant="outline" size="icon" onClick={() => setText(rollSentence(avg ? (c) => avg.has(c) : undefined))} aria-label="다른 문장" data-testid="stem-text-dice"><Dices aria-hidden="true" /></Button>
-        <Button variant={typing ? 'default' : 'outline'} size="icon" onClick={() => setTyping((t) => !t)} aria-label={typing ? '글자 넣기 닫기' : '글자 넣기'} aria-pressed={typing} data-testid="stem-text-open">{typing ? <Check aria-hidden="true" /> : <Type aria-hidden="true" />}</Button>
-        {typing && <Input autoFocus value={text} onChange={(event) => { const t = event.target.value; if (t.trimStart().startsWith('{') && loadSnapshot(t)) { setTyping(false); return } setText(t) }} onKeyDown={(event) => { if (event.key === 'Enter') setTyping(false) }} aria-label="글자 넣기" className={styles.textInput} data-testid="stem-text" />}
       </div>
     </div>}
-    <div className={styles.preview}>
+    {!opened && <>
+    <div className={styles.markBar} data-testid="stem-mark-tools">
+        <Button variant={starred === 'pretty' ? 'default' : 'outline'} size="icon" onClick={() => saveNow('pretty')} aria-label="예쁨으로 저장" data-testid="stem-save">{starred === 'pretty' ? <Check aria-hidden="true" /> : <ThumbsUp aria-hidden="true" />}</Button>
+        <Button variant={starred === 'ugly' ? 'default' : 'outline'} size="icon" onClick={() => saveNow('ugly')} aria-label="구림으로 저장" data-testid="stem-save-ugly">{starred === 'ugly' ? <Check aria-hidden="true" /> : <ThumbsDown aria-hidden="true" />}</Button>
+        <Button variant="outline" size="icon" onClick={() => setShelf(true)} aria-label="전시 보기" data-testid="stem-shelf-open"><LayoutList aria-hidden="true" /></Button>
+    </div>
+      {/* 다른 문장 주사위: 문장 보기에서만, 미리보기 맨 앞 왼쪽 위(하니무스 12-16) */}
+      {view === 'line' && <Button variant="outline" size="icon" className={styles.textDice} onClick={() => setText(rollSentence(avg ? (c) => avg.has(c) : undefined))} aria-label="다른 문장" data-testid="stem-text-dice"><Dices aria-hidden="true" /></Button>}
+    </>}
+    <div className={styles.preview} data-view={opened ? undefined : view}>
 
       {opened?.base && opened.made
         ? <GlyphEditor key={opened.char} char={opened.char} base={opened.base} made={opened.made.stems} cuts={opened.made.cuts} gap={gapU / 1000} look={look}
@@ -1056,12 +1063,19 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
               {avg && Object.keys(effOf(g.char)).length > 0 && <span className={styles.editedDot} aria-label="고침" />}
             </Pressable>)}
           </div>
-          : <div className={styles.line} data-testid="stem-line" aria-busy={!avg} style={{ rowGap: lineGap }}>
+          : <div className={styles.line} data-testid="stem-line" aria-busy={!avg} data-typing={typing || undefined} style={{ rowGap: lineGap }}>
+            <span className={styles.lineLead} aria-hidden="true" />
             {glyphs.map((g, at) => 'space' in g
               ? <span key={`s-${at}`} className={styles.lineSpace} />
-              : <Pressable key={`${g.char}-${at}`} className={styles.lineGlyph} disabled={!g.made} onClick={() => openGlyph(g.char)} aria-label={g.char}>
+              : <span key={`${g.char}-${at}`} className={styles.lineGlyph} data-missing={!g.made || undefined}>
                 <Glyph ink={inkOfGlyph.get(g.char)} box={`${(500 - adv / 2).toFixed(1)} ${ext.y0.toFixed(1)} ${adv.toFixed(1)} ${lineH.toFixed(1)}`} width={Math.max(4, LINE * adv / lineH)} height={LINE} fixed dots={dots} grid={gridLook} char={g.char} />
-              </Pressable>)}
+              </span>)}
+            {typing && <span className={styles.lineCaret} style={{ height: LINE }} aria-hidden="true" />}
+            {/* 문장 보기 = 글을 눌러 그 자리에서 바로 입력(하니무스 12-16 「텍스트 인풋 따로 받지 말고 그 안에서」). 투명한 입력 칸이 글 위를 덮고, 보이는 건 엔진이 그린 글자 */}
+            <textarea className={styles.lineInput} value={text} aria-label="글자 넣기" data-testid="stem-text" autoCapitalize="off" autoCorrect="off" spellCheck={false}
+              onFocus={(event) => { setTyping(true); const n = event.target.value.length; event.target.setSelectionRange(n, n) }} onBlur={() => setTyping(false)}
+              onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur() } }}
+              onChange={(event) => { const t = event.target.value.replace(/\n/g, ' '); if (t.trimStart().startsWith('{') && loadSnapshot(t)) { event.target.blur(); return } setText(t) }} />
           </div>}
       {!opened && missing > 0 && <span className={styles.previewNote}>흐린 {missing}자는 아직 못 그려요</span>}
     </div>
@@ -1074,14 +1088,17 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
     <div className={styles.dock} data-testid="stem-dock">
       <div className={styles.navCol}>
         <div className={styles.bigCol} role="tablist" aria-label="큰 분류" data-testid="stem-big">
-          {GROUPS.map((g) => <Button key={g} role="tab" aria-selected={group === g} variant={group === g ? 'default' : 'ghost'} size="sm" className={styles.bigBtn} onClick={() => pickGroup(g)} data-testid={`stem-group-${g}`}>
-            {GROUP_NAME[g]}{groupChanged(g) && <span className={styles.itemDot} aria-label="바뀜" />}
+          {GROUPS.map((g) => <Button key={g} role="tab" aria-selected={group === g} variant={group === g ? 'default' : 'ghost'} size="sm" className={styles.bigBtn} aria-label={GROUP_NAME[g]} onClick={() => pickGroup(g)} data-testid={`stem-group-${g}`}>
+            {GROUP_ICON[g]}
           </Button>)}
         </div>
         {mids.length > 1
-          ? <WheelPicker className={styles.rail} aria-label={`${GROUP_NAME[group]} 무리`} data-testid="stem-mid-rail"
-            items={mids.map((m) => ({ id: m.id, label: <span className={styles.midLabel}>{m.label}{m.id !== 'stem' && m.items.some((x) => !isDefault(x)) && <span className={styles.midDot} aria-label="바뀜" />}</span>, detail: m.id === 'stem' && opened ? `「${opened.char}」` : undefined }))}
-            value={Math.max(0, mids.findIndex((m) => m.id === mid.id))} onValueChange={(i) => { if (mids[i]) pickMid(mids[i]) }} />
+          ? <div ref={midRailRef} className={styles.midRail} role="listbox" aria-label={`${GROUP_NAME[group]} 무리`} data-testid="stem-mid-rail">
+            {/* 무리 줄은 제자리 고정(하니무스 12-16): 고른다고 줄이 움직이지 않고, 넘칠 때만 고른 줄을 가운데로 */}
+            {mids.map((m) => <Pressable key={m.id} role="option" aria-selected={m.id === mid.id} className={styles.midRow} data-on={m.id === mid.id || undefined} onClick={() => pickMid(m)} data-testid={`wheel-${m.id}`}>
+              <span className={styles.midLabel}>{m.id === 'stem' && opened ? `「${opened.char}」 줄기` : m.label}{m.id !== 'stem' && m.items.some((x) => !isDefault(x)) && <span className={styles.midDot} aria-label="바뀜" />}</span>
+            </Pressable>)}
+          </div>
           : <span />}
         {/* 랜덤은 한곳에: 고딕 · 개성 · 뒤로 */}
         <div className={styles.randRow}>

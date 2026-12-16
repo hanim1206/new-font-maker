@@ -310,3 +310,30 @@
 .paneHead { justify-content: flex-start; gap: 2px; min-height: 44px; }
 .paneHead strong { flex: 0 1 auto; }
 .paneHead .reset { margin-block: 0; align-self: center; }
+
+/* 12-16 음성 요청 묶음 */
+/* 큰 분류 = 아이콘(이름은 aria-label · 판 제목에) */
+.bigBtn svg { width: 20px; height: 20px; }
+/* 무리 줄: 제자리 고정 목록. 넘치면 안에서 굴리고 고른 줄을 가운데로 */
+.midRail { position: relative; display: flex; flex-direction: column; gap: 2px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.midRail::-webkit-scrollbar { display: none; }
+.midRow { flex: none; display: flex; align-items: center; min-height: 34px; padding: 0 6px 0 10px; border-radius: var(--radius-md); font-size: var(--font-13); font-weight: 600; color: rgb(var(--color-text-3)); text-align: left; box-shadow: inset 0 0 0 0 transparent; }
+.midRow[data-on] { background: rgb(var(--color-surface-3)); color: rgb(var(--color-foreground)); font-weight: 700; box-shadow: inset 3px 0 0 rgb(var(--color-primary)); }
+/* 바뀐 무리 점: 이름 오른쪽 위 어깨에 */
+.midLabel { position: relative; display: inline-block; max-width: 100%; white-space: nowrap; }
+.midDot { position: absolute; top: -1px; right: -9px; }
+/* 좋아요 · 구려요 · 전시 = 미리보기 왼쪽 아래 가로 줄 */
+.markBar { position: absolute; left: 6px; bottom: 6px; z-index: 2; display: flex; gap: 4px; }
+.markBar > button, .textDice { background: rgb(var(--color-surface)); }
+.previewNote.previewNote { left: 132px; }
+/* 다른 문장 주사위 = 문장 보기 왼쪽 위, 글은 그 뒤에서 시작 */
+.textDice { position: absolute; top: 6px; left: 6px; z-index: 2; }
+.lineLead { flex: none; width: 40px; height: 36px; }
+/* 문장 보기 글 입력: 투명한 입력 칸이 글 전체를 덮음. 글씨 16px(아이폰 확대 방지) */
+.line { position: relative; align-content: flex-start; min-height: 100%; }
+.lineInput { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; outline: 0; resize: none; background: transparent; color: transparent; caret-color: transparent; font-size: 16px; overflow: hidden; }
+.lineGlyph[data-missing] { opacity: 0.35; }
+.lineCaret { flex: none; width: 2px; margin-left: 2px; background: rgb(var(--color-primary)); animation: stemCaret 1s steps(1) infinite; }
+@keyframes stemCaret { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .lineCaret { animation: none; } }
+.preview[data-view] { padding-bottom: 46px; }
