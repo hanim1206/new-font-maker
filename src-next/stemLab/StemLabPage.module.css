@@ -547,3 +547,7 @@
 .scrollMark > span { position: absolute; left: 0; width: 100%; min-height: 16px; border-radius: var(--radius-full); background: rgb(var(--color-foreground)); }
 .navTitle { gap: 5px; padding-left: 8px; font-size: var(--font-13); color: rgb(var(--color-text-2)); }
 .navTitle svg { flex: none; width: 15px; height: 15px; }
+/* 둘째 줄: 제목은 크고 굵게, 안 고른 줄은 회색으로 낮춤(하니무스 12-16) */
+.navTitle { font-size: var(--font-14); font-weight: 700; color: rgb(var(--color-foreground)); }
+.midRow { font-weight: 500; color: rgb(var(--color-text-5)); }
+.midRow[data-on] { font-weight: 700; color: rgb(var(--color-foreground)); }

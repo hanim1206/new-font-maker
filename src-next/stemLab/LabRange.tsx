@@ -73,9 +73,10 @@ export function LabRange({ value, min, max, onValue, detents: all = [], onActive
       {...props} />
     {/* 손잡이는 직접 그림: 거꾸로 선 물방울(뾰족한 끝이 아래 걸림 점을 가리킴). 평소 속 채움, 잡는 동안 속 빔 */}
     <span className={styles.knob} data-held={held || undefined} style={{ left: `calc(var(--thumb) / 2 + (100% - var(--thumb)) * ${p / 100})` }} aria-hidden="true">
-      <svg viewBox="0 0 18 24" width="18" height="24">{held
-        ? <path d="M9 22.5C9 22.5 1.5 14.5 1.5 9a7.5 7.5 0 0 1 15 0c0 5.5-7.5 13.5-7.5 13.5Z" strokeWidth="2" strokeLinejoin="round" />
-        : <circle cx="9" cy="15" r="6.5" strokeWidth="2.5" />}</svg>
+      <svg viewBox="0 0 18 24" width="18" height="24">
+        <path d="M9 22.5C9 22.5 1.5 14.5 1.5 9a7.5 7.5 0 0 1 15 0c0 5.5-7.5 13.5-7.5 13.5Z" strokeWidth="2" strokeLinejoin="round" />
+        <circle cx="9" cy="15" r="6.5" strokeWidth="2.5" />
+      </svg>
     </span>
     {detents.map((d) => <span key={d} className={styles.tick} data-on={d === value || undefined} style={{ left: `calc(var(--thumb) / 2 + (100% - var(--thumb)) * ${(d - min) / span})` }} aria-hidden="true" />)}
     {labels && Object.entries(labels).map(([d, text]) => { const f = (Number(d) - min) / span
