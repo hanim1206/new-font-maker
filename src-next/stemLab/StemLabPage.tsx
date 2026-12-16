@@ -1182,7 +1182,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
       <div className={styles.pane} data-testid={`stem-pane-${mid.id}`}>
         <div className={styles.paneHead}>
           <strong data-testid="stem-crumb">{mids.length > 1 ? `${GROUP_NAME[group]} › ` : ''}{mid.id === 'stem' && opened ? `「${opened.char}」 줄기` : mid.label}</strong>
-          <Button variant="ghost" size="sm" className={styles.reset} disabled={mid.items.every((x) => isDefault(x))} onClick={resetMid} aria-label="처음으로" data-testid="stem-cat-reset"><RotateCcw aria-hidden="true" /></Button>
+          <Button variant="outline" size="icon" className={styles.reset} disabled={mid.items.every((x) => isDefault(x))} onClick={resetMid} aria-label="처음으로" data-testid="stem-cat-reset"><RotateCcw aria-hidden="true" /></Button>
         </div>
         <div className={styles.paneBody} data-testid="stem-pane-body">{panelOf(mid.id)}</div>
       </div>
