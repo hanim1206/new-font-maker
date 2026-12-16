@@ -524,3 +524,19 @@
 .dock { height: 456px; }
 /* 큰 분류 줄: 테두리 없이 면 + 그림자(뒤 조작부 테두리와 겹쳐 보이지 않게) */
 .gnbRow .bigCol { border: 0; background: rgb(var(--color-surface-3)); box-shadow: var(--shadow-lg, var(--shadow-md)); }
+
+/* 아래 큰 분류 줄 = 진한 면(하니무스 12-16 「옅은 회색 티 안 남, 확실하게」) + 끌어 고르기 */
+.gnbRow .bigCol { background: rgb(var(--color-foreground)); box-shadow: var(--shadow-overlay); touch-action: none; }
+.gnbRow .bigBtn, .gnbRow .bigBtn:hover, .gnbRow .bigBtn[data-on] { color: rgb(var(--color-surface)); }
+/* 이름 ↔ 막대, 막대 ↔ 막대 사이를 더 넓게(하니무스 12-16) */
+.paneBody { gap: 18px; padding-top: 10px; }
+.paneBody :global([data-slot=field]) > :global([data-lab-range]) { margin-top: -3px; }
+.paneBody:has(.padBlock) { gap: 12px; }
+.paneBody:has(.padBlock) { padding-top: 4px; }
+/* 둘째 줄 맨 위 큰 분류 이름: 오른쪽 판 제목 줄과 같은 높이 */
+.navCol { grid-template-rows: 34px minmax(0, 1fr); gap: 6px; }
+.navTitle { display: flex; align-items: center; padding-left: 10px; font-size: var(--font-12); font-weight: 600; color: rgb(var(--color-text-4)); }
+.paneBody:has(.padBlock) { padding-top: 3px; }
+/* 미리보기 왼쪽 띠(랜덤 · 뒤로 · 글자 크기 막대)에서 시작한 손길은 미리보기를 스크롤하지 않음(하니무스 12-16) */
+.previewWrap::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; z-index: 1; width: 48px; touch-action: none; }
+.newBar, .newBar button, .sizeBar { touch-action: none; }

@@ -939,6 +939,17 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
       : (id === 'nibAngle' || id === 'nibFollow') && !base.nib ? { ...base, [id]: v, nib: lastNib }
         : { ...base, [id]: v }
   const infoShots = useMemo(() => {
+    if (info === 'gap' && avg) {
+      // 틈 설명: 틈 0 · 처음 · 가장 넓게, 틈은 켠 것으로 그림
+      const raw = avg.get('매')
+      if (!raw) return []
+      const base = applyEdits(raw, effOf('매'))
+      return [0, GAP_PCT0, 60].map((v) => {
+        const g = (v / 100) * STEM_T[weight][1] * (thick / 100) / 1000
+        const m = makeGlyph(base, used, thick / 100, g, mode, st)
+        return { v, def: v === GAP_PCT0, ink: inkOf(m.stems, m.cuts, g, lookOf(st, 'on'), base) }
+      })
+    }
     if (!infoKnob || !avg || !infoKnob.sample) return []
     const raw = avg.get(infoKnob.sample)
     if (!raw) return []
@@ -951,7 +962,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
       return { v, def: v === def, ink: inkOf(m.stems, m.cuts, gap, lookOf(s2, space), base) }
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [infoKnob, avg, effOf, st, used, gap, mode, space, lastNib])
+  }, [info, infoKnob, avg, effOf, st, used, gap, mode, space, lastNib, weight, thick])
   const knobRange = (id: keyof GlyphStyle) => {
     const k = KNOBS.find((x) => x.id === id)!
     const v = st[id] as number
@@ -1099,7 +1110,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
         {/* 틈 하나(하니무스 12-15 「그렇게 하자」): 켜면 자소끼리는 흰 선(필순 뒤가 깎임), 한 자소 안 원래 떨어진 획끼리는 최소 틈. 맨 마지막 후보정 */}
         {/* 옛 풀이: 두 방식(하니무스 12-15): 흰 선 = 뒤에 쓴 자소를 깎음 · 최소 틈 = 획을 짧게 줄여 처음부터 안 겹치게(홀자 기준, 닿자 · 받침이 양보). 둘 다 맨 마지막 후보정 */}
         <div className={styles.knobsOff} data-off={space === 'off' || undefined} inert={space === 'off' || undefined}>
-          <Field label="틈" value={knobIcon('gap', gapPct, `${Math.round(gapPct)}%`)}>
+          <Field label={<span className={styles.knobLabel}>틈<Button variant="ghost" size="icon-md" className={styles.infoBtn} aria-label="틈 설명" onClick={() => setInfo('gap')} data-testid="stem-info-gap"><Info aria-hidden="true" /></Button></span>} value={knobIcon('gap', gapPct, `${Math.round(gapPct)}%`)}>
             <LabRange onActive={setBusy} min={0} max={60} value={gapPct} labels={{ [GAP_PCT0]: `${GAP_PCT0}%` }} detents={[GAP_PCT0]} onValue={setGapPct} aria-label="틈 (줄기 두께에 대한 몫)" data-testid="stem-gap" />
           </Field>
         </div>
@@ -1233,6 +1244,8 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
     {/* 묶음 트리(하니무스 12-16 「추천으로 ㄱ」, board/lab/줄기시험판-묶음-트리.md): 늘 세 줄 — 큰 분류 줄 · 무리 휠 · 손잡이 판. 줄의 뜻이 안 바뀌고 한 무리가 한 화면 */}
     <div className={styles.dock} data-testid="stem-dock">
       <div className={styles.navCol}>
+        {/* 둘째 줄 맨 위 = 큰 분류 이름(하니무스 12-16) */}
+        <strong className={styles.navTitle} data-testid="stem-nav-title">{fontPane ? '받기' : GROUP_NAME[group]}</strong>
         {/* 둘째 줄은 늘 있음: 무리가 하나뿐이어도(조판 · 받기) 이름 한 줄로 같은 꼴(하니무스 12-16) */}
         {fontPane ? <div className={styles.midRail} data-testid="stem-mid-rail"><div className={styles.midRow} data-on><span className={styles.midLabel}>폰트 파일</span></div></div>
           : mids.length > 0
@@ -1273,8 +1286,9 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
     </div>
     {/* 큰 분류 = 화면 아래 가로로 띄운 줄(하니무스 12-16 「진행하자」), 그 옆에 개발용 단추 넷 */}
     <div className={styles.gnbRow} data-testid="stem-gnb">
-        <div className={styles.bigCol} role="tablist" aria-label="큰 분류" data-testid="stem-big">
-          {/* 큰 분류는 톡으로만 고름(하니무스 12-16). 고른 표시(알약)가 새 칸으로 미끄러져 감 */}
+        <div className={styles.bigCol} role="tablist" aria-label="큰 분류" data-testid="stem-big"
+          onPointerMove={(event) => { const id = slideId(event); if (!id) return; if (id === 'font') { if (avg && !fontPane) { if (opened) closeGlyph(); setFontPane(true) } } else if (fontPane || id !== group) pickGroup(id as Group) }}>
+          {/* 큰 분류는 톡 · 끌기 둘 다로 고름(하니무스 12-16). 고른 표시(알약)가 새 칸으로 미끄러져 감 */}
           <span className={styles.gnbThumb} style={{ left: 3 + (fontPane ? GROUPS.length : GROUPS.indexOf(group)) * 58 }} aria-hidden="true" />
           {GROUPS.map((g) => <Button key={g} role="tab" aria-selected={!fontPane && group === g} variant="ghost" size="sm" className={styles.bigBtn} data-on={(!fontPane && group === g) || undefined} data-pick={g} aria-label={GROUP_NAME[g]} onClick={() => pickGroup(g)} data-testid={`stem-group-${g}`}>
             {GROUP_ICON[g]}
@@ -1350,7 +1364,17 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
           </div>)}</div>}
       </DialogContent>
     </Dialog>
-    <Dialog open={!!(infoKnob || infoNote)} onOpenChange={(o) => { if (!o) setInfo(null) }}>
+    <Dialog open={!!(infoKnob || infoNote || info === 'gap')} onOpenChange={(o) => { if (!o) setInfo(null) }}>
+      {info === 'gap' && <DialogContent className={styles.infoDialog} data-testid="stem-info">
+        <DialogTitle>틈</DialogTitle>
+        <DialogDescription>붙은 자소 사이에 흰 틈을 내요. 굵은 글자가 뭉치지 않게 해 줘요. 틈 너비는 가장 가는 줄기 두께의 몇 %인지로 정해요.</DialogDescription>
+        <div className={styles.infoShots}>
+          {infoShots.map((x) => <figure key={x.v} className={styles.infoShot} data-on={x.def || undefined}>
+            <Glyph ink={x.ink} box={squareBox(extentOf(infoShots.map((y) => y.ink)))} width={88} height={88} />
+            <figcaption>{x.def ? '처음 ' : ''}{x.v}%</figcaption>
+          </figure>)}
+        </div>
+      </DialogContent>}
       {infoNote && <DialogContent className={styles.infoDialog} data-testid="stem-info">
         <DialogTitle>{infoNote.label}</DialogTitle>
         <DialogDescription>{infoNote.info}</DialogDescription>
