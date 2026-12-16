@@ -351,3 +351,7 @@
 .markBar > button { border-color: transparent; border-radius: var(--radius-full); background: transparent; }
 .markBar > button[data-variant=default], .markBar > button[aria-pressed=true] { background: rgb(var(--color-foreground)); }
 .preview[data-view] { padding-bottom: 62px; }
+/* 회색은 카드와 겹쳐 안 보임 → 어두운 알약에 흰 아이콘, 저장된 표시는 주색 */
+.markBar { background: rgb(var(--color-foreground)); }
+.markBar > button, .markBar > button:hover { color: rgb(var(--color-surface)); background: transparent; }
+.markBar > button[data-variant=default] { background: rgb(var(--color-primary)); }
