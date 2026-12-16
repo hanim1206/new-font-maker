@@ -66,6 +66,7 @@ function draw(id: string, v: number, corner: number): ReactNode {
       <path d="M10 2h8v4h4v8h-4v4h-8v-4h-4v-8h4z" fill={F} fillOpacity={k} />
     </> }
     case 'mineK': { const a = 6 * cl(v, 0, 1); return <path d={`M3 ${CY} C 9 ${CY - a * 1.6}, 13 ${CY - a * 1.6}, ${CX} ${CY} S 21 ${CY + a * 1.6}, 25 ${CY}`} fill="none" stroke={F} strokeWidth={3} strokeLinecap="round" /> }
+    case 'weight': { const t = 2 + 12 * cl((v - 100) / 800, 0, 1); return <rect x={3} y={CY - t / 2} width={22} height={t} fill={F} /> }
     default: return null
   }
 }

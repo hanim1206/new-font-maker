@@ -258,7 +258,7 @@
 .shelfCard { display: grid; gap: 4px; }
 .shelfInk { display: flex; flex-wrap: wrap; gap: 2px; padding: 6px; min-height: 52px; border-radius: var(--radius-md); background: rgb(var(--color-surface)); }
 .shelfRow { display: grid; grid-template-columns: 1fr 44px; gap: 4px; align-items: center; }
-.shelfName { min-width: 0; font-size: 16px; }
+.shelfName.shelfName { min-width: 0; font-size: 16px; }
 .markTools { position: absolute; top: 6px; right: 6px; z-index: 1; display: flex; flex-direction: column; gap: 4px; }
 .markTools > button { background: rgb(var(--color-surface)); }
 /* 오른쪽 아이콘 줄 하나(하니무스 12-16 「우측의 아이콘들이 겹쳐서 안 보인다」): 위 = 예쁨 · 구림 · 전시, 아래 = 보기 · 내보내기.
@@ -298,7 +298,7 @@
 .paneBody .infoBtn { height: 20px; min-height: 0; }
 
 /* 켬 · 끔 토글 줄(필터 등): 이름 왼쪽 · 스위치 오른쪽 */
-.toggleRow { display: flex; align-items: center; justify-content: space-between; min-height: 44px; gap: 12px; }
+.toggleRow { display: flex; align-items: center; justify-content: space-between; min-height: 44px; gap: 12px; font-size: var(--font-14); font-weight: 600; color: rgb(var(--color-text-3)); }
 /* 꺼진 효과의 막대: 보이되 흐리게 · 못 만짐 */
 .knobsOff { display: contents; }
 .knobsOff[data-off] > * { opacity: 0.4; }
@@ -358,5 +358,197 @@
 /* 폰트 받기 창: 진행 막대 · 파일 이름 칸(하니무스 12-16) */
 .fontBar { height: 8px; border-radius: 999px; background: rgb(var(--color-border)); overflow: hidden; }
 .fontBar > span { display: block; height: 100%; background: rgb(var(--color-primary)); transition: width .2s ease-out; }
-.fontFileInput.fontFileInput { width: 100%; height: 44px; }
+.fontFileInput.fontFileInput { width: 100%; height: 44px; font-size: 16px; }
 @media (prefers-reduced-motion: reduce) { .fontBar > span { transition: none; } }
+
+/* 분류 줄 끌어서 고르기: 끄는 동안 화면이 같이 밀리지 않게 */
+.bigCol, .midRail { touch-action: none; }
+
+/* 랜덤 단추 하나: 길게 누르면 종류 고르기(작은 판) */
+.newBar .randAll { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+.randShade { position: absolute; inset: 0; z-index: 3; }
+.randMenu { position: absolute; top: 46px; left: 6px; z-index: 4; display: flex; gap: 2px; padding: 4px; border: 1px solid rgb(var(--color-border)); border-radius: var(--radius-md); background: rgb(var(--color-surface)); box-shadow: var(--shadow-md); animation: stemFadeIn 0.12s ease-out; }
+.randMenu > button { min-height: 44px; }
+
+/* 판 제목 줄 없앰(하니무스 12-16 「제목 빼」 — 손잡이 자리 넓히기). 이름은 화면 읽기용으로만 남기고, 처음으로 단추는 판 오른쪽 아래 구석에 작게 */
+.pane { position: relative; gap: 0; }
+.paneHead { min-height: 0; height: 0; }
+.paneHead strong { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.paneHead .reset { position: absolute; right: 0; bottom: 0; z-index: 2; margin: 0; }
+.bigBtn[data-font] { margin-top: 8px; }
+/* 폰트 받기 판: 짧은 설명 + 만들기 단추 */
+.fontPane { display: flex; flex-direction: column; gap: 10px; padding: 4px; }
+.fontPane :global([data-slot=field]) { padding: 0; gap: 4px; }
+.fontPane strong { font-size: var(--font-14); }
+.fontPane p { margin: 0; font-size: var(--font-13); line-height: 1.6; color: rgb(var(--color-text-3)); }
+.fontPane button { min-height: 44px; }
+
+/* 아이폰에서 잡고 끌 때 글 선택 돋보기 · 길게 누름 메뉴가 뜨지 않게(하니무스 12-16). 글 입력 칸만 예외 */
+.page, .drawDialog, .shelfDialog, .infoDialog { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+.page input:not([type=range]), .page textarea, .shelfDialog input:not([type=range]) { -webkit-user-select: text; user-select: text; }
+
+/* 메뉴 줄(1 · 2뎁스)과 조작부(3뎁스) 사이 얇은 구분선(하니무스 12-16). 틈 안에 그려 조작 자리는 그대로 */
+.pane::before { content: ''; position: absolute; left: -3px; top: 0; bottom: 0; width: 1px; background: rgb(var(--color-border)); pointer-events: none; }
+
+/* 조작판 왼쪽 여백 넓힘(하니무스 12-16): 구분선에서 12px. 메뉴 줄을 6px 줄여 조작 폭은 거의 그대로 */
+.dock { grid-template-columns: 130px minmax(0, 1fr); }
+.pane { padding-left: 12px; }
+
+/* 둘째 줄(무리)이 없는 큰 분류(조판 · 폰트 받기)는 조작판을 그 자리까지 넓힘(하니무스 12-16) */
+.dock[data-nomid] { grid-template-columns: 50px minmax(0, 1fr); }
+.dock[data-nomid] .navCol { grid-template-columns: 50px; }
+.dock[data-nomid] .navCol > span { display: none; }
+
+/* 글자 크기 세로 막대 = 미리보기 왼쪽(하니무스 12-16). 위 묶음 · 아래 알약 사이에 세움 */
+.sizeBar { position: absolute; left: 2px; top: 52px; bottom: 70px; z-index: 2; display: flex; width: 32px; }
+.preview[data-view=line] { padding-left: 34px; }
+.lineSpace { width: var(--space, 16px); }
+
+/* 값 그림은 막대 이름 왼쪽으로(하니무스 12-16), 숫자 값(굵기 등)은 오른쪽 그대로. 조작판 위 여백 조금 */
+.paneBody :global([data-slot=field]) > span:first-child { justify-content: flex-start; gap: 6px; }
+.paneBody :global([data-slot=field]) > span:first-child output { margin-left: auto; }
+.paneBody :global([data-slot=field]) > span:first-child output:has(svg) { order: -1; margin-left: 0; display: inline-flex; align-items: center; }
+.paneBody { padding-top: 10px; }
+/* (i)는 조금 작게, 모든 막대 줄 오른쪽 끝 같은 자리(하니무스 12-16) */
+.paneBody .knobLabel { flex: 1; justify-content: space-between; min-width: 0; }
+.paneBody .infoBtn { width: 32px; margin-right: -8px; }
+.paneBody .infoBtn svg { width: 16px; height: 16px; }
+/* 아래 조작부를 위로 키움(하니무스 12-16): 312 → 356px */
+.dock { height: 356px; }
+.knobNum { font-size: var(--font-14); font-weight: 800; color: rgb(var(--color-foreground)); font-variant-numeric: tabular-nums; }
+/* 메뉴(1 · 2뎁스)와 조작판 사이를 넓힘: 구분선 양쪽 여백 · 1–2뎁스 사이도 같은 8px */
+.dock { grid-template-columns: 134px minmax(0, 1fr); gap: 16px; }
+.navCol { gap: 8px; }
+.pane { padding-left: 6px; }
+.pane::before { left: -8px; }
+.dock[data-nomid] { grid-template-columns: 50px minmax(0, 1fr); }
+/* 문장 보기: 글자를 누르면 그 글자 고치기, 입력 칸은 「문장 고치기」로 켠 동안만 손을 받음 */
+.lineInput { pointer-events: none; }
+.lineGlyph { cursor: pointer; }
+.sideRail > .viewTools > :first-child { margin-top: auto; }
+.sideRail > .viewTools > button[aria-pressed=true] { background: rgb(var(--color-foreground)); }
+/* 글자 크기 세로 막대: 자리 = 크기 */
+.sizeTrack { position: relative; flex: 1; width: 32px; touch-action: none; cursor: pointer; }
+.sizeTrack::before { content: ''; position: absolute; left: 15px; top: 12px; bottom: 12px; width: 2px; border-radius: var(--radius-full); background: rgb(var(--color-border)); }
+.sizeKnob { position: absolute; left: 7px; width: 18px; height: 18px; margin-bottom: -9px; box-sizing: border-box; border: 2px solid rgb(var(--color-foreground)); border-radius: var(--radius-full); background: rgb(var(--color-foreground)); pointer-events: none; }
+.sizeKnob[data-held] { background: rgb(var(--color-surface)); }
+/* 랜덤 · 뒤로 = 미리보기 왼쪽 위 세로로, 그 아래 글자 크기 막대. 위 여백이 없어진 만큼 조작부를 키움(하니무스 12-16) */
+.newBar { flex-direction: column; align-items: stretch; width: 36px; }
+.newBar .randAll { flex-direction: column; width: 36px; padding-inline: 0; gap: 0; font-size: var(--font-10); line-height: 1; }
+.preview[data-view] { padding-top: 8px; padding-bottom: 8px; }
+.preview[data-view=line] { padding-left: 48px; }
+.sizeBar { left: 8px; top: 90px; bottom: 6px; }
+.dock { position: relative; height: 396px; }
+.randMenu { top: 6px; left: 48px; }
+/* 개발 단추 넷 = 메뉴 줄 아래 */
+.markBar { left: 8px; bottom: 8px; gap: 0; padding: 2px; }
+.markBar > button { width: 31px; height: 31px; min-width: 0; min-height: 0; }
+.markBar > button svg { width: 15px; height: 15px; }
+/* 큰 분류 = 아래 가로 줄(알약), 개발 단추 넷은 그 오른쪽. 조작부는 둘째 줄 | 조작판 두 칸 */
+.gnbRow { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.gnbRow .bigCol { flex-direction: row; gap: 2px; padding: 3px; border: 1px solid rgb(var(--color-border)); border-radius: var(--radius-full); background: rgb(var(--color-surface)); box-shadow: var(--shadow-md); }
+.gnbRow .bigBtn { width: 42px; min-height: 40px; height: 40px; border-radius: var(--radius-full); }
+.gnbRow .bigBtn[data-font] { margin-top: 0; }
+.gnbRow .markBar { position: static; flex: none; }
+.dock { grid-template-columns: 84px minmax(0, 1fr); height: 356px; }
+.navCol { grid-template-columns: minmax(0, 1fr); }
+.dock[data-nomid] { grid-template-columns: minmax(0, 1fr); gap: 0; }
+.dock[data-nomid] .navCol { display: none; }
+.dock[data-nomid] .pane { padding-left: 4px; }
+.dock[data-nomid] .pane::before { display: none; }
+.lineCaret { margin-inline: -1px; }
+/* 개발 단추 넷 = 화면 맨 위 오른쪽에 띄움(글자를 조금 가려도 됨), 큰 분류 줄은 아래 가운데 고정(하니무스 12-16) */
+.board { position: relative; }
+.gnbRow { justify-content: center; }
+.gnbRow .markBar { position: absolute; top: 8px; right: 8px; left: auto; bottom: auto; z-index: 3; }
+/* 글자 크기 막대: 단계 점 */
+.sizeKnob { margin-bottom: 0; margin-top: -9px; }
+.sizeTick { position: absolute; left: 13px; width: 6px; height: 6px; margin-top: -3px; border-radius: var(--radius-full); background: rgb(var(--color-text-4)); pointer-events: none; }
+/* 큰 분류 줄은 떠 있는 것: 조작부 위에 겹쳐 아래 가운데(하니무스 12-16). 조작부는 그만큼 아래를 비움 */
+.gnbRow { display: contents; }
+.gnbRow .bigCol { position: absolute; left: 50%; bottom: 8px; z-index: 3; transform: translateX(-50%); }
+.dock { height: 408px; padding-bottom: 60px; }
+/* 큰 분류 줄: 고른 표시 알약이 미끄러짐 */
+.gnbRow .bigCol { isolation: isolate; }
+.gnbThumb { position: absolute; top: 3px; z-index: -1; width: 42px; height: 40px; border-radius: var(--radius-full); background: rgb(var(--color-foreground)); transition: left 0.2s ease; pointer-events: none; }
+.gnbThumb[data-drag] { transition: none; }
+.gnbRow .bigBtn, .gnbRow .bigBtn:hover { background: transparent; }
+.gnbRow .bigBtn[data-on] { color: rgb(var(--color-surface)); }
+@media (prefers-reduced-motion: reduce) { .gnbThumb { transition: none; } }
+/* 맨 위 여백 16 → 8px */
+.page[data-fixed] { padding-top: max(8px, env(safe-area-inset-top)); }
+/* 알약이 아이콘 위를 지나갈 때 아이콘이 뒤집혀 보이게(겹친 곳만 색 뒤집기) */
+.gnbThumb { z-index: 1; background: rgb(var(--color-surface)); mix-blend-mode: difference; }
+.gnbRow .bigBtn[data-on] { color: inherit; }
+/* 바뀜 점 = 이름 왼쪽 위에 고정(이름 길이와 상관없이 같은 자리) */
+.midDot { right: auto; left: -8px; top: -1px; }
+/* 처음으로 단추 = 조작판 오른쪽 위 한 줄(첫 막대와 안 겹치게 줄을 따로 둠) */
+.paneHead { height: 32px; min-height: 32px; justify-content: flex-end; }
+.paneHead .reset { position: static; width: 32px; height: 32px; min-width: 0; min-height: 0; }
+.paneHead .reset svg { width: 15px; height: 15px; }
+.paneBody { padding-top: 2px; }
+.dock { height: 420px; }
+/* 개발 단추 넷 = 미리보기 위에 따로 한 줄(개발에서만 보이는 줄) */
+.board { grid-template-rows: auto minmax(0, 1fr) auto; }
+.gnbRow .markBar { position: static; order: -1; justify-self: end; }
+/* 큰 분류 줄: 더 크고 옆으로 넓게, 끄는 동안 알약이 조금 커짐. 알약과 겹친 아이콘은 하얗게(색 뒤집기라 아이콘은 먹색으로 둠) */
+.gnbRow .bigBtn { width: 56px; min-height: 46px; height: 46px; color: rgb(var(--color-foreground)); }
+.gnbRow .bigBtn svg { width: 22px; height: 22px; }
+.gnbThumb { width: 56px; height: 46px; transition: left 0.2s ease, transform 0.15s ease; }
+.gnbThumb[data-drag] { transition: transform 0.15s ease; transform: scale(1.14); }
+/* 조작판이 넓어졌으니 막대 묶음 사이를 더 띄움 */
+.paneBody { gap: 12px; }
+.dock { height: 446px; }
+/* 무리를 바꿀 때 판 내용: 살짝 늦게 · 천천히 나타남 */
+.paneBody { animation: stemPaneIn 0.32s ease-out both; }
+@keyframes stemPaneIn { 0% { opacity: 0; } 30% { opacity: 0; } 100% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .paneBody { animation: none; } }
+.bigCol { touch-action: manipulation; }
+/* 패드(끌기 판) 제목: 막대 이름과 같은 꼴 */
+.padBlock { display: flex; flex-direction: column; gap: 4px; min-height: 0; }
+.padTitle { font-size: var(--font-14); font-weight: 600; line-height: 20px; color: rgb(var(--color-text-3)); }
+/* 문장 미리보기 스크롤: 한 줄씩 걸림 */
+.preview[data-view=line] { scroll-snap-type: y mandatory; scroll-padding-top: 8px; }
+.lineGlyph { scroll-snap-align: start; }
+/* 개발 단추 넷 = 다시 미리보기 위 오른쪽에 띄움(하니무스 12-16 「그냥 다시 띄우자」) */
+.board { grid-template-rows: minmax(0, 1fr) auto; }
+.gnbRow .markBar { position: absolute; top: 8px; right: 8px; order: 0; }
+.dock { height: 452px; }
+/* 패드는 조금 작게(제목 줄만큼), 조작부 아래는 커진 큰 분류 줄만큼 비움 */
+.padBlock svg { max-width: 190px; }
+.dock { height: 448px; padding-bottom: 68px; }
+/* 조작판 제목 줄: 왼쪽 둘째 줄 이름, 오른쪽 처음으로(또는 켬 · 끔 토글) */
+.paneHead { justify-content: space-between; height: 34px; min-height: 34px; }
+.paneHead strong { position: static; width: auto; height: auto; overflow: hidden; clip-path: none; font-size: var(--font-15); font-weight: 700; color: rgb(var(--color-foreground)); }
+.paneBody { padding-top: 6px; }
+.dock { height: 456px; }
+/* 큰 분류 줄: 테두리 없이 면 + 그림자(뒤 조작부 테두리와 겹쳐 보이지 않게) */
+.gnbRow .bigCol { border: 0; background: rgb(var(--color-surface-3)); box-shadow: var(--shadow-lg, var(--shadow-md)); }
+
+/* 아래 큰 분류 줄 = 진한 면(하니무스 12-16 「옅은 회색 티 안 남, 확실하게」) + 끌어 고르기 */
+.gnbRow .bigCol { background: rgb(var(--color-foreground)); box-shadow: var(--shadow-overlay); touch-action: none; }
+.gnbRow .bigBtn, .gnbRow .bigBtn:hover, .gnbRow .bigBtn[data-on] { color: rgb(var(--color-surface)); }
+/* 이름 ↔ 막대, 막대 ↔ 막대 사이를 더 넓게(하니무스 12-16) */
+.paneBody { gap: 18px; padding-top: 10px; }
+.paneBody :global([data-slot=field]) > :global([data-lab-range]) { margin-top: -3px; }
+.paneBody:has(.padBlock) { gap: 12px; }
+.paneBody:has(.padBlock) { padding-top: 4px; }
+/* 둘째 줄 맨 위 큰 분류 이름: 오른쪽 판 제목 줄과 같은 높이 */
+.navCol { grid-template-rows: 34px minmax(0, 1fr); gap: 6px; }
+.navTitle { display: flex; align-items: center; padding-left: 10px; font-size: var(--font-12); font-weight: 600; color: rgb(var(--color-text-4)); }
+.paneBody:has(.padBlock) { padding-top: 3px; }
+/* 미리보기 왼쪽 띠(랜덤 · 뒤로 · 글자 크기 막대)에서 시작한 손길은 미리보기를 스크롤하지 않음(하니무스 12-16) */
+.previewWrap::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; z-index: 1; width: 48px; touch-action: none; }
+.newBar, .newBar button, .sizeBar { touch-action: none; }
+/* 미리보기 스크롤 표시: 기본 스크롤바는 숨기고 오른쪽에 까만 막대(넘칠 때 늘 보임) */
+.preview { scrollbar-width: none; }
+.preview::-webkit-scrollbar { display: none; }
+.scrollMark { position: absolute; top: 12px; right: 4px; bottom: 12px; z-index: 2; width: 4px; border-radius: var(--radius-full); background: rgb(var(--color-surface-3)); pointer-events: none; }
+.scrollMark > span { position: absolute; left: 0; width: 100%; min-height: 16px; border-radius: var(--radius-full); background: rgb(var(--color-foreground)); }
+.navTitle { gap: 5px; padding-left: 8px; font-size: var(--font-13); color: rgb(var(--color-text-2)); }
+.navTitle svg { flex: none; width: 15px; height: 15px; }
+/* 둘째 줄: 제목은 크고 굵게, 안 고른 줄은 회색으로 낮춤(하니무스 12-16) */
+.navTitle { font-size: var(--font-14); font-weight: 700; color: rgb(var(--color-foreground)); }
+.midRow { font-weight: 500; color: rgb(var(--color-text-5)); }
+.midRow[data-on] { font-weight: 700; color: rgb(var(--color-foreground)); }
+.scrollMark { overflow: hidden; }
