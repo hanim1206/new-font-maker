@@ -375,4 +375,14 @@
 .paneHead { min-height: 0; height: 0; }
 .paneHead strong { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .paneHead .reset { position: absolute; right: 0; bottom: 0; z-index: 2; margin: 0; }
-.bigBtn[data-font] { margin-top: 8px; color: rgb(var(--color-text-3)); }
+.bigBtn[data-font] { margin-top: 8px; }
+/* 폰트 받기 판: 짧은 설명 + 만들기 단추 */
+.fontPane { display: flex; flex-direction: column; gap: 10px; padding: 4px; }
+.fontPane :global([data-slot=field]) { padding: 0; gap: 4px; }
+.fontPane strong { font-size: var(--font-14); }
+.fontPane p { margin: 0; font-size: var(--font-13); line-height: 1.6; color: rgb(var(--color-text-3)); }
+.fontPane button { min-height: 44px; }
+
+/* 아이폰에서 잡고 끌 때 글 선택 돋보기 · 길게 누름 메뉴가 뜨지 않게(하니무스 12-16). 글 입력 칸만 예외 */
+.page, .drawDialog, .shelfDialog, .infoDialog { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+.page input:not([type=range]), .page textarea, .shelfDialog input:not([type=range]) { -webkit-user-select: text; user-select: text; }

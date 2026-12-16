@@ -490,6 +490,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
   // 큰 분류 = 형태 · 도구(위 탭 말고 왼쪽 분류 줄 맨 위에서, 하니무스 12-15)
   const [drawOpen, setDrawOpen] = useState(false)
   const [typing, setTyping] = useState(false)
+  const typingOff = useRef(0)
   // 바탕 점 격자: 0 = 없음, 아니면 점 사이 u
   const [dots, setDots] = useState(0)
   const [dotStep, setDotStep] = useState(50)
@@ -573,6 +574,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
   }
   const [randKind, setRandKind] = useState<'mix' | 'gothic' | 'char'>('mix')
   const [randMenu, setRandMenu] = useState(false)
+  const [fontPane, setFontPane] = useState(false)
   const randHold = useRef({ t: 0, long: false })
   const randomAll = (kind: 'gothic' | 'char') => {
     // 뒤로 단추용: 바꾸기 전 값을 쌓아 둠(하니무스 12-15 「이전 글자 다시 보여주게 뒤로」)
@@ -673,6 +675,9 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
     return clean || (font && font.phase !== 'make' ? `Julgi-${font.key}-${weight}` : 'Julgi')
   }
   const closeFont = () => { fontAbort.current?.abort(); fontAbort.current = null; setAskCancel(false); setFont(null) }
+  // 받기 판에서 미리 고르는 형식(하니무스 12-16 「받기 누르면 파일 이름 · 형식 설정부터」). 이름을 직접 안 고쳤으면 만들 때마다 새 기본 이름
+  const [fontKind, setFontKind] = useState<'otf' | 'ttf' | 'ios'>('otf')
+  const fontNameTyped = useRef(false)
   const makeFont = async () => {
     if (!avg || font?.phase === 'make') return
     const key = (() => { let h = 0; for (const c of snapshot()) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h.toString(36).slice(-4).toUpperCase() })()
@@ -691,8 +696,12 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
       if (ctrl.signal.aborted) return
       if (!r.otf.bytes) throw new Error(r.otf.error ?? '폰트를 만들지 못했어요.')
       fontAbort.current = null; setAskCancel(false)
-      setFontFile(`Julgi-${key}-${weight}`)
-      setFont({ phase: 'ready', key, made: r.made, failed: r.failed.length, otf: r.otf.bytes, ttf: r.ttf })
+      const name = fontNameTyped.current && fontFile.trim() ? fontFile : `Julgi-${key}-${weight}`
+      setFontFile(name)
+      const ready = { phase: 'ready' as const, key, made: r.made, failed: r.failed.length, otf: r.otf.bytes, ttf: r.ttf }
+      setFont(ready)
+      // 고른 형식으로 바로 받기(막히면 창의 단추로 다시 받을 수 있음). 아이폰 설치는 창에서 직접 누름
+      if (fontKind !== 'ios') void saveFont(fontKind, ready, name)
     } catch (error) {
       if (ctrl.signal.aborted) return
       fontAbort.current = null; setAskCancel(false)
@@ -711,11 +720,11 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
     window.setTimeout(() => URL.revokeObjectURL(url), 60000)
     setFontNote('「허용」을 누른 뒤 설정 앱 › 「프로파일 다운로드됨」에서 설치해 주세요.')
   }
-  const saveFont = async (kind: 'otf' | 'ttf') => {
-    if (font?.phase !== 'ready') return
-    const bytes = kind === 'otf' ? font.otf : font.ttf
+  const saveFont = async (kind: 'otf' | 'ttf', job: FontJob | null = font, name?: string) => {
+    if (job?.phase !== 'ready') return
+    const bytes = kind === 'otf' ? job.otf : job.ttf
     if (!bytes) return
-    const filename = `${fileBase()}.${kind}`
+    const filename = `${name ? name.replace(/\.(otf|ttf|mobileconfig)$/i, '').replace(/[\\/:*?"<>|]/g, '').trim() || 'Julgi' : fileBase()}.${kind}`
     setFontNote('')
     const claude = (window as unknown as { claude?: { use(name: string): Promise<unknown> } }).claude
     const downloads = claude ? await claude.use('downloads').catch(() => null) as { save(r: { filename: string; data: Blob }): Promise<unknown> } | null : null
@@ -844,12 +853,12 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
   // 분류 줄을 누른 채 끌면 손가락 아래 항목이 바로 골라짐(하니무스 12-16). 「줄기」는 글자 고치기 창을 여니 톡 눌렀을 때만
   const slideId = (event: ReactPointerEvent<HTMLElement>) => event.buttons === 1
     ? document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-pick]')?.dataset.pick : undefined
-  const pickGroup = (g: Group) => { if (opened) closeGlyph(); setGroup(g); if (g === 'type') setView('line') }
+  const pickGroup = (g: Group) => { setFontPane(false); if (opened) closeGlyph(); setGroup(g); if (g === 'type') setView('line') }
   const pickMid = (m: Mid) => {
     // 줄기 = 글자 하나를 골라 고치는 판: 고른 글자가 없으면 첫 글자를 연다
     if (m.id === 'stem') { const first = opened ?? cells.find((g) => g.made); if (first) openGlyph(first.char); return }
     if (opened) closeGlyph()
-    setGroup(m.group); setMidBy((all) => ({ ...all, [m.group]: m.id }))
+    setFontPane(false); setGroup(m.group); setMidBy((all) => ({ ...all, [m.group]: m.id }))
   }
   const [juKind, setJuKind] = useState<'ju' | 'juH'>('ju')
   const openGlyph = (char: string) => { setOpen(char); setSel(null) }
@@ -1095,6 +1104,8 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
     {/* 오른쪽 아이콘 줄 하나(하니무스 12-16 「아이콘들이 겹쳐서 안 보인다」): 위 = 예쁨 · 구림 · 전시, 아래 = 보기 · 내보내기. 키가 모자라면 왼쪽에 둘째 줄 */}
     {!opened && <div ref={railRef} className={styles.sideRail} data-cols={railCols} data-testid="stem-side-rail">
       <div className={styles.viewTools} data-testid="stem-view-tools">
+        {/* 다른 문장 주사위 = 문장을 눌러 입력 중일 때만, 보기 단추 바로 위(하니무스 12-16). 눌러도 입력이 안 풀리게 포커스는 그대로 */}
+        {view === 'line' && typing && <Button variant="outline" size="icon" onPointerDown={(event) => event.preventDefault()} onClick={() => setText(rollSentence(avg ? (c) => avg.has(c) : undefined))} aria-label="다른 문장" data-testid="stem-text-dice"><Dices aria-hidden="true" /></Button>}
         <Button variant="outline" size="icon" onClick={() => setView(view === 'cells' ? 'line' : 'cells')} aria-label={view === 'cells' ? '문장으로 보기' : '칸으로 보기'} data-testid={view === 'cells' ? 'stem-view-line' : 'stem-view-cells'}>{view === 'cells' ? <AlignLeft aria-hidden="true" /> : <LayoutGrid aria-hidden="true" />}</Button>
       </div>
     </div>}
@@ -1107,7 +1118,6 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
     </div>
       {/* 새로 만들기 묶음 = 미리보기 왼쪽 위 한 줄(하니무스 12-16): 다른 문장(문장 보기에서만) · 랜덤 고딕 · 랜덤 개성, 끝에 뒤로 */}
       <div className={styles.newBar} data-testid="stem-new-bar">
-        {view === 'line' && <Button variant="outline" size="icon" onClick={() => setText(rollSentence(avg ? (c) => avg.has(c) : undefined))} aria-label="다른 문장" data-testid="stem-text-dice"><Dices aria-hidden="true" /></Button>}
         {/* 랜덤 단추 하나(하니무스 12-16): 톡 = 고딕 · 개성 중 아무거나, 길게 누르면 고딕이나 개성으로 고정 */}
         <Button variant="outline" size="sm" className={styles.randAll} aria-label={`랜덤 ${RAND_NAME[randKind]}`} aria-haspopup="menu" data-kind={randKind} data-testid="stem-random-all"
           onPointerDown={() => { randHold.current.long = false; window.clearTimeout(randHold.current.t); randHold.current.t = window.setTimeout(() => { randHold.current.long = true; setRandMenu(true) }, 450) }}
@@ -1149,7 +1159,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
             {typing && <span className={styles.lineCaret} style={{ height: LINE }} aria-hidden="true" />}
             {/* 문장 보기 = 글을 눌러 그 자리에서 바로 입력(하니무스 12-16 「텍스트 인풋 따로 받지 말고 그 안에서」). 투명한 입력 칸이 글 위를 덮고, 보이는 건 엔진이 그린 글자 */}
             <textarea className={styles.lineInput} value={text} aria-label="글자 넣기" data-testid="stem-text" enterKeyHint="done" autoCapitalize="off" autoCorrect="off" spellCheck={false}
-              onFocus={(event) => { setTyping(true); const n = event.target.value.length; event.target.setSelectionRange(n, n) }} onBlur={() => setTyping(false)}
+              onFocus={(event) => { window.clearTimeout(typingOff.current); setTyping(true); const n = event.target.value.length; event.target.setSelectionRange(n, n) }} onBlur={() => { typingOff.current = window.setTimeout(() => setTyping(false), 150) }}
               onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur() } }}
               onChange={(event) => { const t = event.target.value.replace(/\n/g, ' '); if (t.trimStart().startsWith('{') && loadSnapshot(t)) { event.target.blur(); return } setText(t) }} />
           </div>}
@@ -1163,14 +1173,14 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
     {/* 묶음 트리(하니무스 12-16 「추천으로 ㄱ」, board/lab/줄기시험판-묶음-트리.md): 늘 세 줄 — 큰 분류 줄 · 무리 휠 · 손잡이 판. 줄의 뜻이 안 바뀌고 한 무리가 한 화면 */}
     <div className={styles.dock} data-testid="stem-dock">
       <div className={styles.navCol}>
-        <div className={styles.bigCol} role="tablist" aria-label="큰 분류" data-testid="stem-big" onPointerMove={(event) => { const g = slideId(event) as Group | undefined; if (g && g !== group) pickGroup(g) }}>
-          {GROUPS.map((g) => <Button key={g} role="tab" aria-selected={group === g} variant={group === g ? 'default' : 'ghost'} size="sm" className={styles.bigBtn} data-pick={g} aria-label={GROUP_NAME[g]} onClick={() => pickGroup(g)} data-testid={`stem-group-${g}`}>
+        <div className={styles.bigCol} role="tablist" aria-label="큰 분류" data-testid="stem-big" onPointerMove={(event) => { const g = slideId(event) as Group | undefined; if (g && (g !== group || fontPane)) pickGroup(g) }}>
+          {GROUPS.map((g) => <Button key={g} role="tab" aria-selected={!fontPane && group === g} variant={!fontPane && group === g ? 'default' : 'ghost'} size="sm" className={styles.bigBtn} data-pick={g} aria-label={GROUP_NAME[g]} onClick={() => pickGroup(g)} data-testid={`stem-group-${g}`}>
             {GROUP_ICON[g]}
           </Button>)}
           {/* 폰트 파일 받기 = 큰 분류 줄 맨 아래, 조판 밑(하니무스 12-16) */}
-          <Button variant="ghost" size="sm" className={styles.bigBtn} data-font onClick={() => { setFontNote(''); void makeFont() }} disabled={!avg} aria-label="폰트 파일 받기" data-testid="stem-font"><Download aria-hidden="true" /></Button>
+          <Button variant={fontPane ? 'default' : 'ghost'} size="sm" className={styles.bigBtn} data-font aria-pressed={fontPane} onClick={() => { if (opened) closeGlyph(); setFontPane(true) }} disabled={!avg} aria-label="폰트 파일 받기" data-testid="stem-font"><Download aria-hidden="true" /></Button>
         </div>
-        {mids.length > 1
+        {mids.length > 1 && !fontPane
           ? <div ref={midRailRef} className={styles.midRail} role="listbox" aria-label={`${GROUP_NAME[group]} 무리`} data-testid="stem-mid-rail" onPointerMove={(event) => { const id = slideId(event), m = mids.find((x) => x.id === id); if (m && m.id !== mid.id && m.id !== 'stem') pickMid(m) }}>
             {/* 무리 줄은 제자리 고정(하니무스 12-16): 고른다고 줄이 움직이지 않고, 넘칠 때만 고른 줄을 가운데로 */}
             {mids.map((m) => <Pressable key={m.id} role="option" aria-selected={m.id === mid.id} className={styles.midRow} data-pick={m.id} data-on={m.id === mid.id || undefined} onClick={() => pickMid(m)} data-testid={`wheel-${m.id}`}>
@@ -1179,13 +1189,27 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
           </div>
           : <span />}
       </div>
-      <div className={styles.pane} data-testid={`stem-pane-${mid.id}`}>
+      {/* 폰트 받기 = 누르자마자 만들지 않고 판에서 한 번 더 누름(하니무스 12-16 「중간 단계」). 만들기 · 파일 고르기 창은 그대로 */}
+      {fontPane ? <div className={styles.pane} data-testid="stem-pane-font">
+        <div className={styles.fontPane}>
+          <Field label="파일 이름">
+            <Input value={fontFile} placeholder="Julgi-자동" onChange={(event) => { fontNameTyped.current = !!event.target.value.trim(); setFontFile(event.target.value) }} aria-label="파일 이름" enterKeyHint="done" onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }} className={styles.fontFileInput} data-testid="stem-font-pane-name" />
+          </Field>
+          <Field as="div" label="형식">
+            <ChoiceGroup variant="segment" aria-label="형식" data-testid="stem-font-kind">
+              {([['otf', 'OTF'], ['ttf', 'TTF'], ...(inArtifact ? [] : [['ios', '아이폰']])] as ['otf' | 'ttf' | 'ios', string][]).map(([k, name]) => <ChoiceItem key={k} checked={fontKind === k} onClick={() => setFontKind(k)} data-testid={`stem-font-kind-${k}`}>{name}</ChoiceItem>)}
+            </ChoiceGroup>
+          </Field>
+          <Button onClick={() => { setFontNote(''); void makeFont() }} disabled={!avg} data-testid="stem-font-make"><Download aria-hidden="true" />받기</Button>
+          <p>지금 보이는 모양 그대로 · 굵기 {weight}</p>
+        </div>
+      </div> :       <div className={styles.pane} data-testid={`stem-pane-${mid.id}`}>
         <div className={styles.paneHead}>
           <strong data-testid="stem-crumb">{mids.length > 1 ? `${GROUP_NAME[group]} › ` : ''}{mid.id === 'stem' && opened ? `「${opened.char}」 줄기` : mid.label}</strong>
           <Button variant="outline" size="icon" className={styles.reset} disabled={mid.items.every((x) => isDefault(x))} onClick={resetMid} aria-label="처음으로" data-testid="stem-cat-reset"><RotateCcw aria-hidden="true" /></Button>
         </div>
         <div className={styles.paneBody} data-testid="stem-pane-body">{panelOf(mid.id)}</div>
-      </div>
+      </div>}
     </div>
     {/* 직접 긋기: 줄기 여섯 판을 한 창에(하니무스 12-15 「1단계 긋기를 빼고 도구 안에서 팝업」) */}
     <Dialog open={drawOpen} onOpenChange={setDrawOpen}>
