@@ -416,3 +416,9 @@
 /* 아래 조작부를 위로 키움(하니무스 12-16): 312 → 356px */
 .dock { height: 356px; }
 .knobNum { font-size: var(--font-14); font-weight: 800; color: rgb(var(--color-foreground)); font-variant-numeric: tabular-nums; }
+/* 메뉴(1 · 2뎁스)와 조작판 사이를 넓힘: 구분선 양쪽 여백 · 1–2뎁스 사이도 같은 8px */
+.dock { grid-template-columns: 134px minmax(0, 1fr); gap: 16px; }
+.navCol { gap: 8px; }
+.pane { padding-left: 6px; }
+.pane::before { left: -8px; }
+.dock[data-nomid] { grid-template-columns: 50px minmax(0, 1fr); }
