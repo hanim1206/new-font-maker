@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useState, useRef } from 'react'
 import type { InputHTMLAttributes } from 'react'
 import styles from './LabRange.module.css'
 
@@ -26,6 +26,8 @@ const SNAP = 0.04
 export function LabRange({ value, min, max, onValue, detents: all = [], onActive, labels, ...props }: Props) {
   const detents = all.filter((d, i) => d >= min && d <= max && all.indexOf(d) === i)
   const last = useRef<number | null>(null)
+  const [held, setHeld] = useState(false)
+  const hold = (on: boolean) => { setHeld(on); onActive?.(on) }
   const span = max - min || 1
   const p = ((value - min) / span) * 100
   const input = (raw: number) => {
@@ -41,7 +43,9 @@ export function LabRange({ value, min, max, onValue, detents: all = [], onActive
   return <span className={styles.wrap} data-lab-range>
     <input type="range" className={styles.range} value={value} min={min} max={max} step="any" style={{ ['--p' as string]: `${p}%`, ['--f' as string]: p / 100 }}
       onChange={(event) => input(Number(event.target.value))}
-      onPointerDown={() => onActive?.(true)} onPointerUp={() => onActive?.(false)} onPointerCancel={() => onActive?.(false)} onBlur={() => onActive?.(false)} {...props} />
+      onPointerDown={() => hold(true)} onPointerUp={() => hold(false)} onPointerCancel={() => hold(false)} onBlur={() => hold(false)} {...props} />
+    {/* 손잡이는 직접 그림(기기마다 다른 기본 손잡이 꾸밈을 안 씀): 평소 속 채운 동그라미, 잡는 동안 속 빈 동그라미 */}
+    <span className={styles.knob} data-held={held || undefined} style={{ left: `calc(var(--thumb) / 2 + (100% - var(--thumb)) * ${p / 100})` }} aria-hidden="true" />
     {detents.map((d) => <span key={d} className={styles.tick} data-on={d === value || undefined} style={{ left: `calc(var(--thumb) / 2 + (100% - var(--thumb)) * ${(d - min) / span})` }} aria-hidden="true" />)}
     {labels && Object.entries(labels).map(([d, text]) => { const f = (Number(d) - min) / span
       return <span key={d} className={styles.tickLabel} data-at={f >= 0.75 || (f > 0.25 && near(Number(d), 1) && !near(Number(d), -1)) ? 'end' : 'start'} style={{ left: `calc(var(--thumb) / 2 + (100% - var(--thumb)) * ${f})` }} aria-hidden="true">{text}</span> })}

@@ -1,6 +1,6 @@
 import { Fragment, memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
-import { AlignLeft, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, Shuffle, AlignVerticalJustifyStart, Check, Copy, Dices, Download, Smartphone, Info, ThumbsUp, ThumbsDown, Trash2, Undo2, LayoutGrid, LayoutList, PenLine, PenTool, RotateCcw, Shapes, Sparkles, Type } from 'lucide-react'
+import { AlignHorizontalSpaceAround, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, Shuffle, AlignVerticalJustifyStart, Check, Copy, Dices, Download, Smartphone, Info, ThumbsUp, ThumbsDown, Trash2, Undo2, LayoutList, PenLine, PenTool, RotateCcw, Shapes, Sparkles } from 'lucide-react'
 import type { PenPoint } from '../../src/services/penStrokeFit'
 import type { MultiPolygon } from '../../src/services/polygonBoolean'
 import { pointsToSvgD } from '../../src/utils/pathUtils'
@@ -13,6 +13,7 @@ import { Pressable } from '../components/ui/pressable'
 import { openGallery, type Mark, type Saved } from './gallery'
 import { Field } from '../components/ui/range'
 import { LabRange } from './LabRange'
+import { JamoScaleSlider } from '../JamoScaleSlider'
 import { knobIcon } from './KnobIcon'
 import { BalancePad, OffsetPad, VowelPad } from './BalancePad'
 import { EDIT_COLOR } from '../editColors'
@@ -203,6 +204,7 @@ function gridCells(ink: MultiPolygon, stepU: number): [number, number][] {
   return out
 }
 
+const LINE_MIN = 20, LINE_MAX = 200
 const RAND_NAME = { mix: '아무거나', gothic: '고딕', char: '개성' } as const
 
 const Glyph = memo(function Glyph({ ink, box, width, height, testId, dots, char, grid, fixed }: { ink: MultiPolygon | undefined; box: string; width: number; height: number; testId?: string; dots?: number; char?: string; grid?: { kind: GridKind; k: number }; fixed?: boolean }) {
@@ -379,7 +381,7 @@ type Group = 'form' | 'tool' | 'finish' | 'type'
 const GROUPS: Group[] = ['form', 'tool', 'finish', 'type']
 // 형태 = 뼈대(큰 것 → 작은 것) · 도구 = 무엇으로 긋나 · 마무리 = 다 그린 뒤 얹는 것(그리는 순서) · 조판 = 글줄
 const GROUP_NAME: Record<Group, string> = { form: '형태', tool: '도구', finish: '마무리', type: '조판' }
-const GROUP_ICON: Record<Group, ReactNode> = { form: <Shapes aria-hidden="true" />, tool: <PenTool aria-hidden="true" />, finish: <Sparkles aria-hidden="true" />, type: <Type aria-hidden="true" /> }
+const GROUP_ICON: Record<Group, ReactNode> = { form: <Shapes aria-hidden="true" />, tool: <PenTool aria-hidden="true" />, finish: <Sparkles aria-hidden="true" />, type: <AlignHorizontalSpaceAround aria-hidden="true" /> }
 type Item = 'whole' | 'split' | 'cho' | 'ju' | 'vowel' | 'jong' | 'stem' | 'nib' | 'weight' | 'brush' | 'serif' | 'gap' | 'texture' | 'filter' | 'grid' | 'track' | 'lead'
 /** 판 하나가 쥔 값(처음 값인지 · 처음으로 돌리기에 씀). 손잡이는 한 판에만 둔다 */
 const ITEMS: { id: Item; keys?: (keyof GlyphStyle)[] }[] = [
@@ -410,8 +412,8 @@ const PRESS_KINDS: { id: PressKind; label: string }[] = [{ id: 'press', label: '
  */
 type Mid = { id: string; group: Group; label: string; items: Item[] }
 const MIDS: Mid[] = [
-  { id: 'whole', group: 'form', label: '글자 전체', items: ['whole'] },
-  { id: 'split', group: 'form', label: '나눔', items: ['split'] },
+  { id: 'whole', group: 'form', label: '전체', items: ['whole'] },
+  { id: 'split', group: 'form', label: '짜임', items: ['split'] },
   { id: 'cho', group: 'form', label: '닿자', items: ['cho'] },
   { id: 'ju', group: 'form', label: '홀자', items: ['ju'] },
   { id: 'vowel', group: 'form', label: '보 · 기둥', items: ['vowel'] },
@@ -546,7 +548,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
   const used = useMemo(() => source === 'mine' ? strengthBends(bends, mineK) : spectrumBends(spec, seed), [source, spec, seed, bends, mineK])
   const [st, setSt] = useState<GlyphStyle>(PLAIN_STYLE)
   const look = useMemo<Look>(() => lookOf(st, space), [st, space])
-  const [view, setView] = useState<'cells' | 'line'>('cells')
+  const [view, setView] = useState<'cells' | 'line'>('line')
   // 조판: 자간(u, 너비를 바꾸면 글자 폭은 저절로 따라감 = 너비 × 1000u + 자간) · 줄 높이(em 몫)
   const [track, setTrack] = useState(0)
   const [lead, setLead] = useState(1.3)
@@ -847,7 +849,10 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
   // 너비를 바꿔도 글자 크기는 그대로(하니무스 12-15): 칸 크기는 높이로만 정하고 옆으로 넘친 잉크는 칸 밖으로
   // 칸 보기: 너비 · 기울기로 넓어진 잉크도 칸 안에 다 들게(하니무스 12-15 「카드 밖으로 삐쳐 나옴」). 넘칠 때만 작아지고, 끄는 동안에도 바로 맞춤
   const gridBox = squareBox(busy ? ext : extNow)
-  const LINE = 44
+  // 보기는 문장 하나(하니무스 12-16 「합치고 크기만 바꾸게」): 글자 키를 왼쪽 세로 막대로 바꿈. 막대는 1차 화면의 자소 크기 조그(끄는 만큼 ±30%, 놓으면 가운데로)
+  const [lineSize, setLineSize] = useState(44)
+  const sizeBase = useRef(44)
+  const LINE = lineSize
   const lineH = ext.y1 - ext.y0
   const adv = held.current.adv
   const lineGap = Math.max(0, LINE * (1000 * lead / lineH) - LINE)
@@ -1011,7 +1016,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
       </>
       // 굵기(100~900)는 미리보기 아래 줄에서 이 판 맨 위 막대로(하니무스 12-16 「너비 위에」). 100씩 걸림
       case 'whole': return <>
-        <Field as="div" label="굵기" value={String(weight)}>
+        <Field as="div" label={<span className={styles.knobLabel}>굵기<b className={styles.knobNum}>{weight}</b></span>} value={knobIcon('weight', weight, String(weight))}>
           <LabRange onActive={setBusy} min={100} max={900} value={weight} detents={[...WEIGHTS]} labels={{}} onValue={(x) => { const w = Math.round(x / 100) * 100 as Weight; if (w !== weight && WEIGHTS.includes(w)) setWeight(w) }} aria-label="굵기" data-testid="stem-weight" />
         </Field>
         {knobRange('width')}{knobRange('slant')}{knobRange('waist')}
@@ -1121,7 +1126,6 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
       <div className={styles.viewTools} data-testid="stem-view-tools">
         {/* 다른 문장 주사위 = 문장을 눌러 입력 중일 때만, 보기 단추 바로 위(하니무스 12-16). 눌러도 입력이 안 풀리게 포커스는 그대로 */}
         {view === 'line' && typing && <Button ref={diceRef} variant="outline" size="icon" onPointerDown={(event) => event.preventDefault()} onMouseDown={(event) => event.preventDefault()} onClick={rollText} aria-label="다른 문장" data-testid="stem-text-dice"><Dices aria-hidden="true" /></Button>}
-        <Button variant="outline" size="icon" onClick={() => setView(view === 'cells' ? 'line' : 'cells')} aria-label={view === 'cells' ? '문장으로 보기' : '칸으로 보기'} data-testid={view === 'cells' ? 'stem-view-line' : 'stem-view-cells'}>{view === 'cells' ? <AlignLeft aria-hidden="true" /> : <LayoutGrid aria-hidden="true" />}</Button>
       </div>
     </div>}
     {!opened && <>
@@ -1132,6 +1136,11 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
         <Button variant={copied ? 'default' : 'outline'} size="icon" onClick={copyAll} aria-label="값 복사" data-testid="stem-copy">{copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}</Button>
     </div>
       {/* 새로 만들기 묶음 = 미리보기 왼쪽 위 한 줄(하니무스 12-16): 다른 문장(문장 보기에서만) · 랜덤 고딕 · 랜덤 개성, 끝에 뒤로 */}
+      {view === 'line' && <div className={styles.sizeBar} data-testid="stem-size">
+        <JamoScaleSlider label="글자 크기" disabled={false} onStart={() => { sizeBase.current = lineSize }}
+          onChange={(f) => { const v = Math.max(LINE_MIN, Math.min(LINE_MAX, sizeBase.current * f)); setLineSize(v); return v / sizeBase.current }}
+          onCommit={(f) => setLineSize(Math.max(LINE_MIN, Math.min(LINE_MAX, sizeBase.current * f)))} onCancel={() => setLineSize(sizeBase.current)} />
+      </div>}
       <div className={styles.newBar} data-testid="stem-new-bar">
         {/* 랜덤 단추 하나(하니무스 12-16): 톡 = 고딕 · 개성 중 아무거나, 길게 누르면 고딕이나 개성으로 고정 */}
         <Button variant="outline" size="sm" className={styles.randAll} aria-label={`랜덤 ${RAND_NAME[randKind]}`} aria-haspopup="menu" data-kind={randKind} data-testid="stem-random-all"
@@ -1165,7 +1174,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
               {avg && Object.keys(effOf(g.char)).length > 0 && <span className={styles.editedDot} aria-label="고침" />}
             </Pressable>)}
           </div>
-          : <div className={styles.line} data-testid="stem-line" aria-busy={!avg} data-typing={typing || undefined} style={{ rowGap: lineGap }}>
+          : <div className={styles.line} data-testid="stem-line" aria-busy={!avg} data-typing={typing || undefined} style={{ rowGap: lineGap, ['--space' as string]: `${Math.round(LINE * 0.36)}px` }}>
             {glyphs.map((g, at) => 'space' in g
               ? <span key={`s-${at}`} className={styles.lineSpace} />
               : <span key={`${g.char}-${at}`} className={styles.lineGlyph} data-missing={!g.made || undefined}>

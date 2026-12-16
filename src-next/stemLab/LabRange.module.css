@@ -2,11 +2,10 @@
 .wrap { --thumb: 36px; position: relative; display: block; width: 100%; }
 .tick { position: absolute; top: calc(50% + 9px); width: 6px; height: 6px; margin-left: -3px; border-radius: var(--radius-full); background: rgb(var(--color-text-4)); pointer-events: none; }
 .tick[data-on] { background: rgb(var(--color-foreground)); }
-/* 닿는 면 44px, 길 6px. 손잡이는 보이는 동그라미 18px, 잡히는 자리 36px(하니무스 12-16 「보이기엔 작게, 잡히는 건 넓게」). 채운 쪽은 손잡이 가운데까지 */
+/* 닿는 면 44px, 길 6px. 손잡이는 보이는 동그라미 18px, 잡히는 자리 36px(기본 손잡이는 안 보이게 두고 .knob을 따로 그림 — 하니무스 12-16 「보이기엔 작게, 잡히는 건 넓게」). 채운 쪽은 손잡이 가운데까지 */
 .range {
   --track: 6px;
   --thumb: 36px;
-  --dot: radial-gradient(circle, rgb(var(--color-surface)) 0 7px, rgb(var(--color-foreground)) 7.5px 9px, transparent 9.5px);
   display: block;
   width: 100%;
   height: 44px;
@@ -30,7 +29,9 @@
   margin-top: calc((var(--track) - var(--thumb)) / 2);
   border: 0;
   border-radius: var(--radius-full);
-  background: var(--dot);
+  background: transparent;
+  box-shadow: none;
+  opacity: 0;
 }
 .range::-moz-range-track { height: var(--track); border-radius: var(--radius-full); background: rgb(var(--color-surface-3)); }
 .range::-moz-range-progress { height: var(--track); border-radius: var(--radius-full); background: rgb(var(--color-foreground)); }
@@ -39,10 +40,13 @@
   height: var(--thumb);
   border: 0;
   border-radius: var(--radius-full);
-  background: var(--dot);
+  background: transparent;
+  box-shadow: none;
+  opacity: 0;
 }
-.range:active::-webkit-slider-thumb { transform: scale(1.1); }
 /* 걸림 점 옆 짧은 이름: 점과 같은 줄, 양 끝은 안쪽으로 */
 .tickLabel { position: absolute; top: calc(50% + 5px); transform: translateX(-50%); font-size: var(--font-10); line-height: 14px; color: rgb(var(--color-text-3)); pointer-events: none; white-space: nowrap; }
 .tickLabel[data-at=start] { transform: none; margin-left: 13px; }
 .tickLabel[data-at=end] { transform: translateX(-100%); margin-left: -13px; }
+.knob { position: absolute; top: 50%; z-index: 1; width: 18px; height: 18px; margin: -9px 0 0 -9px; border: 2px solid rgb(var(--color-foreground)); border-radius: var(--radius-full); background: rgb(var(--color-foreground)); pointer-events: none; box-sizing: border-box; }
+.knob[data-held] { background: rgb(var(--color-surface)); }
