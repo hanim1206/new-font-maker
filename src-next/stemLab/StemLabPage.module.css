@@ -386,3 +386,6 @@
 /* 아이폰에서 잡고 끌 때 글 선택 돋보기 · 길게 누름 메뉴가 뜨지 않게(하니무스 12-16). 글 입력 칸만 예외 */
 .page, .drawDialog, .shelfDialog, .infoDialog { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 .page input:not([type=range]), .page textarea, .shelfDialog input:not([type=range]) { -webkit-user-select: text; user-select: text; }
+
+/* 메뉴 줄(1 · 2뎁스)과 조작부(3뎁스) 사이 얇은 구분선(하니무스 12-16). 틈 안에 그려 조작 자리는 그대로 */
+.pane::before { content: ''; position: absolute; left: -3px; top: 0; bottom: 0; width: 1px; background: rgb(var(--color-border)); pointer-events: none; }
