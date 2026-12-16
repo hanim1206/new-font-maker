@@ -258,7 +258,7 @@
 .shelfCard { display: grid; gap: 4px; }
 .shelfInk { display: flex; flex-wrap: wrap; gap: 2px; padding: 6px; min-height: 52px; border-radius: var(--radius-md); background: rgb(var(--color-surface)); }
 .shelfRow { display: grid; grid-template-columns: 1fr 44px; gap: 4px; align-items: center; }
-.shelfName { min-width: 0; font-size: 16px; }
+.shelfName.shelfName { min-width: 0; font-size: 16px; }
 .markTools { position: absolute; top: 6px; right: 6px; z-index: 1; display: flex; flex-direction: column; gap: 4px; }
 .markTools > button { background: rgb(var(--color-surface)); }
 /* 오른쪽 아이콘 줄 하나(하니무스 12-16 「우측의 아이콘들이 겹쳐서 안 보인다」): 위 = 예쁨 · 구림 · 전시, 아래 = 보기 · 내보내기.
@@ -358,5 +358,5 @@
 /* 폰트 받기 창: 진행 막대 · 파일 이름 칸(하니무스 12-16) */
 .fontBar { height: 8px; border-radius: 999px; background: rgb(var(--color-border)); overflow: hidden; }
 .fontBar > span { display: block; height: 100%; background: rgb(var(--color-primary)); transition: width .2s ease-out; }
-.fontFileInput.fontFileInput { width: 100%; height: 44px; }
+.fontFileInput.fontFileInput { width: 100%; height: 44px; font-size: 16px; }
 @media (prefers-reduced-motion: reduce) { .fontBar > span { transition: none; } }
