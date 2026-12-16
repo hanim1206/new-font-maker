@@ -14,6 +14,7 @@ import { openGallery, type Mark, type Saved } from './gallery'
 import { WheelPicker } from '../components/ui/wheel-picker'
 import { Field } from '../components/ui/range'
 import { LabRange } from './LabRange'
+import { knobIcon } from './KnobIcon'
 import { BalancePad, OffsetPad, VowelPad } from './BalancePad'
 import { EDIT_COLOR } from '../editColors'
 import { drawnStem, STEMS, type DrawnStem, type StemKind } from '../strokeLab'
@@ -314,14 +315,6 @@ export function makeGlyph(avg: Stem[], bends: DrawnBends, thick: number, gap: nu
   // 곁줄기 · 짧은기둥이 닿은 줄기 속으로 숨지 않게(획은 안 사라짐)
   return { ...out, stems: keepPoke(pressStems(nibbed, st.press, st.pressV, st.pressO), avg) }
 }
-
-/** 촉 단면 그림(하니무스 12-16 「네모 0% 말고 도형 아이콘으로, 단면 같은」): 값 글 자리에 네모 ~ 둥근 꼴을 그대로 보여 줌 */
-function NibShape({ corner, label }: { corner: number; label: string }) {
-  return <svg width="26" height="20" viewBox="0 0 26 20" role="img" aria-label={label} data-testid="stem-nib-shape">
-    <rect x="2" y="2" width="22" height="16" rx={8 * Math.min(1, Math.max(0, corner))} fill={EDIT_COLOR.foreground} />
-  </svg>
-}
-
 
 /**
  * 펜 하나(하니무스 12-15 「다 하자」): 이어지는 값 넷 = 촉 모양(네모 0 ~ 둥근 1) · 납작함 · 촉 각도(+따라 돎) · 압력.
@@ -845,8 +838,8 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
   const knobRange = (id: keyof GlyphStyle) => {
     const k = KNOBS.find((x) => x.id === id)!
     const v = st[id] as number
-    return <Field key={id} as="div" label={<span className={styles.knobLabel}>{k.label}{k.info && <Button variant="ghost" size="icon-md" className={styles.infoBtn} aria-label={`${k.label} 설명`} onClick={() => setInfo(id)} data-testid={`stem-info-${k.tid}`}><Info aria-hidden="true" /></Button>}</span>} value={id === 'corner' ? <NibShape corner={v} label={k.show(v)} /> : k.show(v)}>
-      <LabRange onActive={setBusy} min={k.min} max={k.max} value={v * k.scale} labels={k.tickLabels} detents={[(PLAIN_STYLE[id] as number) * k.scale, ...(k.marks ?? [])]} onValue={(x) => setSt(withKnob(st, id, x / k.scale))} aria-label={k.label} data-testid={`stem-${k.tid}`} />
+    return <Field key={id} as="div" label={<span className={styles.knobLabel}>{k.label}{k.info && <Button variant="ghost" size="icon-md" className={styles.infoBtn} aria-label={`${k.label} 설명`} onClick={() => setInfo(id)} data-testid={`stem-info-${k.tid}`}><Info aria-hidden="true" /></Button>}</span>} value={knobIcon(id, v, k.show(v), st.corner)}>
+      <LabRange onActive={setBusy} min={k.min} max={k.max} value={v * k.scale} labels={k.tickLabels ?? { [(PLAIN_STYLE[id] as number) * k.scale]: k.show(PLAIN_STYLE[id] as number) }} detents={[(PLAIN_STYLE[id] as number) * k.scale, ...(k.marks ?? [])]} onValue={(x) => setSt(withKnob(st, id, x / k.scale))} aria-label={k.label} data-testid={`stem-${k.tid}`} />
     </Field>
   }
   /** 이 항목이 처음 값인가 */
@@ -903,8 +896,8 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
           <svg viewBox="0 0 40 60" className={styles.brushPreview} aria-hidden="true">
             <path d={previewPath(used, 40, 60)} fill="none" stroke="currentColor" strokeWidth={5} strokeLinecap="round" />
           </svg>
-          <Field as="div" label="세기" value={`${Math.round(mineK * 100)}%`}>
-            <LabRange onActive={setBusy} min={0} max={100} value={mineK * 100} detents={[100, 50]} onValue={(x) => setMineK(x / 100)} aria-label="내 획 세기" data-testid="stem-mine-k" />
+          <Field as="div" label="세기" value={knobIcon('mineK', mineK, `${Math.round(mineK * 100)}%`)}>
+            <LabRange onActive={setBusy} min={0} max={100} value={mineK * 100} labels={{ 100: '100%' }} detents={[100, 50]} onValue={(x) => setMineK(x / 100)} aria-label="내 획 세기" data-testid="stem-mine-k" />
           </Field>
         </div>}
       </>
@@ -980,16 +973,16 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
           <Switch checked={space !== 'off'} onCheckedChange={(on) => setSpace(on ? 'on' : 'off')} aria-label="틈 켜기" data-testid="stem-space-toggle" />
         </label>
         <div className={styles.knobsOff} data-off={space === 'off' || undefined} inert={space === 'off' || undefined}>
-          <Field label="틈" value={`${Math.round(gapPct)}%`}>
-            <LabRange onActive={setBusy} min={0} max={60} value={gapPct} detents={[GAP_PCT0]} onValue={setGapPct} aria-label="틈 (줄기 두께에 대한 몫)" data-testid="stem-gap" />
+          <Field label="틈" value={knobIcon('gap', gapPct, `${Math.round(gapPct)}%`)}>
+            <LabRange onActive={setBusy} min={0} max={60} value={gapPct} labels={{ [GAP_PCT0]: `${GAP_PCT0}%` }} detents={[GAP_PCT0]} onValue={setGapPct} aria-label="틈 (줄기 두께에 대한 몫)" data-testid="stem-gap" />
           </Field>
         </div>
       </>
-      case 'track': return <Field as="div" label={noteLabel('track')} value={`${Math.round(track) > 0 ? '+' : ''}${Math.round(track)}u`}>
-          <LabRange onActive={setBusy} min={-100} max={200} value={track} detents={[0]} onValue={setTrack} aria-label="자간" data-testid="stem-track" />
+      case 'track': return <Field as="div" label={noteLabel('track')} value={knobIcon('track', track, `${Math.round(track) > 0 ? '+' : ''}${Math.round(track)}u`)}>
+          <LabRange onActive={setBusy} min={-100} max={200} value={track} labels={{ 0: '0' }} detents={[0]} onValue={setTrack} aria-label="자간" data-testid="stem-track" />
         </Field>
-      case 'lead': return <Field as="div" label={noteLabel('lead')} value={`${Math.round(lead * 100)}%`}>
-          <LabRange onActive={setBusy} min={100} max={200} value={lead * 100} detents={[130, 100, 150, 200]} onValue={(x) => setLead(x / 100)} aria-label="줄 높이" data-testid="stem-lead" />
+      case 'lead': return <Field as="div" label={noteLabel('lead')} value={knobIcon('lead', lead, `${Math.round(lead * 100)}%`)}>
+          <LabRange onActive={setBusy} min={100} max={200} value={lead * 100} labels={{ 130: '130%' }} detents={[130, 100, 150, 200]} onValue={(x) => setLead(x / 100)} aria-label="줄 높이" data-testid="stem-lead" />
         </Field>
       case 'grid': return <>
         <label className={styles.toggleRow}>
@@ -1000,11 +993,11 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
           <ChoiceGroup variant="segment" aria-label="그리드 꼴">
             {GRIDS.map((g) => <ChoiceItem key={g.id} checked={gridKind === g.id} onClick={() => setGridKind(g.id)} data-testid={`stem-grid-${g.id}`}>{g.label}</ChoiceItem>)}
           </ChoiceGroup>
-          <Field as="div" label="칸 크기" value={`${Math.round(dotStep)}u`}>
-            <LabRange onActive={setBusy} min={20} max={125} value={dotStep} detents={[50, 25, 100, 125]} onValue={(x) => { setDotStep(x); setDots(x) }} aria-label="칸 크기" data-testid="stem-dot-step" />
+          <Field as="div" label="칸 크기" value={knobIcon('dotStep', dotStep, `${Math.round(dotStep)}u`)}>
+            <LabRange onActive={setBusy} min={20} max={125} value={dotStep} labels={{ 50: '50u' }} detents={[50, 25, 100, 125]} onValue={(x) => { setDotStep(x); setDots(x) }} aria-label="칸 크기" data-testid="stem-dot-step" />
           </Field>
-          <Field as="div" label="세기" value={`${Math.round(snap * 100)}%`}>
-            <LabRange onActive={setBusy} min={0} max={100} value={snap * 100} detents={[0, 50, 100]} onValue={(x) => setSnap(x / 100)} aria-label="그리드 세기" data-testid="stem-snap" />
+          <Field as="div" label="세기" value={knobIcon('snap', snap, `${Math.round(snap * 100)}%`)}>
+            <LabRange onActive={setBusy} min={0} max={100} value={snap * 100} labels={{ 100: '100%' }} detents={[0, 50, 100]} onValue={(x) => setSnap(x / 100)} aria-label="그리드 세기" data-testid="stem-snap" />
           </Field>
         </div>
       </>
