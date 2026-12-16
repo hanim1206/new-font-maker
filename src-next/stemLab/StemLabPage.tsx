@@ -836,6 +836,9 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
   const group: Group = opened ? 'form' : groupNow
   const mids = MIDS.filter((m) => m.group === group)
   const mid: Mid = (opened ? MIDS.find((m) => m.id === 'stem') : mids.find((m) => m.id === midBy[group] && m.id !== 'stem')) ?? mids[0]
+  // 분류 줄을 누른 채 끌면 손가락 아래 항목이 바로 골라짐(하니무스 12-16). 「줄기」는 글자 고치기 창을 여니 톡 눌렀을 때만
+  const slideId = (event: ReactPointerEvent<HTMLElement>) => event.buttons === 1
+    ? document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-pick]')?.dataset.pick : undefined
   const pickGroup = (g: Group) => { if (opened) closeGlyph(); setGroup(g); if (g === 'type') setView('line') }
   const pickMid = (m: Mid) => {
     // 줄기 = 글자 하나를 골라 고치는 판: 고른 글자가 없으면 첫 글자를 연다
@@ -1144,15 +1147,15 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
     {/* 묶음 트리(하니무스 12-16 「추천으로 ㄱ」, board/lab/줄기시험판-묶음-트리.md): 늘 세 줄 — 큰 분류 줄 · 무리 휠 · 손잡이 판. 줄의 뜻이 안 바뀌고 한 무리가 한 화면 */}
     <div className={styles.dock} data-testid="stem-dock">
       <div className={styles.navCol}>
-        <div className={styles.bigCol} role="tablist" aria-label="큰 분류" data-testid="stem-big">
-          {GROUPS.map((g) => <Button key={g} role="tab" aria-selected={group === g} variant={group === g ? 'default' : 'ghost'} size="sm" className={styles.bigBtn} aria-label={GROUP_NAME[g]} onClick={() => pickGroup(g)} data-testid={`stem-group-${g}`}>
+        <div className={styles.bigCol} role="tablist" aria-label="큰 분류" data-testid="stem-big" onPointerMove={(event) => { const g = slideId(event) as Group | undefined; if (g && g !== group) pickGroup(g) }}>
+          {GROUPS.map((g) => <Button key={g} role="tab" aria-selected={group === g} variant={group === g ? 'default' : 'ghost'} size="sm" className={styles.bigBtn} data-pick={g} aria-label={GROUP_NAME[g]} onClick={() => pickGroup(g)} data-testid={`stem-group-${g}`}>
             {GROUP_ICON[g]}
           </Button>)}
         </div>
         {mids.length > 1
-          ? <div ref={midRailRef} className={styles.midRail} role="listbox" aria-label={`${GROUP_NAME[group]} 무리`} data-testid="stem-mid-rail">
+          ? <div ref={midRailRef} className={styles.midRail} role="listbox" aria-label={`${GROUP_NAME[group]} 무리`} data-testid="stem-mid-rail" onPointerMove={(event) => { const id = slideId(event), m = mids.find((x) => x.id === id); if (m && m.id !== mid.id && m.id !== 'stem') pickMid(m) }}>
             {/* 무리 줄은 제자리 고정(하니무스 12-16): 고른다고 줄이 움직이지 않고, 넘칠 때만 고른 줄을 가운데로 */}
-            {mids.map((m) => <Pressable key={m.id} role="option" aria-selected={m.id === mid.id} className={styles.midRow} data-on={m.id === mid.id || undefined} onClick={() => pickMid(m)} data-testid={`wheel-${m.id}`}>
+            {mids.map((m) => <Pressable key={m.id} role="option" aria-selected={m.id === mid.id} className={styles.midRow} data-pick={m.id} data-on={m.id === mid.id || undefined} onClick={() => pickMid(m)} data-testid={`wheel-${m.id}`}>
               <span className={styles.midLabel}>{m.id === 'stem' && opened ? `「${opened.char}」 줄기` : m.label}{m.id !== 'stem' && m.items.some((x) => !isDefault(x)) && <span className={styles.midDot} aria-label="바뀜" />}</span>
             </Pressable>)}
           </div>
