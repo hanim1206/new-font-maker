@@ -504,3 +504,16 @@
 @keyframes stemPaneIn { 0% { opacity: 0; } 30% { opacity: 0; } 100% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .paneBody { animation: none; } }
 .bigCol { touch-action: manipulation; }
+/* 패드(끌기 판) 제목: 막대 이름과 같은 꼴 */
+.padBlock { display: flex; flex-direction: column; gap: 4px; min-height: 0; }
+.padTitle { font-size: var(--font-14); font-weight: 600; line-height: 20px; color: rgb(var(--color-text-3)); }
+/* 문장 미리보기 스크롤: 한 줄씩 걸림 */
+.preview[data-view=line] { scroll-snap-type: y mandatory; scroll-padding-top: 8px; }
+.lineGlyph { scroll-snap-align: start; }
+/* 개발 단추 넷 = 다시 미리보기 위 오른쪽에 띄움(하니무스 12-16 「그냥 다시 띄우자」) */
+.board { grid-template-rows: minmax(0, 1fr) auto; }
+.gnbRow .markBar { position: absolute; top: 8px; right: 8px; order: 0; }
+.dock { height: 452px; }
+/* 패드는 조금 작게(제목 줄만큼), 조작부 아래는 커진 큰 분류 줄만큼 비움 */
+.padBlock svg { max-width: 190px; }
+.dock { height: 448px; padding-bottom: 68px; }

@@ -1054,7 +1054,8 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
       </>
       // 나눔 = 몫 나누기끼리: 닿자 · 홀자 · 받침 나눔 패드 + 쌍닿자 앞뒤 몫
       case 'split': return <>
-        <BalancePad x={st.splitX} y={st.splitY} onActive={setBusy} onChange={(x, y) => setSt({ ...st, splitX: x, splitY: y })} />
+        <div className={styles.padBlock}><span className={styles.padTitle}>자소 나눔</span>
+        <BalancePad x={st.splitX} y={st.splitY} onActive={setBusy} onChange={(x, y) => setSt({ ...st, splitX: x, splitY: y })} /></div>
       </>
       // 자소 하나 = 자리 패드 + 크기 막대(홀자만 기둥 · 보 탭)
       case 'cho': case 'ju': case 'jong': {
@@ -1072,7 +1073,8 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
             <ChoiceItem checked={juKind === 'ju'} onClick={() => setJuKind('ju')} data-testid="stem-pos-ju">기둥</ChoiceItem>
             <ChoiceItem checked={juKind === 'juH'} onClick={() => setJuKind('juH')} data-testid="stem-pos-juH">보</ChoiceItem>
           </ChoiceGroup>}
-          <OffsetPad label={`${POS_KINDS.find((k) => k.id === kind)?.short} 자리`} id={`${kind}-offset`} x={st[kx]} y={st[ky]} max={60} onActive={setBusy} onChange={(x, y) => setSt({ ...st, [kx]: x, [ky]: y })} />
+          <div className={styles.padBlock}><span className={styles.padTitle}>{POS_KINDS.find((k) => k.id === kind)?.short} 자리</span>
+          <OffsetPad label={`${POS_KINDS.find((k) => k.id === kind)?.short} 자리`} id={`${kind}-offset`} x={st[kx]} y={st[ky]} max={60} onActive={setBusy} onChange={(x, y) => setSt({ ...st, [kx]: x, [ky]: y })} /></div>
           {knobRange(item)}
           {item === 'cho' && knobRange('double')}
         </>
@@ -1083,6 +1085,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
           <ChoiceItem checked={!vowelTwo} onClick={() => setVowelTwo(false)} data-testid="stem-vowel-one">ㅐ 보 하나</ChoiceItem>
           <ChoiceItem checked={vowelTwo} onClick={() => setVowelTwo(true)} data-testid="stem-vowel-two">ㅒ 보 둘</ChoiceItem>
         </ChoiceGroup>
+        <div className={styles.padBlock}><span className={styles.padTitle}>보 높이 · 짧은 기둥</span>
         <div className={styles.vowelRow}>
           <div className={styles.alignCol} role="group" aria-label="짧은 기둥 맞춤">
             {([[-1, '위 맞춤', AlignVerticalJustifyStart], [0, '가운데 맞춤', AlignVerticalJustifyCenter], [1, '아래 맞춤', AlignVerticalJustifyEnd]] as const).map(([a, label, Icon]) =>
@@ -1091,6 +1094,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
           </div>
           <VowelPad two={vowelTwo} beam={vowelTwo ? st.beam2 : st.beam} gap={st.beamGap} pillar={st.pillar} align={st.pillarAlign} pMax={0.35} onActive={setBusy}
             onChange={(v) => setSt(vowelTwo ? { ...st, beam2: v.beam, beamGap: v.gap, pillar: v.pillar, pillarAlign: v.align } : { ...st, beam: v.beam, pillar: v.pillar, pillarAlign: v.align })} />
+        </div>
         </div>
       </>
       case 'gap': return <>
