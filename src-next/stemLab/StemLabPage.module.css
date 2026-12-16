@@ -457,3 +457,7 @@
 .dock[data-nomid] .pane { padding-left: 4px; }
 .dock[data-nomid] .pane::before { display: none; }
 .lineCaret { margin-inline: -1px; }
+/* 개발 단추 넷 = 화면 맨 위 오른쪽에 띄움(글자를 조금 가려도 됨), 큰 분류 줄은 아래 가운데 고정(하니무스 12-16) */
+.board { position: relative; }
+.gnbRow { justify-content: center; }
+.gnbRow .markBar { position: absolute; top: 8px; right: 8px; left: auto; bottom: auto; z-index: 3; }

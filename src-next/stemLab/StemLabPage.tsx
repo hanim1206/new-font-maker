@@ -400,8 +400,8 @@ type Item = 'whole' | 'split' | 'cho' | 'ju' | 'vowel' | 'jong' | 'stem' | 'nib'
 /** 판 하나가 쥔 값(처음 값인지 · 처음으로 돌리기에 씀). 손잡이는 한 판에만 둔다 */
 const ITEMS: { id: Item; keys?: (keyof GlyphStyle)[] }[] = [
   { id: 'whole', keys: ['width', 'slant', 'waist'] },
-  { id: 'split', keys: ['splitX', 'splitY', 'double'] },
-  { id: 'cho', keys: ['choX', 'choY', 'cho'] },
+  { id: 'split', keys: ['splitX', 'splitY'] },
+  { id: 'cho', keys: ['choX', 'choY', 'cho', 'double'] },
   { id: 'ju', keys: ['juX', 'juY', 'juHX', 'juHY', 'ju'] },
   { id: 'vowel', keys: ['beam', 'beam2', 'beamGap', 'pillar', 'pillarAlign'] },
   { id: 'jong', keys: ['jongX', 'jongY', 'jong'] },
@@ -429,8 +429,7 @@ const MIDS: Mid[] = [
   { id: 'whole', group: 'form', label: '전체', items: ['whole'] },
   { id: 'split', group: 'form', label: '짜임', items: ['split'] },
   { id: 'cho', group: 'form', label: '닿자', items: ['cho'] },
-  { id: 'ju', group: 'form', label: '홀자', items: ['ju'] },
-  { id: 'vowel', group: 'form', label: '보 · 기둥', items: ['vowel'] },
+  { id: 'ju', group: 'form', label: '홀자', items: ['ju', 'vowel'] },
   { id: 'jong', group: 'form', label: '받침', items: ['jong'] },
   { id: 'stem', group: 'form', label: '줄기', items: ['stem'] },
   { id: 'nib', group: 'tool', label: '촉', items: ['nib'] },
@@ -897,6 +896,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
     setFontPane(false); setGroup(m.group); setMidBy((all) => ({ ...all, [m.group]: m.id }))
   }
   const [juKind, setJuKind] = useState<'ju' | 'juH'>('ju')
+  const [juTab, setJuTab] = useState<'pos' | 'vowel'>('pos')
   const openGlyph = (char: string) => { setOpen(char); setSel(null) }
   const closeGlyph = () => { setOpen(null); setSel(null) }
   const curEdits = opened ? effOf(opened.char) : {}
@@ -1047,23 +1047,30 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
       // 나눔 = 몫 나누기끼리: 닿자 · 홀자 · 받침 나눔 패드 + 쌍닿자 앞뒤 몫
       case 'split': return <>
         <BalancePad x={st.splitX} y={st.splitY} onActive={setBusy} onChange={(x, y) => setSt({ ...st, splitX: x, splitY: y })} />
-        {knobRange('double')}
       </>
       // 자소 하나 = 자리 패드 + 크기 막대(홀자만 기둥 · 보 탭)
       case 'cho': case 'ju': case 'jong': {
         const kind: PosKind = item === 'ju' ? (juKind === 'juH' ? 'juH' : 'ju') : item
         const kx = `${kind}X` as 'choX' | 'juX' | 'juHX' | 'jongX', ky = `${kind}Y` as 'choY' | 'juY' | 'juHY' | 'jongY'
+        // 홀자 = 한 화면에 패드 둘이 안 들어가 탭 둘(자리 · 크기 | 보 · 기둥)로 나눔(하니무스 12-16 「보 · 기둥도 홀자 안에」)
+        const juTabs = item === 'ju' && <ChoiceGroup variant="segment" aria-label="홀자 조작">
+          <ChoiceItem checked={juTab === 'pos'} onClick={() => setJuTab('pos')} data-testid="stem-ju-tab-pos">자리 · 크기</ChoiceItem>
+          <ChoiceItem checked={juTab === 'vowel'} onClick={() => setJuTab('vowel')} data-testid="stem-ju-tab-vowel">보 · 기둥</ChoiceItem>
+        </ChoiceGroup>
+        if (item === 'ju' && juTab === 'vowel') return juTabs
         return <>
+          {juTabs}
           {item === 'ju' && <ChoiceGroup variant="segment" aria-label="옮길 홀자">
             <ChoiceItem checked={juKind === 'ju'} onClick={() => setJuKind('ju')} data-testid="stem-pos-ju">기둥</ChoiceItem>
             <ChoiceItem checked={juKind === 'juH'} onClick={() => setJuKind('juH')} data-testid="stem-pos-juH">보</ChoiceItem>
           </ChoiceGroup>}
           <OffsetPad label={`${POS_KINDS.find((k) => k.id === kind)?.short} 자리`} id={`${kind}-offset`} x={st[kx]} y={st[ky]} max={60} onActive={setBusy} onChange={(x, y) => setSt({ ...st, [kx]: x, [ky]: y })} />
           {knobRange(item)}
+          {item === 'cho' && knobRange('double')}
         </>
       }
       // 보 · 기둥 = 홀자 패드 하나(보 높이 · 짧은 기둥 길이 · 맞춤). 맞춤 단추는 패드 왼쪽 세로 줄
-      case 'vowel': return <>
+      case 'vowel': return juTab !== 'vowel' ? null : <>
         <ChoiceGroup variant="segment" aria-label="홀자 꼴">
           <ChoiceItem checked={!vowelTwo} onClick={() => setVowelTwo(false)} data-testid="stem-vowel-one">ㅐ 보 하나</ChoiceItem>
           <ChoiceItem checked={vowelTwo} onClick={() => setVowelTwo(true)} data-testid="stem-vowel-two">ㅒ 보 둘</ChoiceItem>
