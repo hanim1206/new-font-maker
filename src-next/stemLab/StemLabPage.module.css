@@ -305,3 +305,8 @@
 /* 무리 휠: 값이 바뀐 무리는 이름 옆 점 하나(하니무스 12-16 「그대로 · 바뀜 말고 점」) */
 .midLabel { display: inline-flex; align-items: center; gap: 5px; }
 .midDot { flex: none; width: 6px; height: 6px; border-radius: 999px; background: rgb(var(--color-primary)); }
+/* 판 제목 줄: 위아래 여백 넉넉히, 처음으로 단추는 제목 바로 옆(하니무스 12-16 댓글). 늘어난 12px은 판 전체 키로 받아 막대 자리(246px)는 그대로 */
+.dock { height: 312px; }
+.paneHead { justify-content: flex-start; gap: 2px; min-height: 44px; }
+.paneHead strong { flex: 0 1 auto; }
+.paneHead .reset { margin-block: 0; align-self: center; }

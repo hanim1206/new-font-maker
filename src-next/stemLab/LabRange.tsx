@@ -44,6 +44,6 @@ export function LabRange({ value, min, max, onValue, detents: all = [], onActive
       onPointerDown={() => onActive?.(true)} onPointerUp={() => onActive?.(false)} onPointerCancel={() => onActive?.(false)} onBlur={() => onActive?.(false)} {...props} />
     {detents.map((d) => <span key={d} className={styles.tick} data-on={d === value || undefined} style={{ left: `calc(var(--thumb) / 2 + (100% - var(--thumb)) * ${(d - min) / span})` }} aria-hidden="true" />)}
     {labels && Object.entries(labels).map(([d, text]) => { const f = (Number(d) - min) / span
-      return <span key={d} className={styles.tickLabel} data-at={f >= 0.75 || (near(Number(d), 1) && !near(Number(d), -1)) ? 'end' : 'start'} style={{ left: `calc(var(--thumb) / 2 + (100% - var(--thumb)) * ${f})` }} aria-hidden="true">{text}</span> })}
+      return <span key={d} className={styles.tickLabel} data-at={f >= 0.75 || (f > 0.25 && near(Number(d), 1) && !near(Number(d), -1)) ? 'end' : 'start'} style={{ left: `calc(var(--thumb) / 2 + (100% - var(--thumb)) * ${f})` }} aria-hidden="true">{text}</span> })}
   </span>
 }
