@@ -105,3 +105,42 @@ export function loadAvg(weight: Weight): Promise<Map<string, Stem[]>> {
   }
   return got
 }
+
+/**
+ * 11,172자(G2, 🐢 P1 p27): 906자 밖 10,266자는 굵기마다 gzip 한 파일(data/full/avg-<굵기>-rest.bin, 약 3MB).
+ * 폰트를 받을 때만 그 굵기 하나를 불러온다(화면은 906자 그대로). 만드는 법: scripts/stem-lab-artifact/restData.mjs
+ * fail = 칸 하나라도 P1 통과선(3u)을 넘은 글자 1,382자(하니무스 12-16 「네」: 잰 모양 그대로 넣고 목록만 표시)
+ */
+const restFiles = import.meta.glob<string>('./data/full/avg-*-rest.bin', { query: '?url', import: 'default' })
+const fullCache = new Map<Weight, Promise<{ stems: Map<string, Stem[]>; fail: string[] }>>()
+
+async function readRest(url: string): Promise<AvgFile & { fail: string[] }> {
+  const res = await fetch(url)
+  if (!res.ok) throw new Error(`글자 자료를 못 불러왔어요(${res.status}).`)
+  const bytes = new Uint8Array(await res.arrayBuffer())
+  // 서버가 gzip을 이미 풀어 줬으면 그대로 JSON
+  const text = bytes[0] === 0x1f && bytes[1] === 0x8b
+    ? await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text()
+    : new TextDecoder().decode(bytes)
+  return JSON.parse(text) as AvgFile & { fail: string[] }
+}
+
+/** 906자 + 나머지 파일(풀린 JSON) → 11,172자. 명령줄 뽑기(scripts/font-check/exportStemFont.ts)도 씀 */
+export function mergeRest(base: ReadonlyMap<string, Stem[]>, file: unknown): { stems: Map<string, Stem[]>; fail: string[] } {
+  const f = file as AvgFile & { fail: string[] }
+  const stems = new Map(base)
+  for (const [char, list] of Object.entries(f.g)) stems.set(char, shareHead(list.map((s) => unpack(f.nm, f.tg, s))))
+  return { stems, fail: f.fail }
+}
+
+/** 굵기 하나의 11,172자 줄기(906자는 loadAvg와 같은 것) + 어긋난 글자 목록 */
+export function loadFull(weight: Weight): Promise<{ stems: Map<string, Stem[]>; fail: string[] }> {
+  let got = fullCache.get(weight)
+  if (!got) {
+    const load = restFiles[`./data/full/avg-${weight}-rest.bin`]
+    got = Promise.all([loadAvg(weight), load().then(readRest)]).then(([base, file]) => mergeRest(base, file))
+    got.catch(() => fullCache.delete(weight))
+    fullCache.set(weight, got)
+  }
+  return got
+}

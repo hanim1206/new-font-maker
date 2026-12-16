@@ -20,7 +20,7 @@ const memory = new Map<string, string>()
 }
 
 const outDir = path.resolve(process.argv[2] ?? '/tmp/stem-font')
-const [{ exportStemFont }, glyphs, { loadAvg }, { inkToFontContours }, opentype] = await Promise.all([
+const [{ exportStemFont }, glyphs, { loadAvg, mergeRest }, { inkToFontContours }, opentype] = await Promise.all([
   import('../../src-next/stemExport/exportFont'),
   import('../../src-next/stemExport/glyphs'),
   import('../../src-next/stemLab/data'),
@@ -34,7 +34,11 @@ if (argValue('--weight')) settings.weight = Number(argValue('--weight')) as type
 const familyName = argValue('--name') ?? '줄기체'
 const asciiFamilyName = argValue('--ascii') ?? 'Julgi'
 
-const avg = await loadAvg(settings.weight)
+const avg906 = await loadAvg(settings.weight)
+// 11,172자(G2): 906자 밖 글자는 data/full/avg-<굵기>-rest.bin(gzip). --906 이면 906자만
+const only906 = process.argv.includes('--906')
+const { gunzipSync } = await import('node:zlib')
+const avg = only906 ? avg906 : mergeRest(avg906, JSON.parse(gunzipSync(await readFile(new URL(`../../src-next/stemLab/data/full/avg-${settings.weight}-rest.bin`, import.meta.url))).toString('utf8'))).stems
 const r = await exportStemFont(avg, settings, { familyName, asciiFamilyName, ttf: true })
 await mkdir(outDir, { recursive: true })
 const base = `${asciiFamilyName}-${settings.weight}`

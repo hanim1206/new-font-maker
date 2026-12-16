@@ -23,7 +23,7 @@ import { resolveTouches, type Cut, type TouchMode } from '../stemEngine/touch'
 import { frontOrder, jamoGroups, minGapStems, settleGaps, type GapMode } from './spacing'
 import { drawStems } from '../stemEngine/draw'
 import type { Stem } from '../stemEngine/types'
-import { loadAvg, WEIGHTS, type Weight } from './data'
+import { loadAvg, loadFull, WEIGHTS, type Weight } from './data'
 import { closeLoop } from './closeLoop'
 import { applyEdits, type StemEdit, type StemEdits } from './editStems'
 import { choOf, familyOf, reaches, spreadEdits, type Scope } from './family'
@@ -301,7 +301,7 @@ function thicken(stems: Stem[], k: number): Stem[] {
 
 type FontJob =
   | { phase: 'make'; key: string; done: number; total: number }
-  | { phase: 'ready'; key: string; made: number; failed: number; otf: ArrayBuffer; ttf?: ArrayBuffer }
+  | { phase: 'ready'; key: string; made: number; failed: number; rough: number; otf: ArrayBuffer; ttf?: ArrayBuffer }
   | { phase: 'error'; key: string; message: string }
 
 /** 뼈대 → 굵기 → 휨 → 기본 규칙(닿자 · 홀자 안 넘기, 안 이어진 줄기 안 넘기) → 만날 때 풀기 */
@@ -673,11 +673,14 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
     const key = (() => { let h = 0; for (const c of snapshot()) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h.toString(36).slice(-4).toUpperCase() })()
     const ctrl = new AbortController(); fontAbort.current = ctrl
     setAskCancel(false)
-    setFont({ phase: 'make', done: 0, total: avg.size, key })
+    setFont({ phase: 'make', done: 0, total: 0, key })
     try {
-      const { exportStemFont } = await import('../stemExport/exportFont')
+      // 11,172자(G2): 받을 때만 그 굵기 전체 자료를 불러옴(화면은 906자)
+      const [{ exportStemFont }, full] = await Promise.all([import('../stemExport/exportFont'), loadFull(weight)])
+      if (ctrl.signal.aborted) return
+      const rough = new Set(full.fail)
       const settings = { weight, st, spec, seed, gapPct, space, track }
-      const r = await exportStemFont(avg, settings, {
+      const r = await exportStemFont(full.stems, settings, {
         familyName: `줄기체 ${key}`, asciiFamilyName: `Julgi ${key}`, ttf: true,
         inkFor: (char, raw) => { const base = applyEdits(raw, effOf(char)); const m = makeGlyph(base, used, thick / 100, gap, mode, st); return inkOf(m.stems, m.cuts, gap, look, base) },
         onProgress: (done, total) => setFont((f) => f && f.phase === 'make' && f.key === key ? { ...f, done, total } : f),
@@ -687,7 +690,8 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
       if (!r.otf.bytes) throw new Error(r.otf.error ?? '폰트를 만들지 못했어요.')
       fontAbort.current = null; setAskCancel(false)
       setFontFile(`Julgi-${key}-${weight}`)
-      setFont({ phase: 'ready', key, made: r.made, failed: r.failed.length, otf: r.otf.bytes, ttf: r.ttf })
+      const roughMade = [...full.stems.keys()].filter((c) => rough.has(c)).length
+      setFont({ phase: 'ready', key, made: r.made, failed: r.failed.length, rough: roughMade, otf: r.otf.bytes, ttf: r.ttf })
     } catch (error) {
       if (ctrl.signal.aborted) return
       fontAbort.current = null; setAskCancel(false)
@@ -1146,7 +1150,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
       <DialogContent className={styles.shelfDialog} data-testid="stem-font-dialog">
         <DialogTitle>폰트 파일 받기</DialogTitle>
         {font?.phase === 'make' && <>
-          <DialogDescription>만드는 중 {font.done} / {font.total}자</DialogDescription>
+          <DialogDescription>{font.total ? `만드는 중 ${font.done.toLocaleString()} / ${font.total.toLocaleString()}자` : '글자 자료 불러오는 중'}</DialogDescription>
           <div className={styles.fontBar} role="progressbar" aria-label="폰트 만드는 중" aria-valuemin={0} aria-valuemax={font.total} aria-valuenow={font.done} data-testid="stem-font-progress">
             <span style={{ width: `${font.total ? Math.round((font.done / font.total) * 100) : 0}%` }} />
           </div>
@@ -1160,7 +1164,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
         </>}
         {font?.phase === 'error' && <DialogDescription>만들지 못했어요: {font.message}</DialogDescription>}
         {font?.phase === 'ready' && <>
-          <DialogDescription>줄기체 {font.key} · {weight} · {font.made}자{font.failed ? ` (실패 ${font.failed}자)` : ''}. 지금 보이는 모양 그대로예요. 뼈대가 있는 글자만 들어 있어요.</DialogDescription>
+          <DialogDescription>줄기체 {font.key} · {weight} · {font.made.toLocaleString()}자{font.failed ? ` (실패 ${font.failed}자)` : ''}. 지금 보이는 모양 그대로예요.{font.rough ? ` 그중 ${font.rough.toLocaleString()}자는 실제 글자와 조금(3u 넘게) 어긋날 수 있어요.` : ''}</DialogDescription>
           <Field label="파일 이름">
             <Input value={fontFile} onChange={(event) => setFontFile(event.target.value)} aria-label="파일 이름" className={styles.fontFileInput} data-testid="stem-font-name" />
           </Field>
