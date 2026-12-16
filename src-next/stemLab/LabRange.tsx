@@ -39,7 +39,7 @@ export function LabRange({ value, min, max, onValue, detents: all = [], onActive
   /** 이름 붙일 점 옆(dir 쪽) 가까이에 다른 걸림 점이 있나 — 있으면 이름을 반대쪽에 */
   const near = (d: number, dir: 1 | -1) => detents.some((o) => o !== d && (o - d) * dir > 0 && Math.abs(o - d) < 0.28 * span)
   return <span className={styles.wrap} data-lab-range>
-    <input type="range" className={styles.range} value={value} min={min} max={max} step="any" style={{ ['--p' as string]: `${p}%` }}
+    <input type="range" className={styles.range} value={value} min={min} max={max} step="any" style={{ ['--p' as string]: `${p}%`, ['--f' as string]: p / 100 }}
       onChange={(event) => input(Number(event.target.value))}
       onPointerDown={() => onActive?.(true)} onPointerUp={() => onActive?.(false)} onPointerCancel={() => onActive?.(false)} onBlur={() => onActive?.(false)} {...props} />
     {detents.map((d) => <span key={d} className={styles.tick} data-on={d === value || undefined} style={{ left: `calc(var(--thumb) / 2 + (100% - var(--thumb)) * ${(d - min) / span})` }} aria-hidden="true" />)}
