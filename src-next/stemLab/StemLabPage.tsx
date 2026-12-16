@@ -726,10 +726,9 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
     setAskCancel(false)
     setFont({ phase: 'make', done: 0, total: 0, key })
     try {
-      // 11,172자(G2): 받을 때만 그 굵기 전체 자료를 불러옴(화면은 906자)
+      // 통과한 글자 전부(G2, p28 9,792자): 받을 때만 그 굵기 자료를 불러옴(화면은 906자). 통과 못 한 글자는 뺌
       const [{ exportStemFont }, full] = await Promise.all([import('../stemExport/exportFont'), loadFull(weight)])
       if (ctrl.signal.aborted) return
-      const roughSet = new Set(full.fail)
       const settings = { weight, st, spec, seed, gapPct, space, track }
       const r = await exportStemFont(full.stems, settings, {
         familyName: `줄기체 ${key}`, asciiFamilyName: `Julgi ${key}`, ttf: true,
@@ -742,7 +741,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
       fontAbort.current = null; setAskCancel(false)
       const name = fontNameTyped.current && fontFile.trim() ? fontFile : `Julgi-${key}-${weight}`
       setFontFile(name)
-      const rough = [...full.stems.keys()].filter((c) => roughSet.has(c)).length
+      const rough = full.fail.filter((c) => !full.stems.has(c)).length
       const ready = { phase: 'ready' as const, key, made: r.made, failed: r.failed.length, rough, otf: r.otf.bytes, ttf: r.ttf }
       setFont(ready)
       // 고른 형식으로 바로 받기(막히면 창의 단추로 다시 받을 수 있음). 아이폰 설치는 창에서 직접 누름
@@ -1338,7 +1337,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
         </>}
         {font?.phase === 'error' && <DialogDescription>만들지 못했어요: {font.message}</DialogDescription>}
         {font?.phase === 'ready' && <>
-          <DialogDescription>줄기체 {font.key} · {weight} · {font.made.toLocaleString()}자{font.failed ? ` (실패 ${font.failed}자)` : ''}. 지금 보이는 모양 그대로예요.{font.rough ? ` 그중 ${font.rough.toLocaleString()}자는 실제 글자와 조금(3u 넘게) 어긋날 수 있어요.` : ''}</DialogDescription>
+          <DialogDescription>줄기체 {font.key} · {weight} · {font.made.toLocaleString()}자{font.failed ? ` (실패 ${font.failed}자)` : ''}. 지금 보이는 모양 그대로예요.{font.rough ? ` 아직 통과선(3u)을 못 넘은 ${font.rough.toLocaleString()}자는 뺐어요(그 글자는 기본 글꼴로 보여요).` : ''}</DialogDescription>
           <Field label="파일 이름">
             <Input value={fontFile} onChange={(event) => setFontFile(event.target.value)} aria-label="파일 이름" enterKeyHint="done" onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }} className={styles.fontFileInput} data-testid="stem-font-name" />
           </Field>

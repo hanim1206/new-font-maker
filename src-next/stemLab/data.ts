@@ -109,7 +109,7 @@ export function loadAvg(weight: Weight): Promise<Map<string, Stem[]>> {
 /**
  * 11,172자(G2, 🐢 P1 p27): 906자 밖 10,266자는 굵기마다 gzip 한 파일(data/full/avg-<굵기>-rest.bin, 약 3MB).
  * 폰트를 받을 때만 그 굵기 하나를 불러온다(화면은 906자 그대로). 만드는 법: scripts/stem-lab-artifact/restData.mjs
- * fail = 칸 하나라도 P1 통과선(3u)을 넘은 글자 1,382자(하니무스 12-16 「네」: 잰 모양 그대로 넣고 목록만 표시)
+ * fail = 칸 하나라도 P1 통과선(3u)을 넘은 글자(p28 1,380자). 하니무스 12-16 23시 「그거 빼줘」: 통과한 글자만 옮김 → 폰트에서 뺌(자료 파일엔 남김)
  */
 const restFiles = import.meta.glob<string>('./data/full/avg-*-rest.bin', { query: '?url', import: 'default' })
 const fullCache = new Map<Weight, Promise<{ stems: Map<string, Stem[]>; fail: string[] }>>()
@@ -125,15 +125,16 @@ async function readRest(url: string): Promise<AvgFile & { fail: string[] }> {
   return JSON.parse(text) as AvgFile & { fail: string[] }
 }
 
-/** 906자 + 나머지 파일(풀린 JSON) → 11,172자. 명령줄 뽑기(scripts/font-check/exportStemFont.ts)도 씀 */
+/** 906자 + 나머지 파일(풀린 JSON) → 통과한 글자(p28 9,792자), 통과 못 한 글자는 뺌. 명령줄 뽑기(scripts/font-check/exportStemFont.ts)도 씀 */
 export function mergeRest(base: ReadonlyMap<string, Stem[]>, file: unknown): { stems: Map<string, Stem[]>; fail: string[] } {
   const f = file as AvgFile & { fail: string[] }
   const stems = new Map(base)
-  for (const [char, list] of Object.entries(f.g)) stems.set(char, shareHead(list.map((s) => unpack(f.nm, f.tg, s))))
+  const fail = new Set(f.fail)
+  for (const [char, list] of Object.entries(f.g)) if (!fail.has(char)) stems.set(char, shareHead(list.map((s) => unpack(f.nm, f.tg, s))))
   return { stems, fail: f.fail }
 }
 
-/** 굵기 하나의 11,172자 줄기(906자는 loadAvg와 같은 것) + 어긋난 글자 목록 */
+/** 굵기 하나의 통과한 글자 줄기(906자는 loadAvg와 같은 것) + 뺀 글자 목록 */
 export function loadFull(weight: Weight): Promise<{ stems: Map<string, Stem[]>; fail: string[] }> {
   let got = fullCache.get(weight)
   if (!got) {
