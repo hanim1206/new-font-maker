@@ -1246,9 +1246,11 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
     </div>
     </div>
     {/* 묶음 트리(하니무스 12-16 「추천으로 ㄱ」, board/lab/줄기시험판-묶음-트리.md): 늘 세 줄 — 큰 분류 줄 · 무리 휠 · 손잡이 판. 줄의 뜻이 안 바뀌고 한 무리가 한 화면 */}
-    <div className={styles.dock} data-nomid={mids.length <= 1 || fontPane || undefined} data-testid="stem-dock">
+    <div className={styles.dock} data-testid="stem-dock">
       <div className={styles.navCol}>
-        {mids.length > 1 && !fontPane
+        {/* 둘째 줄은 늘 있음: 무리가 하나뿐이어도(조판 · 받기) 이름 한 줄로 같은 꼴(하니무스 12-16) */}
+        {fontPane ? <div className={styles.midRail} data-testid="stem-mid-rail"><div className={styles.midRow} data-on><span className={styles.midLabel}>폰트 파일</span></div></div>
+          : mids.length > 0
           ? <div ref={midRailRef} className={styles.midRail} role="listbox" aria-label={`${GROUP_NAME[group]} 무리`} data-testid="stem-mid-rail" onPointerMove={(event) => { const id = slideId(event), m = mids.find((x) => x.id === id); slowPick(m && m.id !== 'stem' ? m.id : undefined, () => { if (m) pickMid(m) }) }}
             onPointerUp={slowEnd} onPointerLeave={slowEnd} onPointerCancel={slowEnd}>
             {/* 무리 줄은 제자리 고정(하니무스 12-16): 고른다고 줄이 움직이지 않고, 넘칠 때만 고른 줄을 가운데로 */}
