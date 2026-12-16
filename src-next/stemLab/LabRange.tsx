@@ -12,6 +12,8 @@ type Props = Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'value' | 'onC
   detents?: readonly number[]
   /** 끄는 중인지(손 댐 true · 뗌 false) — 끄는 동안엔 꼴만, 뗀 뒤 칸 · 줄바꿈을 맞추게 */
   onActive?: (active: boolean) => void
+  /** 걸림 점 아래 짧은 이름(값 → 글). 양 끝 값은 막대 끝에 맞춰 붙임 */
+  labels?: Readonly<Record<number, string>>
 }
 
 /** 걸림 너비: 막대 길이의 4% */
@@ -21,7 +23,7 @@ const SNAP = 0.04
  * 줄기 시험판 막대(하니무스 12-15 「핸들러도 없고 손가락 인식면도 작고」 · 「움직일 때는 매끄럽게, 심어 둔 값에서만 딱딱 걸리게」).
  * 공용 RangeBar는 제품 화면이 같이 쓰니 건드리지 않고, 시험판에만 둥근 손잡이 + 높이 44px 닿는 면 + 걸림 자리.
  */
-export function LabRange({ value, min, max, onValue, detents: all = [], onActive, ...props }: Props) {
+export function LabRange({ value, min, max, onValue, detents: all = [], onActive, labels, ...props }: Props) {
   const detents = all.filter((d, i) => d >= min && d <= max && all.indexOf(d) === i)
   const last = useRef<number | null>(null)
   const span = max - min || 1
@@ -39,5 +41,7 @@ export function LabRange({ value, min, max, onValue, detents: all = [], onActive
       onChange={(event) => input(Number(event.target.value))}
       onPointerDown={() => onActive?.(true)} onPointerUp={() => onActive?.(false)} onPointerCancel={() => onActive?.(false)} onBlur={() => onActive?.(false)} {...props} />
     {detents.map((d) => <span key={d} className={styles.tick} data-on={d === value || undefined} style={{ left: `calc(var(--thumb) / 2 + (100% - var(--thumb)) * ${(d - min) / span})` }} aria-hidden="true" />)}
+    {labels && Object.entries(labels).map(([d, text]) => { const f = (Number(d) - min) / span
+      return <span key={d} className={styles.tickLabel} data-at={f <= 0.05 ? 'start' : f >= 0.95 ? 'end' : undefined} style={{ left: `calc(var(--thumb) / 2 + (100% - var(--thumb)) * ${f})` }} aria-hidden="true">{text}</span> })}
   </span>
 }

@@ -42,3 +42,7 @@
   background: rgb(var(--color-surface));
 }
 .range:active::-webkit-slider-thumb { transform: scale(1.1); }
+/* 걸림 점 옆 짧은 이름: 점과 같은 줄, 양 끝은 안쪽으로 */
+.tickLabel { position: absolute; top: calc(50% + 5px); transform: translateX(-50%); font-size: var(--font-11); line-height: 14px; color: rgb(var(--color-text-3)); pointer-events: none; white-space: nowrap; }
+.tickLabel[data-at=start] { transform: none; margin-left: 19px; }
+.tickLabel[data-at=end] { transform: translateX(-100%); margin-left: -19px; }

@@ -315,6 +315,14 @@ export function makeGlyph(avg: Stem[], bends: DrawnBends, thick: number, gap: nu
   return { ...out, stems: keepPoke(pressStems(nibbed, st.press, st.pressV, st.pressO), avg) }
 }
 
+/** 촉 단면 그림(하니무스 12-16 「네모 0% 말고 도형 아이콘으로, 단면 같은」): 값 글 자리에 네모 ~ 둥근 꼴을 그대로 보여 줌 */
+function NibShape({ corner, label }: { corner: number; label: string }) {
+  return <svg width="26" height="20" viewBox="0 0 26 20" role="img" aria-label={label} data-testid="stem-nib-shape">
+    <rect x="2" y="2" width="22" height="16" rx={8 * Math.min(1, Math.max(0, corner))} fill={EDIT_COLOR.foreground} />
+  </svg>
+}
+
+
 /**
  * 펜 하나(하니무스 12-15 「다 하자」): 이어지는 값 넷 = 촉 모양(네모 0 ~ 둥근 1) · 납작함 · 촉 각도(+따라 돎) · 압력.
  * 프리셋 단추는 뺌(하니무스 12-15), 뾰족은 압력 끝을 줄여 만든다. 값 모두 [임시]
@@ -335,7 +343,7 @@ const pressBounds = (w: number): [number, number] => {
   return [Math.round(lo / mid * 100) / 100, Math.round(hi / mid * 100) / 100]
 }
 /** 꼴 바꾸기 단추 여섯: 고른 하나의 막대만 아래 한 줄에(높이가 안 바뀌게) */
-const KNOBS: { id: keyof GlyphStyle; stage: 'tool' | 'form'; label: string; hint: string; tid: string; min: number; max: number; step: number; scale: number; show: (v: number) => string; marks?: number[]; info?: string; sample?: string }[] = [
+const KNOBS: { id: keyof GlyphStyle; stage: 'tool' | 'form'; label: string; hint: string; tid: string; min: number; max: number; step: number; scale: number; show: (v: number) => string; tickLabels?: Readonly<Record<number, string>>; marks?: number[]; info?: string; sample?: string }[] = [
   { id: 'end', stage: 'tool', label: '맺음', hint: '맺음 · 획 끝', tid: 'end', min: 0, max: 0, step: 1, scale: 1, show: String },
   { id: 'slant', stage: 'form', label: '기울기', hint: '글자를 눕힘', tid: 'slant', min: -15, max: 15, step: 1, scale: 1, show: (v) => `${Math.round(v)}°`, info: '붓을 눕혀 쓰듯 글자 전체를 오른쪽(+) · 왼쪽(−)으로 기울여요. 줄기 두께는 그대로예요.', sample: '한' },
   { id: 'width', stage: 'form', label: '너비', hint: '너비(장평)', tid: 'width', min: 75, max: 125, step: 1, scale: 100, marks: [85, 115], show: (v) => `${Math.round(v * 100)}%`, info: '글자를 옆으로 늘이거나 줄여요(장평). 문장 보기에선 글자 폭도 같이 바뀌어요.', sample: '한' },
@@ -346,7 +354,7 @@ const KNOBS: { id: keyof GlyphStyle; stage: 'tool' | 'form'; label: string; hint
   { id: 'serifSize', stage: 'tool', label: '세기', hint: '부리 세기', tid: 'serif-size', min: 0, max: 100, step: 5, scale: 100, show: (v) => `${Math.round(v * 100)}%`, info: '얹기는 판 너비, 틀기는 솟는 높이예요.', sample: '한' },
   { id: 'serifLen', stage: 'tool', label: '길이', hint: '부리 길이', tid: 'serif-len', min: 0, max: 100, step: 5, scale: 100, show: (v) => `${Math.round(v * 100)}%`, info: '얹기는 판 두께와 이음 길이, 틀기는 꺾이기 시작하는 자리예요.', sample: '한' },
   { id: 'nibAngle', stage: 'tool', label: '촉 각도', hint: '촉 각도(이 방향 줄기가 가늚)', tid: 'nib-angle', min: 0, max: 60, step: 5, scale: 1, marks: [30], show: (v) => `${Math.round(v)}°`, info: '납작한 촉을 쥔 각도예요. 이 각도로 가는 줄기는 가늘고, 직각으로 가는 줄기는 굵어요. 굽은 줄기는 굽이마다 두께가 바뀌어요.', sample: '한' },
-  { id: 'corner', stage: 'tool', label: '촉 모양', hint: '촉 모양(네모 ~ 둥근)', tid: 'corner', min: 0, max: 100, step: 5, scale: 100, marks: [100, 50], show: (v) => v <= 0.02 ? '네모' : v >= 0.98 ? '둥근' : `${Math.round(v * 100)}%`, info: '0은 네모 촉(모서리 · 끝이 각짐), 100은 둥근 촉(끝 · 꺾이는 모서리가 둥긂)이에요. 모서리와 획 끝이 함께 조금씩 둥글어져요.', sample: '글' },
+  { id: 'corner', stage: 'tool', label: '촉 모양', hint: '촉 모양(네모 ~ 둥근)', tid: 'corner', min: 0, max: 100, step: 5, scale: 100, marks: [100, 50], tickLabels: { 0: '네모', 100: '둥근' }, show: (v) => v <= 0.02 ? '네모' : v >= 0.98 ? '둥근' : `${Math.round(v * 100)}%`, info: '0은 네모 촉(모서리 · 끝이 각짐), 100은 둥근 촉(끝 · 꺾이는 모서리가 둥긂)이에요. 모서리와 획 끝이 함께 조금씩 둥글어져요.', sample: '글' },
   { id: 'rough', stage: 'tool', label: '거칠기', hint: '거칠기', tid: 'rough', min: 0, max: 12, step: 1, scale: 1, show: (v) => `${Math.round(v)}u`, info: '테두리를 잘게 흔들어 마른 붓으로 쓴 느낌을 내요.', sample: '한' },
   { id: 'bleed', stage: 'tool', label: '번짐', hint: '잉크 번짐', tid: 'bleed', min: 0, max: 30, step: 1, scale: 1, show: (v) => `${Math.round(v)}u`, info: '잉크가 종이에 번진 듯 모서리가 뭉근해지고 조금 두꺼워져요.', sample: '한' },
   { id: 'htSize', stage: 'tool', label: '점 크기', hint: '망점 점 크기', tid: 'ht-size', min: 20, max: 200, marks: [100], step: 5, scale: 100, show: (v) => `${Math.round(v * 100)}%`, info: '점 하나의 크기예요. 100이면 이웃 점과 맞닿고, 더 키우면 점끼리 겹쳐 이어져요. 가장자리 점은 저절로 작아져요.', sample: '한' },
@@ -837,8 +845,8 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
   const knobRange = (id: keyof GlyphStyle) => {
     const k = KNOBS.find((x) => x.id === id)!
     const v = st[id] as number
-    return <Field key={id} as="div" label={<span className={styles.knobLabel}>{k.label}{k.info && <Button variant="ghost" size="icon-md" className={styles.infoBtn} aria-label={`${k.label} 설명`} onClick={() => setInfo(id)} data-testid={`stem-info-${k.tid}`}><Info aria-hidden="true" /></Button>}</span>} value={k.show(v)}>
-      <LabRange onActive={setBusy} min={k.min} max={k.max} value={v * k.scale} detents={[(PLAIN_STYLE[id] as number) * k.scale, ...(k.marks ?? [])]} onValue={(x) => setSt(withKnob(st, id, x / k.scale))} aria-label={k.label} data-testid={`stem-${k.tid}`} />
+    return <Field key={id} as="div" label={<span className={styles.knobLabel}>{k.label}{k.info && <Button variant="ghost" size="icon-md" className={styles.infoBtn} aria-label={`${k.label} 설명`} onClick={() => setInfo(id)} data-testid={`stem-info-${k.tid}`}><Info aria-hidden="true" /></Button>}</span>} value={id === 'corner' ? <NibShape corner={v} label={k.show(v)} /> : k.show(v)}>
+      <LabRange onActive={setBusy} min={k.min} max={k.max} value={v * k.scale} labels={k.tickLabels} detents={[(PLAIN_STYLE[id] as number) * k.scale, ...(k.marks ?? [])]} onValue={(x) => setSt(withKnob(st, id, x / k.scale))} aria-label={k.label} data-testid={`stem-${k.tid}`} />
     </Field>
   }
   /** 이 항목이 처음 값인가 */
