@@ -203,20 +203,23 @@ function gridCells(ink: MultiPolygon, stepU: number): [number, number][] {
   return out
 }
 
-const LINE_MIN = 20, LINE_MAX = 200
+/** 문장 보기 글자 크기 = 한 줄에 몇 자(하니무스 12-16 「1 · 2 · 3 · 4열로 딱딱, 열이 꽉 차게」). 위가 큼 */
+const LINE_COLS = [1, 2, 3, 4, 5, 6, 8] as const
 
-/** 글자 크기 세로 막대(하니무스 12-16 「상대 말고 절대로」): 손잡이 자리 = 크기, 위가 큼. 작은 쪽이 촘촘하지 않게 배율(로그)로 나눔 */
-function SizeBar({ value, min, max, onValue }: { value: number; min: number; max: number; onValue: (v: number) => void }) {
+/** 글자 크기 세로 막대: 자리 = 한 줄 글자 수, 단계마다 딱 걸림 */
+function SizeBar({ value, onValue }: { value: number; onValue: (v: number) => void }) {
   const [held, setHeld] = useState(false)
-  const f = Math.log(value / min) / Math.log(max / min)
+  const n = LINE_COLS.length, at = Math.max(0, LINE_COLS.indexOf(value as typeof LINE_COLS[number]))
+  const top = (i: number) => `calc(12px + (100% - 24px) * ${i / (n - 1)})`
   const set = (event: ReactPointerEvent<HTMLDivElement>) => { const r = event.currentTarget.getBoundingClientRect(), pad = 12
-    const t = 1 - Math.min(1, Math.max(0, (event.clientY - r.top - pad) / Math.max(1, r.height - pad * 2)))
-    onValue(Math.round(min * Math.pow(max / min, t))) }
-  return <div className={styles.sizeTrack} role="slider" tabIndex={0} aria-label="글자 크기" aria-orientation="vertical" aria-valuemin={min} aria-valuemax={max} aria-valuenow={Math.round(value)} data-testid="stem-size-bar"
+    const i = Math.round(Math.min(1, Math.max(0, (event.clientY - r.top - pad) / Math.max(1, r.height - pad * 2))) * (n - 1))
+    if (LINE_COLS[i] !== value) { navigator.vibrate?.(8); onValue(LINE_COLS[i]) } }
+  return <div className={styles.sizeTrack} role="slider" tabIndex={0} aria-label="한 줄 글자 수" aria-orientation="vertical" aria-valuemin={LINE_COLS[0]} aria-valuemax={LINE_COLS[n - 1]} aria-valuenow={value} data-testid="stem-size-bar"
     onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); setHeld(true); set(event) }}
     onPointerMove={(event) => { if (held) set(event) }} onPointerUp={() => setHeld(false)} onPointerCancel={() => setHeld(false)} onLostPointerCapture={() => setHeld(false)}
-    onKeyDown={(event) => { const d = event.key === 'ArrowUp' ? 1 : event.key === 'ArrowDown' ? -1 : 0; if (d) { event.preventDefault(); onValue(Math.min(max, Math.max(min, Math.round(value + d * 4)))) } }}>
-    <span className={styles.sizeKnob} data-held={held || undefined} style={{ bottom: `calc(12px + (100% - 24px) * ${f})` }} aria-hidden="true" />
+    onKeyDown={(event) => { const d = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0; if (d) { event.preventDefault(); onValue(LINE_COLS[Math.min(n - 1, Math.max(0, at + d))]) } }}>
+    {LINE_COLS.map((c, i) => <span key={c} className={styles.sizeTick} style={{ top: top(i) }} aria-hidden="true" />)}
+    <span className={styles.sizeKnob} data-held={held || undefined} style={{ top: top(at) }} aria-hidden="true" />
   </div>
 }
 const RAND_NAME = { mix: '아무거나', gothic: '고딕', char: '개성' } as const
@@ -509,7 +512,11 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
   /** 입력 중 커서 자리(글자 번호). 글자를 누르면 그 앞 · 뒤로 옮김 */
   const [caret, setCaret] = useState(9999)
   const caretTo = useRef<(x: number, y: number) => void>(() => {})
+  const [lineW, setLineW] = useState(0)
+  /** 키패드는 완료(엔터) · 「다 됐어요」 단추로만 닫음. 다른 곳을 눌러 포커스가 빠지면 되돌림 */
+  const wantClose = useRef(false)
   const lineRef = useCallback((el: HTMLDivElement | null) => {
+    if (el) { const ro = new ResizeObserver(() => setLineW(el.clientWidth)); ro.observe(el) }
     // 입력 중 글자를 눌러도 키패드가 안 닫히게 touchend를 막고 직접 커서를 옮김(아이폰)
     el?.addEventListener('touchend', (event) => { if (el.dataset.typing === undefined) return; event.preventDefault(); const t = event.changedTouches[0]; if (t) caretTo.current(t.clientX, t.clientY) }, { passive: false })
   }, [])
@@ -872,10 +879,11 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
   // 칸 보기: 너비 · 기울기로 넓어진 잉크도 칸 안에 다 들게(하니무스 12-15 「카드 밖으로 삐쳐 나옴」). 넘칠 때만 작아지고, 끄는 동안에도 바로 맞춤
   const gridBox = squareBox(busy ? ext : extNow)
   // 보기는 문장 하나(하니무스 12-16 「합치고 크기만 바꾸게」): 글자 키를 왼쪽 세로 막대로 바꿈. 막대는 1차 화면의 자소 크기 조그(끄는 만큼 ±30%, 놓으면 가운데로)
-  const [lineSize, setLineSize] = useState(44)
-  const LINE = lineSize
+  const [lineCols, setLineCols] = useState<number>(6)
   const lineH = ext.y1 - ext.y0
   const adv = held.current.adv
+  // 글자 높이 = 한 줄에 lineCols자가 꽉 차는 크기(줄 폭을 아직 못 쟀으면 44px)
+  const LINE = lineW > 0 ? Math.max(8, Math.floor(((lineW - 13) / lineCols) * (lineH / adv) * 100) / 100) : 44
   const lineGap = Math.max(0, LINE * (1000 * lead / lineH) - LINE)
 
   const [sel, setSel] = useState<number | null>(null)
@@ -888,6 +896,14 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
   // 분류 줄을 누른 채 끌면 손가락 아래 항목이 바로 골라짐(하니무스 12-16). 「줄기」는 글자 고치기 창을 여니 톡 눌렀을 때만
   const slideId = (event: ReactPointerEvent<HTMLElement>) => event.buttons === 1
     ? document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-pick]')?.dataset.pick : undefined
+  /** 끌어 고르기는 조금 무디게(하니무스 12-16 「빨리 감기 느낌」): 손가락이 새 칸에 0.12초 머물러야 넘어감 */
+  const slow = useRef<{ id?: string; t: number }>({ t: 0 })
+  const slowPick = (id: string | undefined, run: () => void) => {
+    if (id === slow.current.id) return
+    window.clearTimeout(slow.current.t); slow.current.id = id
+    if (id) slow.current.t = window.setTimeout(run, 120)
+  }
+  const slowEnd = () => { window.clearTimeout(slow.current.t); slow.current.id = undefined }
   const pickGroup = (g: Group) => { setFontPane(false); if (opened) closeGlyph(); setGroup(g); if (g === 'type') setView('line') }
   const pickMid = (m: Mid) => {
     // 줄기 = 글자 하나를 골라 고치는 판: 고른 글자가 없으면 첫 글자를 연다
@@ -896,6 +912,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
     setFontPane(false); setGroup(m.group); setMidBy((all) => ({ ...all, [m.group]: m.id }))
   }
   const [juKind, setJuKind] = useState<'ju' | 'juH'>('ju')
+  const [gnbX, setGnbX] = useState<number | null>(null)
   const [juTab, setJuTab] = useState<'pos' | 'vowel'>('pos')
   const openGlyph = (char: string) => { setOpen(char); setSel(null) }
   const closeGlyph = () => { setOpen(null); setSel(null) }
@@ -1166,13 +1183,13 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
         {/* 다른 문장 주사위 = 문장을 눌러 입력 중일 때만, 보기 단추 바로 위(하니무스 12-16). 눌러도 입력이 안 풀리게 포커스는 그대로 */}
         {view === 'line' && typing && <Button ref={diceRef} variant="outline" size="icon" onPointerDown={(event) => event.preventDefault()} onMouseDown={(event) => event.preventDefault()} onClick={rollText} aria-label="다른 문장" data-testid="stem-text-dice"><Dices aria-hidden="true" /></Button>}
         {/* 문장 고치기(하니무스 12-16): 글자를 누르면 그 글자 고치기로 가니, 입력은 이 단추로만 켬. 다시 누르면 끝 */}
-        {view === 'line' && <Button variant={typing ? 'default' : 'outline'} size="icon" aria-pressed={typing} onClick={() => { const el = lineInputRef.current; if (!el) return; if (typing) el.blur(); else el.focus({ preventScroll: true }) }} aria-label="문장 고치기" data-testid="stem-text-edit"><PenLine aria-hidden="true" /></Button>}
+        {view === 'line' && <Button variant={typing ? 'default' : 'outline'} size="icon" aria-pressed={typing} onPointerDown={(event) => event.preventDefault()} onClick={() => { const el = lineInputRef.current; if (!el) return; if (typing) { wantClose.current = true; el.blur(); setTyping(false) } else el.focus({ preventScroll: true }) }} aria-label={typing ? '문장 다 고침' : '문장 고치기'} data-testid="stem-text-edit">{typing ? <Check aria-hidden="true" /> : <PenLine aria-hidden="true" />}</Button>}
       </div>
     </div>}
     {!opened && <>
       {/* 새로 만들기 묶음 = 미리보기 왼쪽 위 한 줄(하니무스 12-16): 다른 문장(문장 보기에서만) · 랜덤 고딕 · 랜덤 개성, 끝에 뒤로 */}
       {view === 'line' && <div className={styles.sizeBar} data-testid="stem-size">
-        <SizeBar value={lineSize} min={LINE_MIN} max={LINE_MAX} onValue={setLineSize} />
+        <SizeBar value={lineCols} onValue={setLineCols} />
       </div>}
       <div className={styles.newBar} data-testid="stem-new-bar">
         {/* 랜덤 단추 하나(하니무스 12-16): 톡 = 고딕 · 개성 중 아무거나, 길게 누르면 고딕이나 개성으로 고정 */}
@@ -1218,8 +1235,11 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
             {/* 문장 보기 = 글을 눌러 그 자리에서 바로 입력(하니무스 12-16 「텍스트 인풋 따로 받지 말고 그 안에서」). 투명한 입력 칸이 글 위를 덮고, 보이는 건 엔진이 그린 글자 */}
             <textarea ref={lineInputRef} className={styles.lineInput} value={text} aria-label="글자 넣기" data-testid="stem-text" enterKeyHint="done" autoCapitalize="off" autoCorrect="off" spellCheck={false}
               onFocus={(event) => { window.clearTimeout(typingOff.current); setTyping(true); const n = event.target.value.length; event.target.setSelectionRange(n, n); setCaret(n) }}
-              onSelect={(event) => setCaret(event.currentTarget.selectionStart)} onBlur={() => { typingOff.current = window.setTimeout(() => setTyping(false), 150) }}
-              onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur() } }}
+              onSelect={(event) => setCaret(event.currentTarget.selectionStart)} onBlur={(event) => { const el = event.currentTarget, to = event.relatedTarget as HTMLElement | null
+                // 다른 단추를 눌러 빠진 포커스는 되돌림(키패드 유지). 완료 · 다른 입력 칸으로 옮김 · 창이 가려짐만 닫음
+                if (!wantClose.current && document.hasFocus() && !to?.closest('input, textarea, [role=dialog]')) { el.focus({ preventScroll: true }); if (document.activeElement === el) return }
+                wantClose.current = false; typingOff.current = window.setTimeout(() => setTyping(false), 150) }}
+              onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); wantClose.current = true; event.currentTarget.blur() } }}
               onChange={(event) => { const t = event.target.value.replace(/\n/g, ' '); if (t.trimStart().startsWith('{') && loadSnapshot(t)) { event.target.blur(); return } setCaret(event.target.selectionStart); setText(t) }} />
           </div>}
       {!opened && missing > 0 && <span className={styles.previewNote}>흐린 {missing}자는 아직 못 그려요</span>}
@@ -1229,7 +1249,8 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
     <div className={styles.dock} data-nomid={mids.length <= 1 || fontPane || undefined} data-testid="stem-dock">
       <div className={styles.navCol}>
         {mids.length > 1 && !fontPane
-          ? <div ref={midRailRef} className={styles.midRail} role="listbox" aria-label={`${GROUP_NAME[group]} 무리`} data-testid="stem-mid-rail" onPointerMove={(event) => { const id = slideId(event), m = mids.find((x) => x.id === id); if (m && m.id !== mid.id && m.id !== 'stem') pickMid(m) }}>
+          ? <div ref={midRailRef} className={styles.midRail} role="listbox" aria-label={`${GROUP_NAME[group]} 무리`} data-testid="stem-mid-rail" onPointerMove={(event) => { const id = slideId(event), m = mids.find((x) => x.id === id); slowPick(m && m.id !== 'stem' ? m.id : undefined, () => { if (m) pickMid(m) }) }}
+            onPointerUp={slowEnd} onPointerLeave={slowEnd} onPointerCancel={slowEnd}>
             {/* 무리 줄은 제자리 고정(하니무스 12-16): 고른다고 줄이 움직이지 않고, 넘칠 때만 고른 줄을 가운데로 */}
             {mids.map((m) => <Pressable key={m.id} role="option" aria-selected={m.id === mid.id} className={styles.midRow} data-pick={m.id} data-on={m.id === mid.id || undefined} onClick={() => pickMid(m)} data-testid={`wheel-${m.id}`}>
               <span className={styles.midLabel}>{m.id === 'stem' && opened ? `「${opened.char}」 줄기` : m.label}{m.id !== 'stem' && changedMids.current[m.id] && <span className={styles.midDot} aria-label="바뀜" />}</span>
@@ -1261,12 +1282,16 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
     </div>
     {/* 큰 분류 = 화면 아래 가로로 띄운 줄(하니무스 12-16 「진행하자」), 그 옆에 개발용 단추 넷 */}
     <div className={styles.gnbRow} data-testid="stem-gnb">
-        <div className={styles.bigCol} role="tablist" aria-label="큰 분류" data-testid="stem-big" onPointerMove={(event) => { const g = slideId(event) as Group | undefined; if (g && (g !== group || fontPane)) pickGroup(g) }}>
-          {GROUPS.map((g) => <Button key={g} role="tab" aria-selected={!fontPane && group === g} variant={!fontPane && group === g ? 'default' : 'ghost'} size="sm" className={styles.bigBtn} data-pick={g} aria-label={GROUP_NAME[g]} onClick={() => pickGroup(g)} data-testid={`stem-group-${g}`}>
+        <div className={styles.bigCol} role="tablist" aria-label="큰 분류" data-testid="stem-big"
+          onPointerMove={(event) => { if (event.buttons !== 1) return; const r = event.currentTarget.getBoundingClientRect(); setGnbX(Math.min(r.width - 45, Math.max(3, event.clientX - r.left - 21)))
+            const id = slideId(event); slowPick(id, () => { if (id === 'font') { if (avg) { closeGlyph(); setFontPane(true) } } else pickGroup(id as Group) }) }}
+          onPointerUp={() => { setGnbX(null); slowEnd() }} onPointerLeave={() => { setGnbX(null); slowEnd() }} onPointerCancel={() => { setGnbX(null); slowEnd() }}>
+          {/* 고른 표시(알약)는 끄는 동안 손가락을 따라 미끄러지고, 떼면 고른 칸에 맞춤. 아이콘은 제자리(하니무스 12-16) */}
+          <span className={styles.gnbThumb} data-drag={gnbX !== null || undefined} style={{ left: gnbX ?? 3 + (fontPane ? GROUPS.length : GROUPS.indexOf(group)) * 44 }} aria-hidden="true" />
+          {GROUPS.map((g) => <Button key={g} role="tab" aria-selected={!fontPane && group === g} variant="ghost" size="sm" className={styles.bigBtn} data-on={(!fontPane && group === g) || undefined} data-pick={g} aria-label={GROUP_NAME[g]} onClick={() => pickGroup(g)} data-testid={`stem-group-${g}`}>
             {GROUP_ICON[g]}
           </Button>)}
-          {/* 폰트 파일 받기 = 큰 분류 줄 맨 아래, 조판 밑(하니무스 12-16) */}
-          <Button variant={fontPane ? 'default' : 'ghost'} size="sm" className={styles.bigBtn} data-font aria-pressed={fontPane} onClick={() => { if (opened) closeGlyph(); setFontPane(true) }} disabled={!avg} aria-label="폰트 파일 받기" data-testid="stem-font"><Download aria-hidden="true" /></Button>
+          <Button variant="ghost" size="sm" className={styles.bigBtn} data-font data-on={fontPane || undefined} data-pick="font" aria-pressed={fontPane} onClick={() => { if (opened) closeGlyph(); setFontPane(true) }} disabled={!avg} aria-label="폰트 파일 받기" data-testid="stem-font"><Download aria-hidden="true" /></Button>
         </div>
       {/* 개발용 단추 넷(좋아요 · 구려요 · 목록 · 값 복사) = 메뉴 줄 아래에 띄움(하니무스 12-16) */}
     <div className={styles.markBar} data-testid="stem-mark-tools">

@@ -54,3 +54,6 @@
 /* 끌기는 .wrap이 받음(기본 막대는 키보드 · 화면 읽기용으로만) */
 .wrap { touch-action: none; cursor: pointer; }
 .range { pointer-events: none; }
+/* 가만히 있는 손잡이는 조금 작게, 잡는 동안만 제 크기(뾰족한 끝은 제자리) */
+.knob { transform: scale(0.78); transform-origin: 50% 94%; transition: transform 0.12s ease; }
+.knob[data-held] { transform: none; }

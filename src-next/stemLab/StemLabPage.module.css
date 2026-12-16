@@ -461,3 +461,22 @@
 .board { position: relative; }
 .gnbRow { justify-content: center; }
 .gnbRow .markBar { position: absolute; top: 8px; right: 8px; left: auto; bottom: auto; z-index: 3; }
+/* 글자 크기 막대: 단계 점 */
+.sizeKnob { margin-bottom: 0; margin-top: -9px; }
+.sizeTick { position: absolute; left: 13px; width: 6px; height: 6px; margin-top: -3px; border-radius: var(--radius-full); background: rgb(var(--color-text-4)); pointer-events: none; }
+/* 큰 분류 줄은 떠 있는 것: 조작부 위에 겹쳐 아래 가운데(하니무스 12-16). 조작부는 그만큼 아래를 비움 */
+.gnbRow { display: contents; }
+.gnbRow .bigCol { position: absolute; left: 50%; bottom: 8px; z-index: 3; transform: translateX(-50%); }
+.dock { height: 408px; padding-bottom: 60px; }
+/* 큰 분류 줄: 고른 표시 알약이 미끄러짐 */
+.gnbRow .bigCol { isolation: isolate; }
+.gnbThumb { position: absolute; top: 3px; z-index: -1; width: 42px; height: 40px; border-radius: var(--radius-full); background: rgb(var(--color-foreground)); transition: left 0.2s ease; pointer-events: none; }
+.gnbThumb[data-drag] { transition: none; }
+.gnbRow .bigBtn, .gnbRow .bigBtn:hover { background: transparent; }
+.gnbRow .bigBtn[data-on] { color: rgb(var(--color-surface)); }
+@media (prefers-reduced-motion: reduce) { .gnbThumb { transition: none; } }
+/* 맨 위 여백 16 → 8px */
+.page[data-fixed] { padding-top: max(8px, env(safe-area-inset-top)); }
+/* 알약이 아이콘 위를 지나갈 때 아이콘이 뒤집혀 보이게(겹친 곳만 색 뒤집기) */
+.gnbThumb { z-index: 1; background: rgb(var(--color-surface)); mix-blend-mode: difference; }
+.gnbRow .bigBtn[data-on] { color: inherit; }
