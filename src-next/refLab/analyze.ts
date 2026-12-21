@@ -37,6 +37,8 @@ export interface Analysis {
   /** em 한 변(px) = 글줄 키 */
   scale: number
   inkEngine: MultiPolygon
+  /** 줄기 번호 → 그 줄기 잉크(끝 덧그림 포함) */
+  perStem: Map<number, MultiPolygon>
   inkFull: MultiPolygon
   oursEngine: Mask
   oursFull: Mask
@@ -190,13 +192,14 @@ export function analyze(src: Gray, opt: Options = {}): Analysis {
   dropBad()
   tick('남은 곳')
   const inkEngine = drawRef(stems, scale, 'engine')
-  const inkFull = drawRef(stems, scale, 'full')
+  const fullParts = drawRefParts(stems, scale, 'full')
+  const inkFull = fullParts.ink
   tick('그리기')
   const oursEngine = rasterize(inkEngine, scale, ref.w, ref.h)
   const oursFull = rasterize(inkFull, scale, ref.w, ref.h)
   const res: Analysis = {
     gray, crop: { x: cx, y: cy, w: cw, h: ch, k }, cut: lv.cut, inkDark, raw, ref, skeleton, chains: chs, stems, scale,
-    inkEngine, inkFull, oursEngine, oursFull, matchEngine: match(ref, oursEngine), matchFull: match(ref, oursFull), ms,
+    inkEngine, inkFull, perStem: fullParts.perStem, oursEngine, oursFull, matchEngine: match(ref, oursEngine), matchFull: match(ref, oursFull), ms,
   }
   tick('견주기')
   return res

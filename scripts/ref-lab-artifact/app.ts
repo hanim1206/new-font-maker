@@ -1,0 +1,289 @@
+// 폰트 레퍼런스 분석기 실험판 화면. 계산은 src-next/refLab(순수 계산) + 줄기 엔진(stemEngine/draw.ts)
+import { analyze } from '../../src-next/refLab/analyze'
+import type { Analysis } from '../../src-next/refLab/analyze'
+import { grayOf } from '../../src-next/refLab/image'
+import { layoutOf, traitsOf } from '../../src-next/refLab/layout'
+import type { Layout } from '../../src-next/refLab/layout'
+import type { MultiPolygon } from '../../src/services/polygonBoolean'
+
+declare const EXAMPLES: { label: string; text: string; src: string }[]
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
+
+const STAGES = [
+  { name: '원본', desc: '넣은 그림에서 큰 글줄만 잘라 냄' },
+  { name: '흑백', desc: '잉크와 종이로 가름 · 주황 = 지운 실금' },
+  { name: '윤곽', desc: '잉크 가장자리' },
+  { name: '뼈대', desc: '잉크를 한 줄로 깎은 가운데 선' },
+  { name: '줄기', desc: '꺾임에서 가른 줄기 · 눈금 = 잰 두께' },
+  { name: '기준선 · 초중종', desc: '글줄 선 · 음절 칸 · 기둥과 보 · 자소 색(어림)' },
+  { name: '엔진 그림', desc: '줄기 값만으로 줄기 엔진이 다시 그림' },
+  { name: '겹침', desc: '원본과 엔진 그림을 포갬' },
+]
+const TAG_COLOR: Record<string, string> = { CH: '#1f5fe0', JU: '#e8730c', JO: '#1a9a55', '?': '#7a8291' }
+const TAG_NAME: Record<string, string> = { CH: '첫닿자', JU: '홀자', JO: '받침', '?': '안 가름' }
+const KIND_COLOR = { straight: '#1f5fe0', curved: '#a23bd6', ring: '#1a9a55' }
+
+const state: { res: Analysis | null; lay: Layout | null; stage: number; mode: 'full' | 'engine'; src: HTMLCanvasElement | null; ex: number } = { res: null, lay: null, stage: 7, mode: 'full', src: null, ex: -1 }
+
+function inkPath(ink: MultiPolygon, scale: number): Path2D {
+  const p = new Path2D()
+  for (const poly of ink) for (const ring of poly) { ring.forEach(([x, y], i) => (i ? p.lineTo(x * scale, y * scale) : p.moveTo(x * scale, y * scale))); p.closePath() }
+  return p
+}
+
+function maskImage(ctx: CanvasRenderingContext2D, W: number, H: number, fn: (i: number) => [number, number, number, number] | null) {
+  const img = ctx.createImageData(W, H)
+  for (let i = 0; i < W * H; i++) { const c = fn(i); if (!c) continue; img.data[i * 4] = c[0]; img.data[i * 4 + 1] = c[1]; img.data[i * 4 + 2] = c[2]; img.data[i * 4 + 3] = c[3] }
+  const t = document.createElement('canvas'); t.width = W; t.height = H
+  t.getContext('2d')!.putImageData(img, 0, 0)
+  ctx.drawImage(t, 0, 0)
+}
+
+function drawGray(ctx: CanvasRenderingContext2D, a: Analysis, alpha = 1) {
+  const { w, h, d } = a.gray
+  maskImage(ctx, w, h, (i) => { const v = d[i]; return [v, v, v, 255 * alpha] })
+}
+const ghost = (ctx: CanvasRenderingContext2D, a: Analysis, shade = 225) => maskImage(ctx, a.ref.w, a.ref.h, (i) => (a.ref.d[i] ? [shade, shade + 3, shade + 8, 255] : null))
+
+function drawStage(k: number, cv: HTMLCanvasElement, thumb = false) {
+  const a = state.res!
+  const W = a.ref.w, H = a.ref.h
+  cv.width = W; cv.height = H
+  const ctx = cv.getContext('2d')!
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H)
+  const lw = Math.max(2, W / 500) * (thumb ? 2.2 : 1)
+  const ours = state.mode === 'full' ? a.oursFull : a.oursEngine
+  const ink = state.mode === 'full' ? a.inkFull : a.inkEngine
+  if (k === 0) drawGray(ctx, a)
+  else if (k === 1) maskImage(ctx, W, H, (i) => (a.ref.d[i] !== a.raw.d[i] ? [240, 130, 20, 255] : a.ref.d[i] ? [22, 25, 31, 255] : null))
+  else if (k === 2) {
+    ghost(ctx, a, 238)
+    const r = Math.max(1, Math.round(lw / 2))
+    ctx.fillStyle = '#1f5fe0'
+    for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const i = y * W + x; if (a.ref.d[i] && (!a.ref.d[i - 1] || !a.ref.d[i + 1] || !a.ref.d[i - W] || !a.ref.d[i + W])) ctx.fillRect(x - r + 1, y - r + 1, 2 * r - 1, 2 * r - 1) }
+  } else if (k === 3) {
+    ghost(ctx, a)
+    const r = Math.max(1, Math.round(lw / 2))
+    ctx.fillStyle = '#e5484d'
+    for (let i = 0; i < W * H; i++) if (a.skeleton.d[i]) ctx.fillRect((i % W) - r + 1, Math.floor(i / W) - r + 1, 2 * r - 1, 2 * r - 1)
+  } else if (k === 4) {
+    ghost(ctx, a)
+    for (const s of a.stems) {
+      const col = s.closed ? KIND_COLOR.ring : s.straight ? KIND_COLOR.straight : KIND_COLOR.curved
+      ctx.strokeStyle = col; ctx.lineWidth = lw * 1.4; ctx.lineJoin = 'round'; ctx.lineCap = 'round'
+      ctx.beginPath(); s.pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); if (s.closed) ctx.closePath(); ctx.stroke()
+      if (thumb) continue
+      // 두께 눈금
+      ctx.lineWidth = Math.max(1, lw * 0.5); ctx.globalAlpha = 0.55
+      const n = s.pts.length, step = Math.max(1, Math.round(n / Math.max(2, Math.min(n, 12))))
+      for (let i = 0; i < n; i += step) {
+        const p = s.pts[i], q = s.pts[Math.min(n - 1, i + 1)], r = s.pts[Math.max(0, i - 1)]
+        const dx = q[0] - r[0], dy = q[1] - r[1], l = Math.hypot(dx, dy) || 1, hw = s.widths[i] / 2
+        ctx.beginPath(); ctx.moveTo(p[0] - (dy / l) * hw, p[1] + (dx / l) * hw); ctx.lineTo(p[0] + (dy / l) * hw, p[1] - (dx / l) * hw); ctx.stroke()
+      }
+      ctx.globalAlpha = 1
+      // 끝 표시: 열린 끝 = 속 흰 동그라미, 붙은 끝 = 찬 점
+      if (!s.closed) s.ends.forEach((e, ei) => {
+        const p = ei === 0 ? s.pts[0] : s.pts[n - 1]
+        ctx.beginPath(); ctx.arc(p[0], p[1], lw * 2.2, 0, Math.PI * 2)
+        ctx.fillStyle = e.kind === 'free' ? '#fff' : col; ctx.fill(); ctx.lineWidth = lw; ctx.strokeStyle = col; ctx.stroke()
+      })
+    }
+  } else if (k === 5) {
+    const lay = state.lay!
+    for (const s of a.stems) {
+      const own = a.perStem.get(s.id)
+      if (!own) continue
+      ctx.fillStyle = TAG_COLOR[lay.tags.get(s.id) ?? '?']; ctx.globalAlpha = 0.82
+      ctx.fill(inkPath(own, a.scale), 'evenodd')
+    }
+    ctx.globalAlpha = 1
+    for (const g of lay.guides) {
+      ctx.lineWidth = g.kind === 'box' ? lw * 0.8 : lw * 1.1
+      ctx.strokeStyle = g.kind === 'box' ? '#16191f' : g.kind === 'pillar' || g.kind === 'beam' ? '#d6247a' : '#16191f'
+      ctx.setLineDash(g.kind === 'box' ? [lw * 2, lw * 3] : g.kind === 'top' || g.kind === 'bottom' ? [] : [lw * 5, lw * 3])
+      ctx.beginPath()
+      if (g.kind === 'box') ctx.rect(g.x0, g.y0, g.x1 - g.x0, g.y1 - g.y0)
+      else if (g.kind === 'top' || g.kind === 'bottom') { ctx.moveTo(0, g.y0); ctx.lineTo(W, g.y1) }
+      else { ctx.moveTo(g.x0, g.y0); ctx.lineTo(g.x1, g.y1) }
+      ctx.stroke()
+    }
+    ctx.setLineDash([])
+  } else if (k === 6) { ctx.fillStyle = '#16191f'; ctx.fill(inkPath(ink, a.scale), 'evenodd') }
+  else {
+    const diff = thumb || $<HTMLInputElement>('diff').checked
+    if (diff) maskImage(ctx, W, H, (i) => { const r = a.ref.d[i], o = ours.d[i]; return r && o ? [36, 39, 46, 255] : r ? [43, 127, 255, 255] : o ? [229, 72, 77, 255] : null })
+    else {
+      const mix = +$<HTMLInputElement>('mix').value / 100
+      ctx.globalAlpha = 1 - mix; drawGray(ctx, a, 1)
+      ctx.globalAlpha = mix; ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H); ctx.fillStyle = '#16191f'; ctx.fill(inkPath(ink, a.scale), 'evenodd'); ctx.globalAlpha = 1
+    }
+  }
+}
+
+function legend(k: number): string {
+  const it = (c: string, t: string) => `<span><i style="background:${c}"></i>${t}</span>`
+  if (k === 1) return it('#16191f', '잉크') + it('#f08214', '지운 실금')
+  if (k === 4) return it(KIND_COLOR.straight, '곧은 줄기') + it(KIND_COLOR.curved, '휜 줄기') + it(KIND_COLOR.ring, '고리') + '<span>○ 열린 끝 ● 붙은 끝</span>'
+  if (k === 5) return it(TAG_COLOR.CH, '첫닿자') + it(TAG_COLOR.JU, '홀자') + it(TAG_COLOR.JO, '받침') + it(TAG_COLOR['?'], '안 가름') + it('#d6247a', '기둥 · 보 선')
+  if (k === 7) return it('#24272e', '맞음') + it('#2b7fff', '원본에만') + it('#e5484d', '엔진에만')
+  return ''
+}
+
+function renderMain() {
+  if (!state.res) return
+  drawStage(state.stage, $<HTMLCanvasElement>('main'))
+}
+function renderThumbs() {
+  const strip = $('strip')
+  strip.innerHTML = ''
+  STAGES.forEach((st, k) => {
+    const b = document.createElement('button')
+    b.type = 'button'; b.className = 'thumb' + (k === state.stage ? ' on' : ''); b.setAttribute('role', 'tab'); b.dataset.k = String(k)
+    const c = document.createElement('canvas')
+    if (state.res) { const big = document.createElement('canvas'); drawStage(k, big, true); c.width = 240; c.height = Math.max(20, Math.round((240 * big.height) / big.width)); c.getContext('2d')!.drawImage(big, 0, 0, c.width, c.height) }
+    const s = document.createElement('span'); s.textContent = `${k + 1} ${st.name}`
+    b.append(c, s)
+    b.addEventListener('click', () => setStage(k))
+    strip.append(b)
+  })
+}
+function setStage(k: number) {
+  state.stage = (k + STAGES.length) % STAGES.length
+  $('stage-no').textContent = `${state.stage + 1}/${STAGES.length}`
+  $('stage-name').textContent = STAGES[state.stage].name
+  $('stage-desc').textContent = STAGES[state.stage].desc
+  $('ctrl-overlap').classList.toggle('show', state.stage === 7)
+  $('legend').innerHTML = legend(state.stage)
+  document.querySelectorAll('.thumb').forEach((t) => t.classList.toggle('on', (t as HTMLElement).dataset.k === String(state.stage)))
+  const on = document.querySelector('.thumb.on')
+  if (on && state.res) on.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  renderMain()
+}
+
+const pct = (v: number) => (v * 100).toFixed(1)
+function showNumbers() {
+  const a = state.res!
+  const m = state.mode === 'full' ? a.matchFull : a.matchEngine
+  $('num').textContent = pct(m.iou)
+  const ok = m.iou >= 0.95
+  $('num').parentElement!.classList.toggle('low', !ok)
+  $('pass').textContent = ok ? '통과선 95% 넘음' : '통과선 95% 아래'
+  $('pass').classList.toggle('low', !ok)
+  const bar = (lab: string, v: number, sub = false) => `<div class="bar${sub ? ' sub' : ''}"><span class="lab">${lab}</span><span class="track"><span class="fill" style="width:${Math.max(0, (v - 0.8) / 0.2) * 100}%"></span><span class="line95" style="left:75%"></span></span><span class="val">${pct(v)}</span></div>`
+  $('bars').innerHTML = bar('엔진 + 끝 꼴', a.matchFull.iou) + bar('엔진만', a.matchEngine.iou, true)
+  const lay = state.lay!
+  const t = traitsOf(a.stems, lay)
+  const cell = (k: string, v: string, unit = '', frac = -1) => `<div class="tcell"><span class="k">${k}</span><span class="v">${v}<small>${unit}</small></span>${frac >= 0 ? `<span class="mini"><i style="width:${Math.min(100, frac * 100)}%"></i></span>` : ''}</div>`
+  $('traits').innerHTML =
+    cell('세로줄기 두께', t.vert.toFixed(0), '글자 키 1000', t.vert / 300) +
+    cell('가로줄기 두께', t.horz.toFixed(0), '글자 키 1000', t.horz / 300) +
+    cell('획 대비(가로 ÷ 세로)', t.contrast.toFixed(2), '', t.contrast) +
+    cell('굵기 눈금 어림', String(t.weight), '100~900', t.weight / 900) +
+    cell('줄기', String(t.stems), `곧은 ${t.straight} · 휜 ${t.curved} · 고리 ${t.rings}`) +
+    cell('각진 꺾임', String(t.corners), '곳') +
+    cell('둥근 끝', `${t.roundEnds}`, `/ 열린 끝 ${t.ends}`, t.ends ? t.roundEnds / t.ends : 0) +
+    cell('기운 끝', `${t.slantEnds}`, t.slantEnds ? `평균 ${t.slantAngle.toFixed(0)}°` : `/ 열린 끝 ${t.ends}`, t.ends ? t.slantEnds / t.ends : 0)
+  const hasText = lay.syllables.some((s) => s.char)
+  $('syl').innerHTML = hasText ? lay.syllables.map((s) => {
+    const c = { CH: 0, JU: 0, JO: 0, '?': 0 } as Record<string, number>
+    for (const id of s.stems) c[lay.tags.get(id) ?? '?']++
+    return `<span class="sy"><b>${s.char ?? '·'}</b>${(['CH', 'JU', 'JO'] as const).filter((k) => c[k]).map((k) => `<span><i class="dot" style="background:${TAG_COLOR[k]}"></i>${TAG_NAME[k]} ${c[k]}</span>`).join('')}</span>`
+  }).join('') : '<span class="sy">그림 속 글자를 적으면 음절마다 첫닿자 · 홀자 · 받침 줄기를 가른다</span>'
+}
+
+function relayout() {
+  if (!state.res) return
+  state.lay = layoutOf(state.res.ref, state.res.stems, $<HTMLInputElement>('text').value)
+  showNumbers(); renderThumbs(); setStage(state.stage)
+}
+
+function run() {
+  const src = state.src!
+  const ctx = src.getContext('2d', { willReadFrequently: true })!
+  const img = ctx.getImageData(0, 0, src.width, src.height)
+  const g = grayOf(src.width, src.height, img.data, 4)
+  try {
+    state.res = analyze(g)
+  } catch (e) {
+    state.res = null
+    $('busy').hidden = true
+    $('empty').hidden = false
+    $('empty').textContent = '이 그림은 재지 못했다. 글자가 또렷한 그림으로 다시 넣어 주세요.'
+    console.error(e)
+    return
+  }
+  $('busy').hidden = true
+  relayout()
+}
+
+async function loadImage(src: Blob | string, ex = -1, text?: string) {
+  $('busy').hidden = false; $('empty').hidden = true
+  state.ex = ex
+  document.querySelectorAll('.ex').forEach((e, i) => e.classList.toggle('on', i === ex))
+  if (text !== undefined) $<HTMLInputElement>('text').value = text
+  const url = typeof src === 'string' ? src : URL.createObjectURL(src)
+  const im = new Image()
+  im.onload = () => {
+    // 너무 큰 그림은 긴 변 2400으로 줄여 읽는다
+    const k = Math.min(1, 2400 / Math.max(im.naturalWidth, im.naturalHeight))
+    const c = document.createElement('canvas')
+    c.width = Math.max(1, Math.round(im.naturalWidth * k)); c.height = Math.max(1, Math.round(im.naturalHeight * k))
+    const x = c.getContext('2d', { willReadFrequently: true })!
+    x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height)
+    state.src = c
+    if (typeof src !== 'string') URL.revokeObjectURL(url)
+    setTimeout(run, 30)
+  }
+  im.onerror = () => { $('busy').hidden = true; $('empty').hidden = false; $('empty').textContent = '그림을 열지 못했다. PNG나 JPG로 넣어 주세요.' }
+  im.src = url
+}
+
+const INFO: Record<string, string> = {
+  iou: `<h3>일치율 재는 법</h3><p>원본 잉크와 엔진 그림을 같은 칸 판에 놓고 <mark>둘 다 잉크인 칸 ÷ 둘 중 하나라도 잉크인 칸</mark>(IoU)으로 잰다. 종이(빈 칸)는 세지 않아서 흰 바탕이 넓어도 숫자가 부풀지 않는다.</p><p><mark>엔진만</mark> = 지금 줄기 엔진이 받는 값(중심선 · 점마다 두께 · 반듯한 끝 · 고리)만으로 그린 것.<br><mark>엔진 + 끝 꼴</mark> = 엔진에 아직 없는 「기운 끝선 · 끝마다 굴림」을 덧그린 것.</p><p>검은 선 = 통과선 95%. 막대는 80%에서 시작한다.</p>`,
+  traits: `<h3>특성 값</h3><dl><dt>두께</dt><dd>곧은 세로 · 가로줄기 두께를 길이로 무게 준 평균. 단위는 <mark>글자 키(글줄 잉크 높이) = 1000</mark>.</dd><dt>굵기 눈금 어림</dt><dd>세로줄기 두께를 본문 고딕 평균 글자의 기둥 두께 표(100~900)에 견준 값. 디스플레이 글자는 900을 넘으면 900으로 적힌다. [어림]</dd><dt>둥근 끝 · 기운 끝</dt><dd>열린 끝 너머로 자 13개를 쏴 끝선의 기울기와 모서리 굴림을 잰다.</dd><dt>초중종</dt><dd>그림 속 글자를 적어 주면, 기둥 · 보를 먼저 찾고 거기 붙은 줄기는 홀자, 나머지는 위(첫닿자) · 아래(받침)로 가른다. 자리로 하는 <mark>어림</mark>이라 틀릴 수 있다.</dd></dl>`,
+  all: `<h3>이 판이 하는 일</h3><p>그림 → 흑백 → 윤곽 → 뼈대 → <mark>줄기(중심선 + 두께 + 끝 꼴)</mark> → 줄기 엔진으로 다시 그림 → 원본과 겹쳐 일치율.</p><dl><dt>줄기</dt><dd>꺾임에서 꺾임까지 한 조각. 두께는 중심선에서 양옆으로 자를 쏴 잉크 가장자리까지 잰다.</dd><dt>실금</dt><dd>가운데 획 반 두께의 4.5%보다 가는 흰 틈 · 검은 선. 잡티로 보고 지운다(흑백 단계에 주황으로 보임).</dd><dt>남은 곳 보태기</dt><dd>한 번 그려 보고, 원본에만 있는 덩어리는 가까운 줄기에서 뻗은 짧은 줄기로 보탠다.</dd></dl><p>그림은 이 기기 안에서만 잰다. 어디에도 보내지 않는다.</p>`,
+}
+function info(key: string) { $('pop-body').innerHTML = INFO[key] ?? ''; $('pop').hidden = false }
+
+function init() {
+  const ex = $('examples')
+  EXAMPLES.forEach((e, i) => {
+    const b = document.createElement('button')
+    b.type = 'button'; b.className = 'ex'
+    const im = document.createElement('img'); im.src = e.src; im.alt = e.text
+    const s = document.createElement('span'); s.textContent = e.label
+    b.append(im, s)
+    b.addEventListener('click', () => loadImage(e.src, i, e.text))
+    ex.append(b)
+  })
+  $<HTMLInputElement>('file').addEventListener('change', (ev) => { const f = (ev.target as HTMLInputElement).files?.[0]; if (f) loadImage(f, -1, '') })
+  const app = $('app')
+  for (const t of ['dragenter', 'dragover']) addEventListener(t, (e) => { e.preventDefault(); app.classList.add('drag') })
+  for (const t of ['dragleave', 'drop']) addEventListener(t, (e) => { e.preventDefault(); app.classList.remove('drag') })
+  addEventListener('drop', (e) => { const f = (e as DragEvent).dataTransfer?.files?.[0]; if (f && f.type.startsWith('image/')) loadImage(f, -1, '') })
+  addEventListener('paste', (e) => { const it = Array.from((e as ClipboardEvent).clipboardData?.items ?? []).find((x) => x.type.startsWith('image/')); const f = it?.getAsFile(); if (f) loadImage(f, -1, '') })
+  let timer = 0
+  $('text').addEventListener('input', () => { clearTimeout(timer); timer = window.setTimeout(relayout, 350) })
+  $('prev').addEventListener('click', () => setStage(state.stage - 1))
+  $('next').addEventListener('click', () => setStage(state.stage + 1))
+  addEventListener('keydown', (e) => { if ((e.target as HTMLElement).tagName === 'INPUT') return; if (e.key === 'ArrowLeft') setStage(state.stage - 1); if (e.key === 'ArrowRight') setStage(state.stage + 1) })
+  $('mix').addEventListener('input', () => { $<HTMLInputElement>('diff').checked = false; renderMain() })
+  $('diff').addEventListener('change', renderMain)
+  const setMode = (m: 'full' | 'engine') => {
+    state.mode = m
+    $('mode-full').classList.toggle('on', m === 'full'); $('mode-engine').classList.toggle('on', m === 'engine')
+    $('mode-full').setAttribute('aria-pressed', String(m === 'full')); $('mode-engine').setAttribute('aria-pressed', String(m === 'engine'))
+    if (state.res) { showNumbers(); renderThumbs(); setStage(state.stage) }
+  }
+  $('mode-full').addEventListener('click', () => setMode('full'))
+  $('mode-engine').addEventListener('click', () => setMode('engine'))
+  $('btn-info').addEventListener('click', () => info('all'))
+  document.querySelectorAll<HTMLElement>('[data-info]').forEach((b) => b.addEventListener('click', () => info(b.dataset.info!)))
+  $('pop-x').addEventListener('click', () => { $('pop').hidden = true })
+  $('pop').addEventListener('click', (e) => { if (e.target === $('pop')) $('pop').hidden = true })
+  renderThumbs(); setStage(7)
+  // 처음엔 첫 예시를 바로 재서 보여 준다
+  if (EXAMPLES.length) loadImage(EXAMPLES[0].src, 0, EXAMPLES[0].text)
+}
+init()

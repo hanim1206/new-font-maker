@@ -2,6 +2,8 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { analyze } from '../../src-next/refLab/analyze'
 import { grayOf } from '../../src-next/refLab/image'
+import { layoutOf, traitsOf } from '../../src-next/refLab/layout'
+const TEXT: Record<string, string> = { a: '선인장', b: '좋은안녕굿굿바이', c: '모닝스페셜', d: '야르쿄겹파산타', e: '해외두자는쿨하잖아요' }
 
 const [, , outDir, ...files] = process.argv
 for (const f of files) {
@@ -14,6 +16,8 @@ for (const f of files) {
   const pct = (v: number) => (v * 100).toFixed(1)
   console.log(name, `${a.ref.w}x${a.ref.h}`, 'stems', a.stems.length, 'IoU 엔진', pct(a.matchEngine.iou), '덧그림', pct(a.matchFull.iou), 'F1', pct(a.matchFull.f1), `${Date.now() - t}ms`, JSON.stringify(a.ms))
   const { w: W, h: H } = a.ref
+  const lay = layoutOf(a.ref, a.stems, TEXT[name] ?? '')
+  if (process.env.LAY) { console.log(lay.syllables.map((s) => `${s.char}[${s.x0}-${s.x1}] ` + s.stems.map((id) => `${lay.tags.get(id)}:${lay.names.get(id)}`).join(',')).join('\n')); console.log(JSON.stringify(traitsOf(a.stems, lay))) }
   if (process.env.DUMP) for (const s of a.stems) console.log(s.id, s.closed ? 'ring' : s.straight ? 'st' : 'cv', s.pts.length, s.pts[0].map(Math.round), s.pts[s.pts.length - 1].map(Math.round), 'w', Math.round(Math.min(...s.widths)), Math.round(Math.max(...s.widths)), s.ends.map((e) => `${e.kind}${e.to ?? ''}:${Math.round(e.dL)},${Math.round(e.dR)},r${Math.round(e.round)}`).join(' '))
   const rgb = Buffer.alloc(W * H * 3)
   for (let i = 0; i < W * H; i++) {

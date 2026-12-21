@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>이미지 분석 실험판</title>
+<meta name="claude:search" content="한글 글자 그림(PNG, JPG)을 넣으면 브라우저 안에서 흑백, 윤곽, 뼈대, 줄기, 기준선과 초중종으로 차례로 풀고 줄기 엔진으로 다시 그려 원본과 겹친 일치율을 보여 주는 실험판. 단계마다 그림을 넘겨 보고 굵기, 획 대비, 끝 꼴 같은 특성 값을 확인한다. 회색 바탕에 흰 카드와 파란 강조색. 폰트 레퍼런스 분석기, 글자 뼈대 추출 도구.">
+<style>
+/*__CSS__*/
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header class="top">
+    <h1>폰트 레퍼런스 분석기</h1>
+    <button class="ibtn" id="btn-info" type="button" aria-label="낱말 풀이">i</button>
+    <span class="top-note">그림은 이 기기 안에서만 잰다</span>
+  </header>
+
+  <section class="card input" id="drop">
+    <label class="pick" for="file">
+      <span class="pick-main">그림 넣기</span>
+      <span class="pick-sub">끌어다 놓기 · 눌러서 고르기 · 붙여넣기</span>
+    </label>
+    <input id="file" type="file" accept="image/png,image/jpeg,image/webp,image/*">
+    <div class="textrow">
+      <label for="text">그림 속 글자</label>
+      <input id="text" type="text" inputmode="text" autocomplete="off" placeholder="예: 선인장 (넣으면 음절 · 초중종을 가른다)">
+    </div>
+    <div class="examples" id="examples" role="group" aria-label="예시 그림"></div>
+  </section>
+
+  <section class="card score">
+    <div class="big">
+      <div class="big-label">일치율 <button class="ibtn sm" type="button" data-info="iou" aria-label="일치율 풀이">i</button><span class="pass" id="pass"></span></div>
+      <div class="big-num"><span id="num">–</span><span class="unit">%</span></div>
+    </div>
+    <div class="bars" id="bars"></div>
+    <div class="seg" role="group" aria-label="그리는 법">
+      <button type="button" id="mode-full" class="on" aria-pressed="true">엔진 + 끝 꼴</button>
+      <button type="button" id="mode-engine" aria-pressed="false">엔진만</button>
+    </div>
+  </section>
+
+  <section class="card view">
+    <div class="view-head">
+      <button type="button" class="nav" id="prev" aria-label="앞 단계">‹</button>
+      <div class="view-title"><span id="stage-no">1/8</span> <b id="stage-name">원본</b> <span id="stage-desc" class="desc"></span></div>
+      <button type="button" class="nav" id="next" aria-label="다음 단계">›</button>
+    </div>
+    <div class="stagebox" id="stagebox">
+      <canvas id="main" width="16" height="9"></canvas>
+      <div class="busy" id="busy" hidden>재는 중…</div>
+      <div class="empty" id="empty">그림을 넣거나 아래 예시를 누르면 여기에 단계별로 보인다</div>
+    </div>
+    <div class="ctrl" id="ctrl">
+      <div class="ctrl-in" id="ctrl-overlap">
+        <label for="mix">원본</label>
+        <input id="mix" type="range" min="0" max="100" value="50">
+        <label for="mix">엔진</label>
+        <label class="chk"><input id="diff" type="checkbox" checked> 차이 색</label>
+      </div>
+      <div class="legend" id="legend"></div>
+    </div>
+    <div class="strip" id="strip" role="tablist" aria-label="단계"></div>
+  </section>
+
+  <section class="card traits">
+    <h2>읽어 낸 특성 <button class="ibtn sm" type="button" data-info="traits" aria-label="특성 풀이">i</button></h2>
+    <div class="tgrid" id="traits"></div>
+    <div class="syl" id="syl"></div>
+  </section>
+
+  <footer class="foot">예시 그림 폰트: Noto Sans KR · Gothic A1 · Nanum Gothic · Nanum Myeongjo(모두 OFL). 줄기 엔진 <span id="commit">__COMMIT__</span></footer>
+</div>
+<div class="pop" id="pop" hidden><div class="pop-card"><button type="button" class="pop-x" id="pop-x" aria-label="닫기">×</button><div id="pop-body"></div></div></div>
+<script>
+/*__DATA__*/
+</script>
+<script>
+/*__JS__*/
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>
