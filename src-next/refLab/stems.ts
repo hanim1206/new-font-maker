@@ -608,6 +608,83 @@ export function fitStems(chs: Chain[], ctx: FitContext): RefStem[] {
       st.ends[e] = { kind: 'free', to: null, dL: 0, dR: 0, round: 0 }
     }
   }
+  // 한쪽으로만 불룩한 줄기 = 기둥 + 짧은 곁줄기(썸의 ㅓ처럼 곁줄기가 짧아 뼈대에 가지가 안 생긴 것).
+  // 반대쪽 가장자리가 곧고, 두께가 같은 방향 다른 곧은 줄기(ㅏ의 기둥 등)보다 한쪽으로만 넘치면
+  // 기둥을 곧은 가장자리 기준으로 다시 세우고, 불룩한 자리를 기둥에 붙은 곁줄기로 가른다
+  {
+    const added: RefStem[] = []
+    let nextId = stems.reduce((m, x) => Math.max(m, x.id), -1) + 1
+    const ray = (q: Pt, d: Pt, max: number) => exit(ctx.gray, ctx.cut, ctx.inkDark, q, d, max)
+    for (const st of stems) {
+      if (st.closed || st.pts.length < 2) continue
+      const n = st.pts.length
+      const A = st.pts[0], B = st.pts[n - 1]
+      const len = hyp(A, B)
+      if (len < 6) continue
+      const u = unit(sub(B, A)), v: Pt = [-u[1], u[0]]
+      // 같은 방향(15° 안) 다른 곧은 줄기의 두께(길이로 무게 준 가운데값 대신 가장 긴 것들의 가운데값)
+      const peers = stems.filter((x) => x !== st && !x.closed && x.straight && x.pts.length >= 2).map((x) => {
+        const d = unit(sub(x.pts[x.pts.length - 1], x.pts[0]))
+        return { cos: Math.abs(d[0] * u[0] + d[1] * u[1]), len: hyp(x.pts[0], x.pts[x.pts.length - 1]), w: median(x.widths) }
+      }).filter((q) => q.cos > 0.966 && q.len > 1.2 * q.w)
+      if (peers.length < 1) continue
+      const w0 = median(peers.map((q) => q.w))
+      if (median(st.widths) < 1.1 * w0 || len < w0) continue
+      let lat = 0
+      for (const q of st.pts) lat = Math.max(lat, Math.abs((q[0] - A[0]) * v[0] + (q[1] - A[1]) * v[1]))
+      if (lat > 0.35 * w0) continue
+      // 줄기 방향으로 2px마다 양옆 자
+      const ts: number[] = [], Ls: number[] = [], Rs: number[] = []
+      for (let t = -0.7 * w0; t <= len + 0.7 * w0; t += 2) {
+        const q: Pt = [A[0] + u[0] * t, A[1] + u[1] * t]
+        const L = ray(q, v, 3 * w0), R = ray(q, [-v[0], -v[1]], 3 * w0)
+        if (L <= 0 || R <= 0) continue
+        ts.push(t); Ls.push(L); Rs.push(R)
+      }
+      if (ts.length < 8) continue
+      const pc = (arr: number[], f: number) => [...arr].sort((x, y) => x - y)[Math.min(arr.length - 1, Math.floor(arr.length * f))]
+      for (const side of [1, -1] as const) {
+        const flat = side === 1 ? Rs : Ls, bul = side === 1 ? Ls : Rs
+        // 곧은 쪽: 몸통 구간(끝 굴림 빼고)에서 고르다
+        const core = ts.map((t, i) => ({ t, i })).filter((q) => q.t >= 0 && q.t <= len)
+        if (core.length < 4) continue
+        const fv = core.map((q) => flat[q.i])
+        if (pc(fv, 0.9) - pc(fv, 0.1) > 0.06 * w0 + 1.5) continue
+        const fEdge = median(fv)
+        // 불룩한 쪽: 곧은 가장자리에서 잰 전체 두께가 w0을 넘는 구간
+        const over = ts.map((_, i) => flat[i] + bul[i] - w0)
+        const th = Math.max(0.12 * w0, 3)
+        let best: [number, number] | null = null
+        for (let i = 0; i < ts.length; i++) {
+          if (over[i] <= th) continue
+          let j = i
+          while (j + 1 < ts.length && over[j + 1] > th && ts[j + 1] - ts[j] < 5) j++
+          if (!best || ts[j] - ts[i] > ts[best[1]] - ts[best[0]]) best = [i, j]
+          i = j
+        }
+        if (!best) continue
+        const run = ts[best[1]] - ts[best[0]]
+        const total = ts[ts.length - 1] - ts[0]
+        if (run < 0.4 * w0 || run > 0.75 * total || run > 2.2 * w0) continue
+        // 불룩한 구간 밖(위 · 아래)에 제 두께 몸통이 남아 있어야 한다
+        if (best[0] < 2 || best[1] > ts.length - 3) continue
+        const mid = over.slice(best[0], best[1] + 1)
+        const height = pc(mid, 0.5)
+        // 기둥 다시 세우기: 곧은 가장자리에서 w0/2 안쪽
+        const shift = side * (w0 / 2 - fEdge)
+        const cA: Pt = [A[0] + v[0] * shift, A[1] + v[1] * shift], cB: Pt = [B[0] + v[0] * shift, B[1] + v[1] * shift]
+        st.pts = [cA, cB]; st.widths = [w0, w0]; st.straight = true
+        const tm = (ts[best[0]] + ts[best[1]]) / 2
+        const c: Pt = [cA[0] + u[0] * tm, cA[1] + u[1] * tm]
+        const dir: Pt = [v[0] * side, v[1] * side]
+        const reach = w0 / 2 + Math.max(2, height - Math.min(height, run / 2) * 0.5)
+        const blank: RefEnd = { kind: 'free', to: null, dL: 0, dR: 0, round: 0 }
+        added.push({ id: nextId++, closed: false, pts: [c, [c[0] + dir[0] * reach, c[1] + dir[1] * reach]], widths: [run, run], straight: true, ends: [{ kind: 'join', to: st.id, dL: 0, dR: 0, round: 0 }, { ...blank }], nodes: [-1, -1] })
+        break
+      }
+    }
+    stems.push(...added)
+  }
   // 붓 끝이 줄기로 읽힌 것 되돌리기: 꺾임 너머의 짧은 토막(길이 < 상대 두께의 1.8배)이 열린 끝으로 끝나면
   // 그것은 줄기가 아니라 상대 줄기의 끝 꼴(비스듬히 잘린 붓 끝)이다. 토막을 지우고 상대 끝을 열린 끝으로 되돌린다
   {
