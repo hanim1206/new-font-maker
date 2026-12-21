@@ -171,7 +171,7 @@ function showNumbers() {
   $('pass').textContent = ok ? '통과선 95% 넘음' : '통과선 95% 아래'
   $('pass').classList.toggle('low', !ok)
   const bar = (lab: string, v: number, sub = false) => `<div class="bar${sub ? ' sub' : ''}"><span class="lab">${lab}</span><span class="track"><span class="fill" style="width:${Math.max(0, (v - 0.8) / 0.2) * 100}%"></span><span class="line95" style="left:75%"></span><span class="line95 l99" style="left:95%"></span></span><span class="val">${pct(v)}</span></div>`
-  $('bars').innerHTML = bar('엔진 + 끝 꼴', a.matchFull.iou) + bar('엔진만', a.matchEngine.iou, true) + bar('가장자리 한 칸 봐줌', (state.mode === 'full' ? a.matchFull : a.matchEngine).iouEdge, true)
+  $('bars').innerHTML = bar('엔진 + 끝 꼴', a.matchFull.iou) + bar('엔진만', a.matchEngine.iou, true) + bar('한 칸 봐줌', (state.mode === 'full' ? a.matchFull : a.matchEngine).iouEdge, true)
   const lay = state.lay!
   const t = traitsOf(a.stems, lay)
   const cell = (k: string, v: string, unit = '', frac = -1) => `<div class="tcell"><span class="k">${k}</span><span class="v">${v}<small>${unit}</small></span>${frac >= 0 ? `<span class="mini"><i style="width:${Math.min(100, frac * 100)}%"></i></span>` : ''}</div>`
@@ -240,7 +240,7 @@ async function loadImage(src: Blob | string, ex = -1, text?: string) {
 }
 
 const INFO: Record<string, string> = {
-  iou: `<h3>일치율 재는 법</h3><p>원본 잉크와 엔진 그림을 같은 칸 판에 놓고 <mark>둘 다 잉크인 칸 ÷ 둘 중 하나라도 잉크인 칸</mark>(IoU)으로 잰다. 종이(빈 칸)는 세지 않아서 흰 바탕이 넓어도 숫자가 부풀지 않는다.</p><p><mark>엔진만</mark> = 지금 줄기 엔진이 받는 값(중심선 · 점마다 두께 · 반듯한 끝 · 고리)만으로 그린 것.<br><mark>엔진 + 끝 꼴</mark> = 엔진에 아직 없는 「기운 끝선 · 끝마다 굴림」을 덧그린 것.</p><p><mark>가장자리 한 칸 봐줌</mark> = 틀린 칸 가운데 원본 가장자리에 바로 붙은 칸(가장자리가 한 칸 어긋난 것)은 맞은 것으로 친 값. 한 칸은 그림 긴 변의 1/1500이다. 인쇄 · JPG 그림은 가장자리가 한 칸씩 거칠어서, 매끈한 줄기로는 이만큼이 늘 틀린다. 큰 숫자는 봐주지 않은 값이다.</p><p>굵은 검은 선 = 통과선 95%, 가는 선 = 99%. 막대는 80%에서 시작한다.</p>`,
+  iou: `<h3>일치율 재는 법</h3><p>원본 잉크와 엔진 그림을 같은 칸 판에 놓고 <mark>둘 다 잉크인 칸 ÷ 둘 중 하나라도 잉크인 칸</mark>(IoU)으로 잰다. 종이(빈 칸)는 세지 않아서 흰 바탕이 넓어도 숫자가 부풀지 않는다.</p><p><mark>엔진만</mark> = 지금 줄기 엔진이 받는 값(중심선 · 점마다 두께 · 반듯한 끝 · 고리)만으로 그린 것.<br><mark>엔진 + 끝 꼴</mark> = 엔진에 아직 없는 「기운 끝선 · 끝마다 굴림」을 덧그린 것.</p><p><mark>한 칸 봐줌</mark> = 틀린 칸 가운데 원본 가장자리에 바로 붙은 칸(가장자리가 한 칸 어긋난 것)은 맞은 것으로 친 값. 한 칸은 그림 긴 변의 1/1500이다. 인쇄 · JPG 그림은 가장자리가 한 칸씩 거칠어서, 매끈한 줄기로는 이만큼이 늘 틀린다. 큰 숫자는 봐주지 않은 값이다.</p><p>굵은 검은 선 = 통과선 95%, 가는 선 = 99%. 막대는 80%에서 시작한다.</p>`,
   traits: `<h3>특성 값</h3><dl><dt>두께</dt><dd>곧은 세로 · 가로줄기 두께를 길이로 무게 준 평균. 단위는 <mark>글자 키(글줄 잉크 높이) = 1000</mark>.</dd><dt>굵기 눈금 어림</dt><dd>세로줄기 두께를 본문 고딕 평균 글자의 기둥 두께 표(100~900)에 견준 값. 디스플레이 글자는 900을 넘으면 900으로 적힌다. [어림]</dd><dt>붓 끝 꼴</dt><dd>열린 끝 단면 폭 전체에 자를 촘촘히 쏴 끝 윤곽을 그대로 읽는다. 비스듬히 잘린 끝 · 뾰족한 끝은 줄기나 꺾임으로 세지 않고 <mark>그 줄기의 끝 꼴</mark>로 둔다. 둥근 끝 · 기운 끝 개수는 이 끝을 「곧은 끝선 + 굴림」 본에 맞춰 센 것.</dd><dt>초중종</dt><dd>그림 속 글자를 적어 주면, 기둥 · 보를 먼저 찾고 거기 붙은 줄기는 홀자, 나머지는 위(첫닿자) · 아래(받침)로 가른다. 자리로 하는 <mark>어림</mark>이라 틀릴 수 있다.</dd></dl>`,
   all: `<h3>이 판이 하는 일</h3><p>그림 → 흑백 → 윤곽 → 뼈대 → <mark>줄기(중심선 + 두께 + 끝 꼴)</mark> → 줄기 엔진으로 다시 그림 → 원본과 겹쳐 일치율.</p><dl><dt>줄기</dt><dd>꺾임에서 꺾임까지 한 조각. 두께는 중심선에서 양옆으로 자를 쏴 잉크 가장자리까지 잰다.</dd><dt>실금</dt><dd>가운데 획 반 두께의 4.5%보다 가는 흰 틈 · 검은 선. 잡티로 보고 지운다(흑백 단계에 주황으로 보임).</dd><dt>남은 곳 보태기</dt><dd>한 번 그려 보고, 원본에만 있는 덩어리는 가까운 줄기에서 뻗은 짧은 줄기로 보탠다.</dd></dl><p>그림은 이 기기 안에서만 잰다. 어디에도 보내지 않는다.</p>`,
 }
