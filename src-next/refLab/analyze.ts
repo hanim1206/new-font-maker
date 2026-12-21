@@ -7,6 +7,10 @@ import { addResidualStems } from './residual'
 import type { RefStem } from './stems'
 import { drawRef, drawRefParts, tuneJoinCaps } from './drawRef'
 import { coverage, match, rasterize } from './raster'
+import { fitNib } from './nib'
+import { applyPatches, fitPatches } from './patch'
+import type { Patch } from './patch'
+import type { Nib } from './nib'
 import type { Match } from './raster'
 import type { MultiPolygon } from '../../src/services/polygonBoolean'
 
@@ -19,6 +23,9 @@ export interface Options {
   crop?: { x: number; y: number; w: number; h: number }
   /** 실금으로 보고 지울 반 폭(작업 그림 px). 0 = 안 지움, 없으면 알아서 */
   hairline?: number
+  /** 다듬기 바퀴 수(기본 3) · 조각으로 고칠 덩어리의 가장 작은 넓이(작업 그림 px, 기본 20) */
+  trimRounds?: number
+  trimMin?: number
 }
 
 export interface Analysis {
@@ -49,6 +56,13 @@ export interface Analysis {
   inkGrain: MultiPolygon
   oursGrain: Mask
   matchGrain: Match
+  /** 납작붓 하나(+ 줄기마다 크기 · 제 붓 각도)로 읽은 값 · 그림 · 일치율 */
+  nib: Nib
+  /** 다듬기: 결까지 입히고 남은 틀린 덩어리를 덧줄기 · 깎는 줄기로 고친 그림 */
+  patches: Patch[]
+  inkTrim: MultiPolygon
+  oursTrim: Mask
+  matchTrim: Match
   ms: Record<string, number>
 }
 
@@ -202,13 +216,24 @@ export function analyze(src: Gray, opt: Options = {}): Analysis {
   const inkFull = fullParts.ink
   const grain = grainStems(stems, fitCtx)
   const inkGrain = drawRef(grain, scale, 'full')
+  const nib = fitNib(stems)
   tick('그리기')
   const oursGrain = rasterize(inkGrain, scale, ref.w, ref.h)
+  const patches: Patch[] = []
+  let inkTrim = inkGrain, oursTrim = oursGrain
+  for (let round = 0; round < (opt.trimRounds ?? 3); round++) {
+    const more = fitPatches(ref, oursTrim, scale, opt.trimMin ?? 20)
+    if (!more.length) break
+    patches.push(...more)
+    inkTrim = applyPatches(inkTrim, more, scale)
+    oursTrim = rasterize(inkTrim, scale, ref.w, ref.h)
+  }
+  tick('다듬기')
   const oursEngine = rasterize(inkEngine, scale, ref.w, ref.h)
   const oursFull = rasterize(inkFull, scale, ref.w, ref.h)
   const res: Analysis = {
     gray, crop: { x: cx, y: cy, w: cw, h: ch, k }, cut: lv.cut, inkDark, raw, ref, skeleton, chains: chs, stems, scale,
-    inkEngine, inkFull, perStem: fullParts.perStem, oursEngine, oursFull, matchEngine: match(ref, oursEngine), matchFull: match(ref, oursFull), grain, inkGrain, oursGrain, matchGrain: match(ref, oursGrain), ms,
+    inkEngine, inkFull, perStem: fullParts.perStem, oursEngine, oursFull, matchEngine: match(ref, oursEngine), matchFull: match(ref, oursFull), grain, inkGrain, oursGrain, matchGrain: match(ref, oursGrain), nib, patches, inkTrim, oursTrim, matchTrim: match(ref, oursTrim), ms,
   }
   tick('견주기')
   return res

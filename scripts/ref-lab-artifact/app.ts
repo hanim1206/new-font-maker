@@ -23,7 +23,7 @@ const TAG_COLOR: Record<string, string> = { CH: '#1f5fe0', JU: '#e8730c', JO: '#
 const TAG_NAME: Record<string, string> = { CH: '첫닿자', JU: '홀자', JO: '받침', '?': '안 가름' }
 const KIND_COLOR = { straight: '#1f5fe0', curved: '#a23bd6', ring: '#1a9a55' }
 
-const state: { res: Analysis | null; lay: Layout | null; stage: number; mode: 'grain' | 'full' | 'engine'; src: HTMLCanvasElement | null; ex: number } = { res: null, lay: null, stage: 7, mode: 'grain', src: null, ex: -1 }
+const state: { res: Analysis | null; lay: Layout | null; stage: number; mode: 'trim' | 'grain' | 'full' | 'engine'; src: HTMLCanvasElement | null; ex: number } = { res: null, lay: null, stage: 7, mode: 'trim', src: null, ex: -1 }
 
 function inkPath(ink: MultiPolygon, scale: number): Path2D {
   const p = new Path2D()
@@ -52,8 +52,8 @@ function drawStage(k: number, cv: HTMLCanvasElement, thumb = false) {
   const ctx = cv.getContext('2d')!
   ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H)
   const lw = Math.max(2, W / 500) * (thumb ? 2.2 : 1)
-  const ours = state.mode === 'grain' ? a.oursGrain : state.mode === 'full' ? a.oursFull : a.oursEngine
-  const ink = state.mode === 'grain' ? a.inkGrain : state.mode === 'full' ? a.inkFull : a.inkEngine
+  const ours = state.mode === 'trim' ? a.oursTrim : state.mode === 'grain' ? a.oursGrain : state.mode === 'full' ? a.oursFull : a.oursEngine
+  const ink = state.mode === 'trim' ? a.inkTrim : state.mode === 'grain' ? a.inkGrain : state.mode === 'full' ? a.inkFull : a.inkEngine
   if (k === 0) drawGray(ctx, a)
   else if (k === 1) maskImage(ctx, W, H, (i) => (a.ref.d[i] !== a.raw.d[i] ? [240, 130, 20, 255] : a.ref.d[i] ? [22, 25, 31, 255] : null))
   else if (k === 2) {
@@ -109,7 +109,16 @@ function drawStage(k: number, cv: HTMLCanvasElement, thumb = false) {
       ctx.stroke()
     }
     ctx.setLineDash([])
-  } else if (k === 6) { ctx.fillStyle = '#16191f'; ctx.fill(inkPath(ink, a.scale), 'evenodd') }
+  } else if (k === 6) {
+    ctx.fillStyle = '#16191f'; ctx.fill(inkPath(ink, a.scale), 'evenodd')
+    if (state.mode === 'trim') {
+      ctx.lineWidth = Math.max(1, lw * 0.5)
+      for (const pt of a.patches) {
+        ctx.strokeStyle = pt.sign > 0 ? '#2b7fff' : '#e5484d'
+        ctx.beginPath(); pt.ring.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke()
+      }
+    }
+  }
   else {
     const diff = thumb || $<HTMLInputElement>('diff').checked
     if (diff) maskImage(ctx, W, H, (i) => { const r = a.ref.d[i], o = ours.d[i]; return r && o ? [36, 39, 46, 255] : r ? [43, 127, 255, 255] : o ? [229, 72, 77, 255] : null })
@@ -126,6 +135,7 @@ function legend(k: number): string {
   if (k === 1) return it('#16191f', '잉크') + it('#f08214', '지운 실금')
   if (k === 4) return it(KIND_COLOR.straight, '곧은 줄기') + it(KIND_COLOR.curved, '휜 줄기') + it(KIND_COLOR.ring, '고리') + '<span>○ 열린 끝 ● 붙은 끝</span>'
   if (k === 5) return it(TAG_COLOR.CH, '첫닿자') + it(TAG_COLOR.JU, '홀자') + it(TAG_COLOR.JO, '받침') + it(TAG_COLOR['?'], '안 가름') + it('#d6247a', '기둥 · 보 선')
+  if (k === 6 && state.mode === 'trim') return it('#2b7fff', '덧줄기(더함)') + it('#e5484d', '깎는 줄기(뺌)')
   if (k === 7) return it('#24272e', '맞음') + it('#2b7fff', '원본에만') + it('#e5484d', '엔진에만')
   return ''
 }
@@ -164,14 +174,14 @@ function setStage(k: number) {
 const pct = (v: number) => (v * 100).toFixed(1)
 function showNumbers() {
   const a = state.res!
-  const m = state.mode === 'grain' ? a.matchGrain : state.mode === 'full' ? a.matchFull : a.matchEngine
+  const m = state.mode === 'trim' ? a.matchTrim : state.mode === 'grain' ? a.matchGrain : state.mode === 'full' ? a.matchFull : a.matchEngine
   $('num').textContent = pct(m.iou)
   const ok = m.iou >= 0.95
   $('num').parentElement!.classList.toggle('low', !ok)
   $('pass').textContent = ok ? '통과선 95% 넘음' : '통과선 95% 아래'
   $('pass').classList.toggle('low', !ok)
   const bar = (lab: string, v: number, sub = false) => `<div class="bar${sub ? ' sub' : ''}"><span class="lab">${lab}</span><span class="track"><span class="fill" style="width:${Math.max(0, (v - 0.8) / 0.2) * 100}%"></span><span class="line95" style="left:75%"></span><span class="line95 l99" style="left:95%"></span></span><span class="val">${pct(v)}</span></div>`
-  $('bars').innerHTML = bar('+ 가장자리 결', a.matchGrain.iou) + bar('+ 끝 꼴', a.matchFull.iou, true) + bar('엔진만', a.matchEngine.iou, true) + bar('한 칸 봐줌', m.iouEdge, true)
+  $('bars').innerHTML = bar('+ 다듬기', a.matchTrim.iou) + bar('+ 가장자리 결', a.matchGrain.iou, true) + bar('+ 끝 꼴', a.matchFull.iou, true) + bar('엔진만', a.matchEngine.iou, true) + bar('한 칸 봐줌', m.iouEdge, true)
   const lay = state.lay!
   const t = traitsOf(a.stems, lay)
   const cell = (k: string, v: string, unit = '', frac = -1) => `<div class="tcell"><span class="k">${k}</span><span class="v">${v}<small>${unit}</small></span>${frac >= 0 ? `<span class="mini"><i style="width:${Math.min(100, frac * 100)}%"></i></span>` : ''}</div>`
@@ -183,6 +193,8 @@ function showNumbers() {
     cell('줄기', String(t.stems), `곧은 ${t.straight} · 휜 ${t.curved} · 고리 ${t.rings}`) +
     cell('각진 꺾임', String(t.corners), '곳') +
     cell('둥근 끝', `${t.roundEnds}`, `/ 열린 끝 ${t.ends}`, t.ends ? t.roundEnds / t.ends : 0) +
+    cell('다듬기 조각', String(a.patches.length), `더함 ${a.patches.filter((x) => x.sign > 0).length} · 뺌 ${a.patches.filter((x) => x.sign < 0).length}`) +
+    cell('납작붓 어림', `${a.nib.theta}°`, `납작함 ${(a.nib.L > 0 ? (1 - a.nib.S / a.nib.L) * 100 : 0).toFixed(0)}%`) +
     (() => { const nb = a.stems.filter((x) => x.nib !== undefined); return cell('붓 각도 읽힌 줄기', `${nb.length}`, nb.length ? nb.slice(0, 3).map((x) => `${(Math.round(x.nib!) % 180)}°`).join(" · ") + (nb.length > 3 ? ' …' : '') : `/ 줄기 ${a.stems.length}`, a.stems.length ? nb.length / a.stems.length : 0) })()
   const hasText = lay.syllables.some((s) => s.char)
   $('syl').innerHTML = hasText ? lay.syllables.map((s) => {
@@ -240,7 +252,7 @@ async function loadImage(src: Blob | string, ex = -1, text?: string) {
 }
 
 const INFO: Record<string, string> = {
-  iou: `<h3>일치율 재는 법</h3><p>원본 잉크와 엔진 그림을 같은 칸 판에 놓고 <mark>둘 다 잉크인 칸 ÷ 둘 중 하나라도 잉크인 칸</mark>(IoU)으로 잰다. 종이(빈 칸)는 세지 않아서 흰 바탕이 넓어도 숫자가 부풀지 않는다.</p><p><mark>엔진만</mark> = 지금 줄기 엔진이 받는 값(중심선 · 점마다 두께 · 반듯한 끝 · 고리)만으로 그린 것.<br><mark>+ 끝 꼴</mark> = 엔진에 아직 없는 붓 끝 꼴(끝 윤곽) · 굴린 꺾임을 덧그린 것.<br><mark>+ 가장자리 결</mark> = 거기에, 중심선을 1.5칸마다 걸으며 양옆 가장자리를 다시 재 그림의 한 칸짜리 거칠기까지 점마다의 자리 · 두께로 옮긴 것. 줄기 수 · 이음은 같다. 고리는 엔진의 매끈한 고리 대신 한 바퀴 도는 열린 줄기로 그린다.</p><p>원본은 견주기 전에 2칸 흐림으로 잡티를 고른다.</p><p><mark>한 칸 봐줌</mark> = 틀린 칸 가운데 원본 가장자리에 바로 붙은 칸(가장자리가 한 칸 어긋난 것)은 맞은 것으로 친 값. 한 칸은 그림 긴 변의 1/1500이다. 인쇄 · JPG 그림은 가장자리가 한 칸씩 거칠어서, 매끈한 줄기로는 이만큼이 늘 틀린다. 큰 숫자는 봐주지 않은 값이다.</p><p>굵은 검은 선 = 통과선 95%, 가는 선 = 99%. 막대는 80%에서 시작한다.</p>`,
+  iou: `<h3>일치율 재는 법</h3><p>원본 잉크와 엔진 그림을 같은 칸 판에 놓고 <mark>둘 다 잉크인 칸 ÷ 둘 중 하나라도 잉크인 칸</mark>(IoU)으로 잰다. 종이(빈 칸)는 세지 않아서 흰 바탕이 넓어도 숫자가 부풀지 않는다.</p><p><mark>엔진만</mark> = 지금 줄기 엔진이 받는 값(중심선 · 점마다 두께 · 반듯한 끝 · 고리)만으로 그린 것.<br><mark>+ 끝 꼴</mark> = 엔진에 아직 없는 붓 끝 꼴(끝 윤곽) · 굴린 꺾임을 덧그린 것.<br><mark>+ 가장자리 결</mark> = 거기에, 중심선을 1.5칸마다 걸으며 양옆 가장자리를 다시 재 그림의 한 칸짜리 거칠기까지 점마다의 자리 · 두께로 옮긴 것. 줄기 수 · 이음은 같다. 고리는 엔진의 매끈한 고리 대신 한 바퀴 도는 열린 줄기로 그린다.<br><mark>+ 다듬기</mark> = 결까지 입히고도 남은 틀린 덩어리(20칸 이상)를 작은 줄기 꼴 조각으로 고친 것. 모자란 곳은 <mark>덧줄기</mark>(더함), 넘친 곳은 <mark>깎는 줄기</mark>(뺌, 엔진의 흰 선과 같은 일). 조각 하나 = 가운데 선 + 마디 여섯까지의 두께라서 점을 그대로 베끼지 않는다. 조각 수는 「뽑은 특성」에 나온다. 조각이 많을수록 줄기만으로는 덜 설명된 그림이다.</p><p>원본은 견주기 전에 2칸 흐림으로 잡티를 고른다.</p><p><mark>한 칸 봐줌</mark> = 틀린 칸 가운데 원본 가장자리에 바로 붙은 칸(가장자리가 한 칸 어긋난 것)은 맞은 것으로 친 값. 한 칸은 그림 긴 변의 1/1500이다. 인쇄 · JPG 그림은 가장자리가 한 칸씩 거칠어서, 매끈한 줄기로는 이만큼이 늘 틀린다. 큰 숫자는 봐주지 않은 값이다.</p><p>굵은 검은 선 = 통과선 95%, 가는 선 = 99%. 막대는 80%에서 시작한다.</p>`,
   traits: `<h3>특성 값</h3><dl><dt>두께</dt><dd>곧은 세로 · 가로줄기 두께를 길이로 무게 준 평균. 단위는 <mark>글자 키(글줄 잉크 높이) = 1000</mark>.</dd><dt>굵기 눈금 어림</dt><dd>세로줄기 두께를 본문 고딕 평균 글자의 기둥 두께 표(100~900)에 견준 값. 디스플레이 글자는 900을 넘으면 900으로 적힌다. [어림]</dd><dt>붓 끝 꼴</dt><dd>열린 끝 단면 폭 전체에 자를 촘촘히 쏴 끝 윤곽을 그대로 읽는다. 비스듬히 잘린 끝 · 뾰족한 끝은 줄기나 꺾임으로 세지 않고 <mark>그 줄기의 끝 꼴</mark>로 둔다. 둥근 끝 · 기운 끝 개수는 이 끝을 「곧은 끝선 + 굴림」 본에 맞춰 센 것.</dd><dt>붓 각도</dt><dd>열린 끝 윤곽이 <mark>곧은 한 줄로 비스듬히</mark> 잘려 있으면 그 끝선의 방향을 그 줄기의 붓 각도로 적는다(화면 가로가 0°). 반대쪽 끝이 다른 줄기에 붙어 있으면 그 끝도 같은 각도로 잘린 것으로 그린다(납작붓 한 획).</dd><dt>초중종</dt><dd>그림 속 글자를 적어 주면, 기둥 · 보를 먼저 찾고 거기 붙은 줄기는 홀자, 나머지는 위(첫닿자) · 아래(받침)로 가른다. 자리로 하는 <mark>어림</mark>이라 틀릴 수 있다.</dd></dl>`,
   all: `<h3>이 판이 하는 일</h3><p>그림 → 흑백 → 윤곽 → 뼈대 → <mark>줄기(중심선 + 두께 + 끝 꼴)</mark> → 줄기 엔진으로 다시 그림 → 원본과 겹쳐 일치율.</p><dl><dt>줄기</dt><dd>꺾임에서 꺾임까지 한 조각. 두께는 중심선에서 양옆으로 자를 쏴 잉크 가장자리까지 잰다.</dd><dt>실금</dt><dd>가운데 획 반 두께의 4.5%보다 가는 흰 틈 · 검은 선. 잡티로 보고 지운다(흑백 단계에 주황으로 보임).</dd><dt>남은 곳 보태기</dt><dd>한 번 그려 보고, 원본에만 있는 덩어리는 가까운 줄기에서 뻗은 짧은 줄기로 보탠다.</dd></dl><p>그림은 이 기기 안에서만 잰다. 어디에도 보내지 않는다.</p>`,
 }
@@ -270,11 +282,12 @@ function init() {
   addEventListener('keydown', (e) => { if ((e.target as HTMLElement).tagName === 'INPUT') return; if (e.key === 'ArrowLeft') setStage(state.stage - 1); if (e.key === 'ArrowRight') setStage(state.stage + 1) })
   $('mix').addEventListener('input', () => { $<HTMLInputElement>('diff').checked = false; renderMain() })
   $('diff').addEventListener('change', renderMain)
-  const setMode = (m: 'grain' | 'full' | 'engine') => {
+  const setMode = (m: 'trim' | 'grain' | 'full' | 'engine') => {
     state.mode = m
-    for (const k of ['grain', 'full', 'engine'] as const) { $('mode-' + k).classList.toggle('on', m === k); $('mode-' + k).setAttribute('aria-pressed', String(m === k)) }
+    for (const k of ['trim', 'grain', 'full', 'engine'] as const) { $('mode-' + k).classList.toggle('on', m === k); $('mode-' + k).setAttribute('aria-pressed', String(m === k)) }
     if (state.res) { showNumbers(); renderThumbs(); setStage(state.stage) }
   }
+  $('mode-trim').addEventListener('click', () => setMode('trim'))
   $('mode-grain').addEventListener('click', () => setMode('grain'))
   $('mode-full').addEventListener('click', () => setMode('full'))
   $('mode-engine').addEventListener('click', () => setMode('engine'))
