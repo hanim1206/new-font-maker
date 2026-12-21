@@ -183,7 +183,7 @@ function showNumbers() {
     cell('줄기', String(t.stems), `곧은 ${t.straight} · 휜 ${t.curved} · 고리 ${t.rings}`) +
     cell('각진 꺾임', String(t.corners), '곳') +
     cell('둥근 끝', `${t.roundEnds}`, `/ 열린 끝 ${t.ends}`, t.ends ? t.roundEnds / t.ends : 0) +
-    (() => { const nb = a.stems.filter((x) => x.nib !== undefined); return cell('붓 각도 읽힌 줄기', `${nb.length}`, nb.length ? nb.slice(0, 6).map((x) => `${x.nib!.toFixed(0)}°`).join(' · ') + (nb.length > 6 ? ' …' : '') : `/ 줄기 ${a.stems.length}`, a.stems.length ? nb.length / a.stems.length : 0) })()
+    (() => { const nb = a.stems.filter((x) => x.nib !== undefined); return cell('붓 각도 읽힌 줄기', `${nb.length}`, nb.length ? nb.slice(0, 3).map((x) => `${(Math.round(x.nib!) % 180)}°`).join(" · ") + (nb.length > 3 ? ' …' : '') : `/ 줄기 ${a.stems.length}`, a.stems.length ? nb.length / a.stems.length : 0) })()
   const hasText = lay.syllables.some((s) => s.char)
   $('syl').innerHTML = hasText ? lay.syllables.map((s) => {
     const c = { CH: 0, JU: 0, JO: 0, '?': 0 } as Record<string, number>
