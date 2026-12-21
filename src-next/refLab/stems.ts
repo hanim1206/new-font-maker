@@ -17,6 +17,8 @@ export interface RefEnd {
   round: number
   /** 끝 꼴이 본(곧은 끝선 + 굴림)에 안 맞아 네모로 둔 끝 */
   rough?: boolean
+  /** 붓 끝 꼴: 끝 단면에서 앞으로 쏜 자들이 잉크를 벗어난 자리 [옆 자리 s(px, +가 왼쪽), 내민 길이 d(px)]를 몇 점으로 줄인 것 */
+  profile?: [number, number][]
 }
 export interface RefStem {
   id: number
@@ -272,6 +274,10 @@ function measure(piece: Piece, ctx: FitContext): { pts: Pt[]; widths: number[]; 
   return st ?? { pts, widths, straight: false }
 }
 
+// 곧게 펴도 되는 한도(px): 이보다 크게 어긋나면 잰 값을 그대로 둔다(가장자리 반 칸이 일치율 0.5%쯤)
+const SNAP_PX = 0.35, LINE_PX = 0.45, WIDTH_PX = 0.6
+const smoothVals = (v: number[]) => v.map((_, i) => (v[Math.max(0, i - 1)] + 2 * v[i] + v[Math.min(v.length - 1, i + 1)]) / 4)
+
 /** 곧은 줄기면 곧게 편다: 중심선을 한 직선에, 두께는 고르면 하나 · 아니면 곧은 변화 */
 function straighten(pts0: Pt[], widths0: number[]): { pts: Pt[]; widths: number[]; straight: boolean } | null {
   let pts = pts0, widths = widths0
@@ -283,7 +289,10 @@ function straighten(pts0: Pt[], widths0: number[]): { pts: Pt[]; widths: number[
     if (f.dev < Math.max(1.3, 0.07 * wm)) {
       // 거의 가로 · 세로면 딱 맞춘다(1° 안)
       const ang = Math.atan2(f.u[1], f.u[0])
-      for (const snap of [0, Math.PI / 2, -Math.PI / 2, Math.PI, -Math.PI]) if (Math.abs(ang - snap) < 0.018) { f.u = [Math.round(Math.cos(snap)), Math.round(Math.sin(snap))]; break }
+      const half = hyp(pts[0], pts[n - 1]) / 2
+      for (const snap of [0, Math.PI / 2, -Math.PI / 2, Math.PI, -Math.PI]) if (Math.abs(ang - snap) < 0.018 && Math.abs(ang - snap) * half < SNAP_PX) { f.u = [Math.round(Math.cos(snap)), Math.round(Math.sin(snap))]; break }
+      // 곧다고 보되 직선에서 반 칸 넘게 벗어나면(살짝 흰 붓질) 잰 중심선을 그대로 둔다
+      if (f.dev > LINE_PX) return { pts: smooth(pts, 2, false), widths: smoothVals(widths), straight: true }
       // 방향은 처음 점 → 끝 점 쪽으로
       if ((pts[n - 1][0] - pts[0][0]) * f.u[0] + (pts[n - 1][1] - pts[0][1]) * f.u[1] < 0) f.u = [-f.u[0], -f.u[1]]
       const ts = pts.map((p) => (p[0] - f.c[0]) * f.u[0] + (p[1] - f.c[1]) * f.u[1])
@@ -297,12 +306,31 @@ function straighten(pts0: Pt[], widths0: number[]): { pts: Pt[]; widths: number[
       const lin = ts.map((t) => icpt + slope * t)
       let res = 0
       for (let i = 0; i < n; i++) res = Math.max(res, Math.abs(lin[i] - widths[i]))
-      if (Math.abs(slope) * lenT < Math.max(1.2, 0.05 * wm)) {
+      if (Math.abs(slope) * lenT < WIDTH_PX) {
         let dv = 0
         for (const v of widths) dv = Math.max(dv, Math.abs(v - wm))
-        if (dv < Math.max(1.5, 0.08 * wm)) widths = widths.map(() => wm)
-      } else if (res < Math.max(1.5, 0.08 * wm)) widths = lin
+        if (dv < WIDTH_PX) widths = widths.map(() => wm)
+        else widths = smoothVals(widths)
+      } else if (res < WIDTH_PX) widths = lin
+      else widths = smoothVals(widths)
       return { pts, widths, straight: true }
+    }
+    // 다른 줄기(고리 등)와 붙어 부푼 자리 때문에 휘어 보이는 곧은 줄기: 부풀지 않은 점만으로 직선을 맞춰 본다
+    if (n >= 6) {
+      const okI: number[] = []
+      for (let i = 0; i < n; i++) if (widths[i] <= 1.12 * wm + 0.8) okI.push(i)
+      if (okI.length >= 0.55 * n && okI.length < n && okI[0] <= 1 && okI[okI.length - 1] >= n - 2) {
+        const g = lineFit(okI.map((i) => pts[i]))
+        const lat = (p: Pt) => Math.abs((p[0] - g.c[0]) * g.u[1] - (p[1] - g.c[1]) * g.u[0])
+        let mx = 0
+        for (let i = 0; i < n; i++) mx = Math.max(mx, lat(pts[i]))
+        if (g.dev < Math.max(1.0, 0.05 * wm) && mx < 0.6 * wm) {
+          if ((pts[n - 1][0] - pts[0][0]) * g.u[0] + (pts[n - 1][1] - pts[0][1]) * g.u[1] < 0) g.u = [-g.u[0], -g.u[1]]
+          const ts = pts.map((p) => (p[0] - g.c[0]) * g.u[0] + (p[1] - g.c[1]) * g.u[1])
+          const wOk = median(okI.map((i) => widths[i]))
+          return { pts: ts.map((t) => [g.c[0] + g.u[0] * t, g.c[1] + g.u[1] * t] as Pt), widths: widths.map(() => wOk), straight: true }
+        }
+      }
     }
   }
   return null
@@ -314,7 +342,10 @@ function straighten(pts0: Pt[], widths0: number[]): { pts: Pt[]; widths: number[
  */
 function trimTips(s: RefStem): void {
   if (s.closed || s.pts.length < 4) return
-  const wBody = median(s.widths)
+  // 몸통 두께 = 아래쪽 30% 자리 값(다른 줄기와 붙어 부푼 자리가 길어도 몸통을 「뾰족한 끝」으로 잘못 치지 않게)
+  const p30 = [...s.widths].sort((x, y) => x - y)[Math.floor(s.widths.length * 0.3)]
+  const med = median(s.widths)
+  const wBody = p30 >= 0.85 * med ? Math.min(med, p30 * 1.06) : med
   for (const e of [0, 1] as const) {
     if (s.ends[e].kind !== 'free') continue
     const n = s.pts.length
@@ -335,6 +366,49 @@ function trimTips(s: RefStem): void {
 
 /** 열린 끝 꼴: 끝 너머로 자 여러 개를 쏴 끝선(기울기)과 모서리 굴림을 잰다 */
 export function measureEnd(pts: Pt[], widths: number[], head: boolean, ctx: FitContext): RefEnd {
+  const e = measureEndModel(pts, widths, head, ctx)
+  const pr = endProfile(pts, widths, head, ctx)
+  if (pr) e.profile = pr
+  return e
+}
+
+/** 붓 끝 꼴: 끝 단면 폭 전체에 자를 촘촘히 쏴 끝 윤곽을 그대로 읽고, 꺾이는 점만 남긴다 */
+function endProfile(pts: Pt[], widths: number[], head: boolean, ctx: FitContext): [number, number][] | null {
+  const { gray, cut, inkDark } = ctx
+  const n = pts.length
+  const i = head ? 0 : n - 1
+  const h = widths[i] / 2
+  if (h < 1.5) return null
+  let j = i
+  while (j !== (head ? n - 1 : 0) && hyp(pts[j], pts[i]) < Math.max(3, h * 0.8)) j += head ? 1 : -1
+  if (j === i) return null
+  const u = unit(sub(pts[i], pts[j]))
+  const v: Pt = [-u[1], u[0]]
+  let len = 0
+  for (let k = 0; k < n - 1; k++) len += hyp(pts[k], pts[k + 1])
+  const back = Math.min(h + 2, len * 0.45)
+  const M = Math.max(9, Math.min(61, Math.ceil((2 * h) / 1.5) | 1))
+  const raw: Pt[] = []
+  let bad = 0
+  for (let k = 0; k < M; k++) {
+    const f = -1 + (2 * k) / (M - 1)
+    const s = f * h
+    const sIn = Math.max(-h + 0.6, Math.min(h - 0.6, s))
+    const o: Pt = [pts[i][0] + v[0] * sIn - u[0] * back, pts[i][1] + v[1] * sIn - u[1] * back]
+    const d = exit(gray, cut, inkDark, o, u, 8 * h + 14 + back)
+    if (d < 0) { raw.push([s, -back]); continue }
+    if (d - back > 5 * h + 8) { bad++; raw.push([s, NaN]); continue }
+    raw.push([s, d - back])
+  }
+  if (bad > M * 0.2) return null
+  const ok = raw.filter((q) => Number.isFinite(q[1]))
+  if (ok.length < 5) return null
+  for (const q of raw) if (!Number.isFinite(q[1])) q[1] = ok.reduce((b, c) => (Math.abs(c[0] - q[0]) < Math.abs(b[0] - q[0]) ? c : b))[1]
+  const keep = simplify(raw, 0.7)
+  return keep.map((k) => [raw[k][0], raw[k][1]] as [number, number])
+}
+
+function measureEndModel(pts: Pt[], widths: number[], head: boolean, ctx: FitContext): RefEnd {
   const { gray, cut, inkDark } = ctx
   const n = pts.length
   const i = head ? 0 : n - 1
@@ -497,13 +571,81 @@ export function fitStems(chs: Chain[], ctx: FitContext): RefStem[] {
       }
     }
   }
+  // 꺾임 · 붙은 끝 너머로 같은 두께의 잉크가 곧게 이어지면(곁줄기가 지나간 기둥 머리처럼 뼈대가 가지로 못 읽은 곳)
+  // 줄기를 거기까지 늘이고 열린 끝으로 되돌린다. 상대 줄기는 이 줄기 몸에 붙은 끝이 된다
+  for (const st of stems) {
+    if (st.closed || !st.straight) continue
+    for (const e of [0, 1] as const) {
+      if (st.ends[e].kind === 'free') continue
+      const n = st.pts.length
+      const pEnd = st.pts[e === 0 ? 0 : n - 1], q0 = st.pts[e === 0 ? n - 1 : 0]
+      const len = hyp(pEnd, q0)
+      const w = median(st.widths)
+      if (len < 2 * w) continue
+      // 끝점은 꺾임 자리로 당겨져 있을 수 있어 방향은 몸통 점으로 잡는다
+      const inner = n >= 5 ? st.pts[e === 0 ? 2 : n - 3] : pEnd
+      const u = unit(sub(inner, q0)), v: Pt = [-u[1], u[0]]
+      const p: Pt = [q0[0] + u[0] * len, q0[1] + u[1] * len]
+      const t0 = stems.find((x) => x.id === st.ends[e].to)
+      const wp = t0 ? median(t0.widths) : w
+      // 앞으로 쏜 자 다섯: 가장 멀리 간 자가 상대 줄기 반 두께 + 제 반 두께를 넘어야 「이어진다」
+      const fs = [-0.42, -0.2, 0, 0.2, 0.42].map((k) => exit(ctx.gray, ctx.cut, ctx.inkDark, [p[0] + v[0] * k * w, p[1] + v[1] * k * w], u, 6 * w))
+      if (fs.some((f) => f < 0)) continue
+      const far = Math.max(...fs), near = [...fs].sort((x, y) => x - y)[1]
+      if (far < 0.5 * wp + 0.5 * w + 4 || near < 0.5 * wp + 4) continue
+      // 늘인 끝 바로 안쪽 단면이 제 두께여야 한다(비스듬한 상대 줄기를 타고 간 것이 아님)
+      let lastOk = 0
+      for (let d = near; d >= 0.5 * wp; d -= 2) {
+        const q: Pt = [p[0] + u[0] * d, p[1] + u[1] * d]
+        const L = exit(ctx.gray, ctx.cut, ctx.inkDark, q, v, 2 * w), R = exit(ctx.gray, ctx.cut, ctx.inkDark, q, [-v[0], -v[1]], 2 * w)
+        if (L > 0 && R > 0 && Math.abs(L + R - w) < 0.15 * w + 2 && Math.abs(L - R) < 0.2 * w + 2) { lastOk = d; break }
+      }
+      if (lastOk <= 0) continue
+      const tip: Pt = [p[0] + u[0] * lastOk, p[1] + u[1] * lastOk]
+      if (e === 0) st.pts[0] = tip; else st.pts[n - 1] = tip
+      const t = stems.find((x) => x.id === st.ends[e].to)
+      if (t && st.ends[e].kind === 'corner') for (const te of [0, 1] as const) if (t.ends[te].kind === 'corner' && t.ends[te].to === st.id) t.ends[te] = { kind: 'join', to: st.id, dL: 0, dR: 0, round: 0 }
+      st.ends[e] = { kind: 'free', to: null, dL: 0, dR: 0, round: 0 }
+    }
+  }
+  // 붓 끝이 줄기로 읽힌 것 되돌리기: 꺾임 너머의 짧은 토막(길이 < 상대 두께의 1.8배)이 열린 끝으로 끝나면
+  // 그것은 줄기가 아니라 상대 줄기의 끝 꼴(비스듬히 잘린 붓 끝)이다. 토막을 지우고 상대 끝을 열린 끝으로 되돌린다
+  {
+    const lenOf = (st: RefStem) => { let l = 0; for (let k = 0; k < st.pts.length - 1; k++) l += hyp(st.pts[k], st.pts[k + 1]); return l }
+    const dead = new Set<number>()
+    for (const st of stems) {
+      if (st.closed || dead.has(st.id)) continue
+      for (const e of [0, 1] as const) {
+        const o = (1 - e) as 0 | 1
+        if (st.ends[e].kind !== 'corner' || st.ends[o].kind !== 'free') continue
+        const t = stems.find((x) => x.id === st.ends[e].to)
+        if (!t || t.closed || dead.has(t.id) || t === st) continue
+        const te = t.ends[0].kind === 'corner' && t.ends[0].to === st.id ? 0 : t.ends[1].kind === 'corner' && t.ends[1].to === st.id ? 1 : -1
+        if (te < 0) continue
+        const wT = median(t.widths)
+        if (lenOf(st) >= 1.8 * wT || lenOf(t) < 2 * lenOf(st)) continue
+        dead.add(st.id)
+        t.ends[te] = { kind: 'free', to: null, dL: 0, dR: 0, round: 0 }
+        // 꺾임 점으로 당겨 둔 끝점은 그대로 두면 끝 단면이 기울므로 줄기 방향 위로 되돌린다
+        const n = t.pts.length
+        if (n >= 3) {
+          const i = te === 0 ? 0 : n - 1, j = te === 0 ? 1 : n - 2, k = te === 0 ? Math.min(n - 1, 3) : Math.max(0, n - 4)
+          const u = unit(sub(t.pts[j], t.pts[k]))
+          const d = (t.pts[i][0] - t.pts[j][0]) * u[0] + (t.pts[i][1] - t.pts[j][1]) * u[1]
+          if (k !== j) t.pts[i] = [t.pts[j][0] + u[0] * Math.max(0, d), t.pts[j][1] + u[1] * Math.max(0, d)]
+        }
+        break
+      }
+    }
+    if (dead.size) for (let k = stems.length - 1; k >= 0; k--) if (dead.has(stems[k].id)) stems.splice(k, 1)
+  }
   // 열린 끝 재기. 뾰족한 끝을 쳐 내고 기운 끝선으로 재 보되, 끝 꼴이 본에 안 맞으면 쳐 내기 전으로 되돌린다
   for (const s of stems) {
     if (s.closed) continue
     const keep = { pts: s.pts, widths: s.widths, straight: s.straight }
     trimTips(s)
     for (const e of [0, 1] as const) if (s.ends[e].kind === 'free') s.ends[e] = measureEnd(s.pts, s.widths, e === 0, ctx)
-    if (s.pts !== keep.pts && s.pts.length !== keep.pts.length && s.ends.some((e) => e.rough)) {
+    if (s.pts !== keep.pts && s.pts.length !== keep.pts.length && s.ends.some((e) => e.rough && !e.profile)) {
       s.pts = keep.pts; s.widths = keep.widths; s.straight = keep.straight
       for (const e of [0, 1] as const) if (s.ends[e].kind === 'free') s.ends[e] = measureEnd(s.pts, s.widths, e === 0, ctx)
     }

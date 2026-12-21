@@ -54,7 +54,15 @@ export function toEngine(stems: RefStem[], scale: number, mode: DrawMode): Stem[
       const hEnd = s.widths[k === 0 ? 0 : s.widths.length - 1] / 2
       // 다른 줄기 몸에 붙은 끝: 상대 반 두께만큼(제 반 두께를 넘지 않게) 내민다(엔진의 붙은 끝과 같은 규칙)
       if (e.kind === 'join' || (e.kind === 'corner' && sharp(k as 0 | 1))) return Math.min(hEnd, half(e.to)) / scale
-      if (e.kind === 'free' && mode === 'engine') return Math.max(0, (e.dL + e.dR) / 2) / scale
+      if (e.kind === 'free' && mode === 'engine') {
+        // 엔진은 반듯한 끝만 그리므로, 잰 끝 윤곽과 넓이가 같은 자리에서 반듯하게 자른다
+        if (e.profile && e.profile.length >= 2) {
+          let area = 0, span = 0
+          for (let q = 0; q + 1 < e.profile.length; q++) { const ds = Math.abs(e.profile[q + 1][0] - e.profile[q][0]); area += ds * (e.profile[q][1] + e.profile[q + 1][1]) / 2; span += ds }
+          if (span > 0) return Math.max(0, area / span) / scale
+        }
+        return Math.max(0, (e.dL + e.dR) / 2) / scale
+      }
       return 0
     }) as [number, number]
     const rel = (e: typeof s.ends[0], k: 0 | 1) => (e.kind === 'corner' && !sharp(k) ? e.to : null)
@@ -119,7 +127,11 @@ function capPolygon(s: RefStem, end: 0 | 1, scale: number): Polygon | null {
   const B: Pt = [p[0] + v[0] * h + u[0] * dL, p[1] + v[1] * h + u[1] * dL]
   const C: Pt = [p[0] - v[0] * h + u[0] * dR, p[1] - v[1] * h + u[1] * dR]
   const D: Pt = [p[0] - v[0] * h - u[0] * back, p[1] - v[1] * h - u[1] * back]
-  const poly = fillet([A, B, C, D], [0, e.round, e.round, 0])
+  let poly: Pt[]
+  if (e.profile && e.profile.length >= 2) {
+    const pr = [...e.profile].sort((a, b) => b[0] - a[0])
+    poly = [A, ...pr.map(([s, d]): Pt => { const dd = Math.max(-back * 0.9, d); return [p[0] + v[0] * s + u[0] * dd, p[1] + v[1] * s + u[1] * dd] }), D]
+  } else poly = fillet([A, B, C, D], [0, e.round, e.round, 0])
   const ring = poly.map(([x, y]) => [x / scale, y / scale] as [number, number])
   ring.push([ring[0][0], ring[0][1]])
   return [ring]

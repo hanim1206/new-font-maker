@@ -25,17 +25,27 @@ export function rasterize(ink: MultiPolygon, scale: number, w: number, h: number
   return { w, h, d }
 }
 
-export interface Match { both: number; onlyRef: number; onlyOurs: number; iou: number; f1: number }
+export interface Match {
+  both: number; onlyRef: number; onlyOurs: number; iou: number; f1: number
+  /** 틀린 칸 가운데 원본 가장자리에 바로 붙은 칸(가장자리가 한 칸 어긋난 것) */
+  edge: number
+  /** 가장자리 한 칸 어긋남을 맞은 것으로 쳤을 때의 일치율 */
+  iouEdge: number
+}
 
 export function match(ref: Mask, ours: Mask): Match {
-  let both = 0, a = 0, b = 0
+  const { w, h } = ref
+  let both = 0, a = 0, b = 0, edge = 0
   for (let i = 0; i < ref.d.length; i++) {
-    if (ref.d[i] && ours.d[i]) both++
-    else if (ref.d[i]) a++
-    else if (ours.d[i]) b++
+    const r = ref.d[i], o = ours.d[i]
+    if (r && o) { both++; continue }
+    if (!r && !o) continue
+    if (r) a++; else b++
+    const x = i % w, y = (i - x) / w
+    if ((x > 0 && !ref.d[i - 1] !== !r) || (x < w - 1 && !ref.d[i + 1] !== !r) || (y > 0 && !ref.d[i - w] !== !r) || (y < h - 1 && !ref.d[i + w] !== !r)) edge++
   }
   const uni = both + a + b
-  return { both, onlyRef: a, onlyOurs: b, iou: uni ? both / uni : 0, f1: 2 * both + a + b ? (2 * both) / (2 * both + a + b) : 0 }
+  return { both, onlyRef: a, onlyOurs: b, iou: uni ? both / uni : 0, f1: 2 * both + a + b ? (2 * both) / (2 * both + a + b) : 0, edge, iouEdge: uni ? (both + edge) / uni : 0 }
 }
 
 /** 다각형이 덮는 점 수와 그중 원본 잉크 밖인 점 수(판을 만들지 않고 줄 단위로 센다) */

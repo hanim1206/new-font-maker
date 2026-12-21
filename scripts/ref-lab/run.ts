@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { analyze } from '../../src-next/refLab/analyze'
 import { grayOf } from '../../src-next/refLab/image'
 import { layoutOf, traitsOf } from '../../src-next/refLab/layout'
+import { rasterize, match } from '../../src-next/refLab/raster'
 const TEXT: Record<string, string> = { a: '선인장', b: '좋은안녕굿굿바이', c: '모닝스페셜', d: '야르쿄겹파산타', e: '해외두자는쿨하잖아요' }
 
 const [, , outDir, ...files] = process.argv
@@ -11,10 +12,11 @@ for (const f of files) {
   const w = buf.readUInt32LE(0), h = buf.readUInt32LE(4)
   const g = grayOf(w, h, new Uint8Array(buf.buffer, buf.byteOffset + 8, w * h), 1)
   const t = Date.now()
-  const a = analyze(g)
+  const a = analyze(g, process.env.SIG ? { sigma: Number(process.env.SIG) } : {})
   const name = f.split('/').pop()!.replace('.gray', '')
   const pct = (v: number) => (v * 100).toFixed(1)
-  console.log(name, `${a.ref.w}x${a.ref.h}`, 'stems', a.stems.length, 'IoU 엔진', pct(a.matchEngine.iou), '덧그림', pct(a.matchFull.iou), 'F1', pct(a.matchFull.f1), `${Date.now() - t}ms`, JSON.stringify(a.ms))
+  console.log(name, `${a.ref.w}x${a.ref.h}`, 'stems', a.stems.length, 'IoU 엔진', pct(a.matchEngine.iou), '덧그림', pct(a.matchFull.iou), '한칸봐줌', pct(a.matchFull.iouEdge), `${Date.now() - t}ms`, process.env.ERR ? `원본만 ${a.matchFull.onlyRef} 엔진만 ${a.matchFull.onlyOurs} 둘다 ${a.matchFull.both} 가장자리1px ${edgeErr(a)}` : JSON.stringify(a.ms))
+  if (process.env.SHIFT) console.log(shiftTest(a, rasterize, match))
   const { w: W, h: H } = a.ref
   const lay = layoutOf(a.ref, a.stems, TEXT[name] ?? '')
   if (process.env.LAY) { console.log(lay.syllables.map((s) => `${s.char}[${s.x0}-${s.x1}] ` + s.stems.map((id) => `${lay.tags.get(id)}:${lay.names.get(id)}`).join(',')).join('\n')); console.log(JSON.stringify(traitsOf(a.stems, lay))) }
@@ -34,4 +36,24 @@ for (const f of files) {
     rgb[i] = col[0]; rgb[i + 1] = col[1]; rgb[i + 2] = col[2]
   }
   writeFileSync(`${outDir}/${name}.ppm`, Buffer.concat([Buffer.from(`P6 ${W} ${H} 255\n`), rgb]))
+}
+
+function edgeErr(a: any): number {
+  const { w, h, d } = a.ref, o = a.oursFull.d
+  let n = 0
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const i = y * w + x
+    if (!!d[i] === !!o[i]) continue
+    const v = d[i]
+    if (d[i - 1] !== v || d[i + 1] !== v || d[i - w] !== v || d[i + w] !== v) n++
+  }
+  return n
+}
+export function shiftTest(a: any, rasterize: any, match: any): string {
+  const out: string[] = []
+  for (const dy of [-0.5, -0.25, 0, 0.25, 0.5]) for (const dx of [-0.5, -0.25, 0, 0.25, 0.5]) {
+    const ink = a.inkFull.map((p: any) => p.map((r: any) => r.map(([x, y]: number[]) => [x + dx / a.scale, y + dy / a.scale])))
+    out.push(`${dx},${dy}:${(match(a.ref, rasterize(ink, a.scale, a.ref.w, a.ref.h)).iou * 100).toFixed(2)}`)
+  }
+  return out.join(' ')
 }

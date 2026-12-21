@@ -158,3 +158,5 @@ html.eink .seg button.on { box-shadow: inset 0 0 0 2px #000; }
 
 .big-label { white-space: nowrap; }
 .big-num { min-width: 0; }
+
+.line95.l99 { opacity: .45; width: 1px; }
