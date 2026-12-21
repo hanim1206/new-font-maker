@@ -17,6 +17,8 @@ export interface RefEnd {
   round: number
   /** 끝 꼴이 본(곧은 끝선 + 굴림)에 안 맞아 네모로 둔 끝 */
   rough?: boolean
+  /** 붙은 끝을 상대 줄기 안으로 내미는 길이의 배수(0~1). 그려 보고 원본 밖으로 삐져나오지 않는 가장 긴 값 */
+  capK?: number
   /** 붓 끝 꼴: 끝 단면에서 앞으로 쏜 자들이 잉크를 벗어난 자리 [옆 자리 s(px, +가 왼쪽), 내민 길이 d(px)]를 몇 점으로 줄인 것 */
   profile?: [number, number][]
 }
@@ -178,6 +180,15 @@ function splitAtCorners(ch: Chain, ctx: FitContext, ci: number): Piece[] {
     if (!ch.closed && (i < k || i > n - 1 - k)) continue
     const u = unit(sub(at(i), at(i - k))), v = unit(sub(at(i + k), at(i)))
     turn[i] = Math.acos(Math.max(-1, Math.min(1, u[0] * v[0] + u[1] * v[1])))
+    // 굵은 획의 각진 꺾임은 뼈대가 둥글게 돌아 좁은 창에선 작게 잡힌다: 두 배 창으로도 재서(55° = 38°로 침) 큰 쪽을 쓴다
+    if (ch.closed || (i >= 2 * k && i <= n - 1 - 2 * k)) {
+      const u2 = unit(sub(at(i), at(i - 2 * k))), v2 = unit(sub(at(i + 2 * k), at(i)))
+      turn[i] = Math.max(turn[i], 0.8 * Math.acos(Math.max(-1, Math.min(1, u2[0] * v2[0] + u2[1] * v2[1]))))
+    }
+    if (ch.closed || (i >= 3 * k && i <= n - 1 - 3 * k)) {
+      const u3 = unit(sub(at(i), at(i - 3 * k))), v3 = unit(sub(at(i + 3 * k), at(i)))
+      turn[i] = Math.max(turn[i], 0.66 * Math.acos(Math.max(-1, Math.min(1, u3[0] * v3[0] + u3[1] * v3[1]))))
+    }
   }
   interface Corner { i: number; x: Pt }
   const corners: Corner[] = []
@@ -195,8 +206,14 @@ function splitAtCorners(ch: Chain, ctx: FitContext, ci: number): Piece[] {
     const o = unit([A[0] - B[0], A[1] - B[1]])
     const hh = (dAt(a1) + dAt(b0)) / 2
     const miter = hh / Math.max(0.25, Math.cos(tau / 2))
-    // 바깥 꼭짓점 가까이 잉크가 있으면 각진 꺾임
-    if (inkAt([x[0] + o[0] * 0.8 * miter, x[1] + o[1] * 0.8 * miter])) corners.push({ i, x })
+    // 바깥 꼭짓점 쪽에 잉크가 있으면 꺾임(모서리가 굴려져 있어도 꺾임으로 보고, 굴림 반지름은 따로 잰다)
+    {
+      const dInk = exit(ctx.gray, ctx.cut, ctx.inkDark, x, o, miter * 1.4 + 3)
+      const gap = dInk > 0 ? miter - dInk : miter
+      const rOut = gap <= 0 ? 0 : gap / Math.max(0.05, 1 / Math.max(0.25, Math.cos(tau / 2)) - 1)
+      // 바깥 굴림 반지름이 반 두께 남짓(1.1배)까지면 「굴린 꺾임」, 더 크면 둥글게 도는 줄기(꺾임 아님)
+      if (inkAt(x) && rOut <= 1.1 * hh) corners.push({ i, x })
+    }
   }
   const span = (a: number, b: number): Pt[] => { const out: Pt[] = []; for (let i = a; i <= b; i++) out.push(at(i)); return out }
   if (ch.closed) {
@@ -502,6 +519,22 @@ export function fitStems(chs: Chain[], ctx: FitContext): RefStem[] {
           if (A.straight) A.pts[A.pts.length - 1] = x
           else A.pts[A.pts.length - 1] = x
           B.pts[0] = [x[0], x[1]]
+          // 바깥 모서리 굴림: 꺾임 점에서 바깥 꼭짓점 쪽으로 자를 쏴, 뾰족한 꼭짓점보다 얼마나 일찍 잉크가 끝나나
+          const cosT = Math.max(-1, Math.min(1, ua[0] * ub[0] + ua[1] * ub[1]))
+          const tau = Math.acos(cosT)
+          if (tau > 0.5 && tau < 2.4) {
+            const o = unit([ua[0] - ub[0], ua[1] - ub[1]])
+            // 바깥 꼭짓점 = 두 줄기 바깥 가장자리 선이 만나는 자리(두께가 다른 꺾임도 맞게)
+            const hA = median(A.widths) / 2, hB = median(B.widths) / 2
+            let nA: Pt = [-ua[1], ua[0]]; if (nA[0] * o[0] + nA[1] * o[1] < 0) nA = [-nA[0], -nA[1]]
+            let nB: Pt = [-ub[1], ub[0]]; if (nB[0] * o[0] + nB[1] * o[1] < 0) nB = [-nB[0], -nB[1]]
+            const V = intersect([x[0] + nA[0] * hA, x[1] + nA[1] * hA], ua, [x[0] + nB[0] * hB, x[1] + nB[1] * hB], ub)
+            if (!V) continue
+            const toV = unit(sub(V, x)), miter = hyp(V, x)
+            const d = exit(ctx.gray, ctx.cut, ctx.inkDark, x, toV, miter * 1.4 + 3)
+            const gap = d > 0 ? miter - d : 0
+            if (gap > Math.max(1.2, 0.06 * wm)) A.ends[1].round = Math.min(gap / (1 / Math.cos(tau / 2) - 1), 1.5 * wm)
+          }
         } else if (A !== B) {
           const mpt: Pt = [(pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2]
           A.pts[A.pts.length - 1] = mpt; B.pts[0] = [mpt[0], mpt[1]]
@@ -728,4 +761,56 @@ export function fitStems(chs: Chain[], ctx: FitContext): RefStem[] {
     }
   }
   return stems.filter((s) => s.pts.length >= 2)
+}
+
+/**
+ * 가장자리 결 입히기: 맞춘 줄기의 중심선 위를 촘촘히(1.5px) 걸으며 양옆 가장자리를 다시 재,
+ * 인쇄 · JPG 그림의 한 칸짜리 거칠기까지 점마다의 자리 · 두께로 옮긴다. 줄기 수 · 이음 · 끝 꼴은 그대로다.
+ * 갈림 옆처럼 자가 다른 줄기 안으로 들어간 곳(맞춘 두께에서 크게 벗어난 값)은 맞춘 값을 둔다.
+ * 고리는 처음 점으로 되돌아오는 열린 줄기로 바꾼다(엔진의 고리는 매끈한 64점 곡선이라 결을 담지 못한다).
+ */
+export function grainStems(stems: RefStem[], ctx: FitContext): RefStem[] {
+  const STEP = 1.5
+  return stems.map((st): RefStem => {
+    const src = st.closed ? [...st.pts, st.pts[0]] : st.pts
+    const srcW = st.closed ? [...st.widths, st.widths[0]] : st.widths
+    const acc = [0]
+    for (let i = 1; i < src.length; i++) acc.push(acc[i - 1] + hyp(src[i], src[i - 1]))
+    const total = acc[acc.length - 1]
+    if (total < 2 * STEP || src.length < 2) return { ...st, pts: st.pts.map((q) => [q[0], q[1]] as Pt), widths: [...st.widths], ends: [{ ...st.ends[0] }, { ...st.ends[1] }] }
+    const n = Math.max(2, Math.round(total / STEP))
+    const P: Pt[] = [], W: number[] = [], T: number[] = []
+    let k = 0
+    for (let i = 0; i <= n; i++) {
+      const t = (total * i) / n
+      while (k < acc.length - 2 && acc[k + 1] < t) k++
+      const f = acc[k + 1] > acc[k] ? (t - acc[k]) / (acc[k + 1] - acc[k]) : 0
+      P.push([src[k][0] + (src[k + 1][0] - src[k][0]) * f, src[k][1] + (src[k + 1][1] - src[k][1]) * f])
+      W.push(srcW[k] + (srcW[k + 1] - srcW[k]) * f); T.push(t)
+    }
+    const m = P.length
+    const at = (i: number) => (st.closed ? P[((i % (m - 1)) + (m - 1)) % (m - 1)] : P[Math.max(0, Math.min(m - 1, i))])
+    const outP: Pt[] = [], outW: number[] = []
+    for (let i = 0; i < m; i++) {
+      const w = W[i], h = w / 2
+      // 끝 가까이(끝 꼴 · 이음이 쓰는 자리)는 맞춘 값 그대로
+      const keep = !st.closed && (T[i] < Math.max(3, 0.8 * h) + 2 || total - T[i] < Math.max(3, 0.8 * h) + 2)
+      if (keep) { outP.push(P[i]); outW.push(w); continue }
+      const tg = unit(sub(at(i + 3), at(i - 3)))
+      const nv: Pt = [-tg[1], tg[0]]
+      const tol = Math.max(3, 0.15 * w)
+      const lim = h + tol + 1
+      let L = exit(ctx.gray, ctx.cut, ctx.inkDark, P[i], nv, lim + 1), R = exit(ctx.gray, ctx.cut, ctx.inkDark, P[i], [-nv[0], -nv[1]], lim + 1)
+      if (!(L > 0 && Math.abs(L - h) <= tol)) L = h
+      if (!(R > 0 && Math.abs(R - h) <= tol)) R = h
+      outP.push([P[i][0] + (nv[0] * (L - R)) / 2, P[i][1] + (nv[1] * (L - R)) / 2]); outW.push(L + R)
+    }
+    if (st.closed) {
+      // 닫는 자리가 벌어지지 않게 처음 두 점을 한 번 더
+      outP.push([outP[1][0], outP[1][1]]); outW.push(outW[1])
+      const self: RefEnd = { kind: 'free', to: null, dL: 0, dR: 0, round: 0 }
+      return { id: st.id, closed: false, pts: outP, widths: outW, straight: false, ends: [{ ...self }, { ...self }], nodes: [-1, -1] }
+    }
+    return { ...st, pts: outP, widths: outW, ends: [{ ...st.ends[0] }, { ...st.ends[1] }] }
+  })
 }

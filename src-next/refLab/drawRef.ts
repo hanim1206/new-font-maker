@@ -1,6 +1,8 @@
 import { drawStems } from '../stemEngine/draw'
+import { coverage } from './raster'
+import type { Mask } from './image'
 import type { Stem } from '../stemEngine/types'
-import { union } from '../../src/services/polygonBoolean'
+import { difference, union } from '../../src/services/polygonBoolean'
 import type { MultiPolygon, Polygon } from '../../src/services/polygonBoolean'
 import type { Pt } from './graph'
 import type { RefStem } from './stems'
@@ -53,7 +55,7 @@ export function toEngine(stems: RefStem[], scale: number, mode: DrawMode): Stem[
     const cap = s.ends.map((e, k) => {
       const hEnd = s.widths[k === 0 ? 0 : s.widths.length - 1] / 2
       // 다른 줄기 몸에 붙은 끝: 상대 반 두께만큼(제 반 두께를 넘지 않게) 내민다(엔진의 붙은 끝과 같은 규칙)
-      if (e.kind === 'join' || (e.kind === 'corner' && sharp(k as 0 | 1))) return Math.min(hEnd, half(e.to)) / scale
+      if (e.kind === 'join' || (e.kind === 'corner' && sharp(k as 0 | 1))) return (Math.min(hEnd, half(e.to)) * (e.capK ?? 1)) / scale
       if (e.kind === 'free' && mode === 'engine') {
         // 엔진은 반듯한 끝만 그리므로, 잰 끝 윤곽과 넓이가 같은 자리에서 반듯하게 자른다
         if (e.profile && e.profile.length >= 2) {
@@ -146,6 +148,56 @@ export function drawRefParts(stems: RefStem[], scale: number, mode: DrawMode): {
   const eng = toEngine(stems, scale, mode)
   const { ink, perStem } = drawStems(eng, { joins: true })
   if (mode === 'engine') return { ink, perStem }
+  // 굴린 꺾임: 엔진은 꺾임을 뾰족하게 채우므로, 잰 굴림 반지름 바깥의 귀를 깎는다
+  let inkR = ink
+  {
+    const cuts: MultiPolygon[] = []
+    for (const s of stems) {
+      if (s.closed) continue
+      const e = s.ends[1]
+      if (e.kind !== 'corner' || !(e.round > 0.5) ) continue
+      const t = stems.find((x) => x.id === e.to)
+      if (!t || t.closed || t.pts.length < 2 || s.pts.length < 2) continue
+      const tk = t.ends[0].kind === 'corner' && t.ends[0].to === s.id ? 0 : t.ends[1].kind === 'corner' && t.ends[1].to === s.id ? 1 : -1
+      if (tk < 0) continue
+      const n = s.pts.length, m = t.pts.length
+      const x = s.pts[n - 1]
+      const dirOf = (a: Pt, b: Pt): Pt => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l] }
+      const ua = dirOf(s.pts[Math.max(0, n - 3)], x)
+      const ub = tk === 0 ? dirOf(t.pts[0], t.pts[Math.min(m - 1, 2)]) : dirOf(t.pts[m - 1], t.pts[Math.max(0, m - 3)])
+      const cosT = Math.max(-1, Math.min(1, ua[0] * ub[0] + ua[1] * ub[1]))
+      const tau = Math.acos(cosT)
+      if (tau < 0.5 || tau > 2.4) continue
+      const ol = Math.hypot(ua[0] - ub[0], ua[1] - ub[1]) || 1
+      const o: Pt = [(ua[0] - ub[0]) / ol, (ua[1] - ub[1]) / ol]
+      const med = (w: number[]) => [...w].sort((p, q) => p - q)[Math.floor(w.length / 2)]
+      const hA = med(s.widths) / 2, hB = med(t.widths) / 2
+      let nA: Pt = [-ua[1], ua[0]]; if (nA[0] * o[0] + nA[1] * o[1] < 0) nA = [-nA[0], -nA[1]]
+      let nB: Pt = [-ub[1], ub[0]]; if (nB[0] * o[0] + nB[1] * o[1] < 0) nB = [-nB[0], -nB[1]]
+      const pA: Pt = [x[0] + nA[0] * hA, x[1] + nA[1] * hA], pB: Pt = [x[0] + nB[0] * hB, x[1] + nB[1] * hB]
+      const det = ua[0] * ub[1] - ua[1] * ub[0]
+      if (Math.abs(det) < 0.2) continue
+      const kk = ((pB[0] - pA[0]) * ub[1] - (pB[1] - pA[1]) * ub[0]) / det
+      const V: Pt = [pA[0] + ua[0] * kk, pA[1] + ua[1] * kk]
+      const r = e.round
+      const tl = r * Math.tan(tau / 2)
+      const T1: Pt = [V[0] - ua[0] * tl, V[1] - ua[1] * tl], T2: Pt = [V[0] + ub[0] * tl, V[1] + ub[1] * tl]
+      const bis: Pt = (() => { const bx = -ua[0] + ub[0], by = -ua[1] + ub[1]; const bl = Math.hypot(bx, by) || 1; return [bx / bl, by / bl] as Pt })()
+      const C: Pt = [V[0] + bis[0] * (r / Math.cos(tau / 2)), V[1] + bis[1] * (r / Math.cos(tau / 2))]
+      const a0 = Math.atan2(T1[1] - C[1], T1[0] - C[0])
+      let da = Math.atan2(T2[1] - C[1], T2[0] - C[0]) - a0
+      while (da > Math.PI) da -= 2 * Math.PI
+      while (da < -Math.PI) da += 2 * Math.PI
+      // 귀 = 꼭짓점 밖으로 조금 넉넉히(엔진 채움이 꼭짓점을 살짝 넘어도 깎이게)
+      const out = 2
+      const ring: [number, number][] = [[(T1[0] + o[0] * out) / scale, (T1[1] + o[1] * out) / scale], [(V[0] + o[0] * out * 2) / scale, (V[1] + o[1] * out * 2) / scale], [(T2[0] + o[0] * out) / scale, (T2[1] + o[1] * out) / scale]]
+      const steps = Math.max(4, Math.ceil(Math.abs(da) / 0.1))
+      for (let q = steps; q >= 0; q--) { const an = a0 + (da * q) / steps; ring.push([(C[0] + r * Math.cos(an)) / scale, (C[1] + r * Math.sin(an)) / scale]) }
+      ring.push([ring[0][0], ring[0][1]])
+      cuts.push([[ring]])
+    }
+    if (cuts.length && ink.length) inkR = difference(ink, union(cuts[0], ...cuts.slice(1)))
+  }
   const caps: MultiPolygon = []
   for (const s of stems) {
     if (s.closed) continue
@@ -156,6 +208,40 @@ export function drawRefParts(stems: RefStem[], scale: number, mode: DrawMode): {
     const base = perStem.get(s.id)
     perStem.set(s.id, base?.length ? union(base, ...own.map((c) => [c] as MultiPolygon)) : union(own))
   }
-  if (!caps.length) return { ink, perStem }
-  return { ink: ink.length ? union(ink, ...caps.map((c) => [c] as MultiPolygon)) : union(caps), perStem }
+  if (!caps.length) return { ink: inkR, perStem }
+  return { ink: inkR.length ? union(inkR, ...caps.map((c) => [c] as MultiPolygon)) : union(caps), perStem }
+}
+
+/**
+ * 붙은 끝 내밈 고르기: 붙은 끝은 상대 줄기 반 두께만큼 내밀어 그리는데, 비스듬히 만나는 곳(ㅅ · ㅈ 가랑이)에선
+ * 그 네모 귀가 원본 밖으로 삐져나온다. 내민 네모를 원본 위에 놓아 보고, 밖으로 나가는 칸이 6% 안쪽인 가장 긴 내밈을 고른다.
+ */
+export function tuneJoinCaps(stems: RefStem[], scale: number, ref: Mask): void {
+  for (const s of stems) {
+    if (s.closed || s.pts.length < 2) continue
+    for (const k of [0, 1] as const) {
+      const e = s.ends[k]
+      if (e.kind === 'free') continue
+      const t = stems.find((x) => x.id === e.to)
+      if (!t) continue
+      const n = s.pts.length
+      const i = k === 0 ? 0 : n - 1, j = k === 0 ? Math.min(n - 1, 2) : Math.max(0, n - 3)
+      const l = Math.hypot(s.pts[i][0] - s.pts[j][0], s.pts[i][1] - s.pts[j][1]) || 1
+      const u: Pt = [(s.pts[i][0] - s.pts[j][0]) / l, (s.pts[i][1] - s.pts[j][1]) / l], v: Pt = [-u[1], u[0]]
+      const h = s.widths[i] / 2
+      const tw = [...t.widths].sort((a, b) => a - b)
+      const full = Math.min(h, tw[Math.floor(tw.length / 2)] / 2)
+      if (full < 2) continue
+      const p = s.pts[i]
+      e.capK = 0
+      for (const f of [1, 0.75, 0.5, 0.25]) {
+        const c = full * f
+        const quad: Pt[] = [[p[0] + v[0] * h, p[1] + v[1] * h], [p[0] + v[0] * h + u[0] * c, p[1] + v[1] * h + u[1] * c], [p[0] - v[0] * h + u[0] * c, p[1] - v[1] * h + u[1] * c], [p[0] - v[0] * h, p[1] - v[1] * h]]
+        const ring = quad.map(([x, y]) => [x / scale, y / scale] as [number, number])
+        ring.push([ring[0][0], ring[0][1]])
+        const cov = coverage([[ring]], scale, ref)
+        if (!cov.all || cov.out / cov.all <= 0.06) { e.capK = f; break }
+      }
+    }
+  }
 }

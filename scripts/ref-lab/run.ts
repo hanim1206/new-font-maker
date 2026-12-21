@@ -15,7 +15,7 @@ for (const f of files) {
   const a = analyze(g, process.env.SIG ? { sigma: Number(process.env.SIG) } : {})
   const name = f.split('/').pop()!.replace('.gray', '')
   const pct = (v: number) => (v * 100).toFixed(1)
-  console.log(name, `${a.ref.w}x${a.ref.h}`, 'stems', a.stems.length, 'IoU 엔진', pct(a.matchEngine.iou), '덧그림', pct(a.matchFull.iou), '한칸봐줌', pct(a.matchFull.iouEdge), `${Date.now() - t}ms`, process.env.ERR ? `원본만 ${a.matchFull.onlyRef} 엔진만 ${a.matchFull.onlyOurs} 둘다 ${a.matchFull.both} 가장자리1px ${edgeErr(a)}` : JSON.stringify(a.ms))
+  console.log(name, `${a.ref.w}x${a.ref.h}`, 'stems', a.stems.length, 'IoU 엔진', pct(a.matchEngine.iou), '덧그림', pct(a.matchFull.iou), '결', pct(a.matchGrain.iou), '한칸봐줌', pct(a.matchFull.iouEdge), `${Date.now() - t}ms`, process.env.ERR ? `원본만 ${a.matchFull.onlyRef} 엔진만 ${a.matchFull.onlyOurs} 둘다 ${a.matchFull.both} 가장자리1px ${edgeErr(a)}` : JSON.stringify(a.ms))
   if (process.env.SHIFT) console.log(shiftTest(a, rasterize, match))
   const { w: W, h: H } = a.ref
   const lay = layoutOf(a.ref, a.stems, TEXT[name] ?? '')
@@ -23,7 +23,7 @@ for (const f of files) {
   if (process.env.DUMP) for (const s of a.stems) console.log(s.id, s.closed ? 'ring' : s.straight ? 'st' : 'cv', s.pts.length, s.pts[0].map(Math.round), s.pts[s.pts.length - 1].map(Math.round), 'w', Math.round(Math.min(...s.widths)), Math.round(Math.max(...s.widths)), s.ends.map((e) => `${e.kind}${e.to ?? ''}:${Math.round(e.dL)},${Math.round(e.dR)},r${Math.round(e.round)}`).join(' '))
   const rgb = Buffer.alloc(W * H * 3)
   for (let i = 0; i < W * H; i++) {
-    const r = a.ref.d[i], o = a.oursFull.d[i]
+    const r = a.ref.d[i], o = (process.env.GR ? a.oursGrain : a.oursFull).d[i]
     const c = r && o ? [40, 40, 40] : r ? [230, 60, 60] : o ? [50, 110, 240] : [255, 255, 255]
     rgb[i * 3] = c[0]; rgb[i * 3 + 1] = c[1]; rgb[i * 3 + 2] = c[2]
   }

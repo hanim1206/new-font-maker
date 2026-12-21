@@ -2,10 +2,10 @@ import { binarize, blobs, blur, cleanThin, distance, levels, resample, thin } fr
 import type { Gray, Mask } from './image'
 import { buildGraph, chains, prune } from './graph'
 import type { Chain } from './graph'
-import { fitStems } from './stems'
+import { fitStems, grainStems } from './stems'
 import { addResidualStems } from './residual'
 import type { RefStem } from './stems'
-import { drawRef, drawRefParts } from './drawRef'
+import { drawRef, drawRefParts, tuneJoinCaps } from './drawRef'
 import { coverage, match, rasterize } from './raster'
 import type { Match } from './raster'
 import type { MultiPolygon } from '../../src/services/polygonBoolean'
@@ -44,6 +44,11 @@ export interface Analysis {
   oursFull: Mask
   matchEngine: Match
   matchFull: Match
+  /** 가장자리 결까지 입힌 줄기 · 그림 · 일치율 */
+  grain: RefStem[]
+  inkGrain: MultiPolygon
+  oursGrain: Mask
+  matchGrain: Match
   ms: Record<string, number>
 }
 
@@ -89,7 +94,7 @@ export function analyze(src: Gray, opt: Options = {}): Analysis {
   let gray = resample(src, cx, cy, cw, ch, k)
   tick('자르기')
   // 2 흐림 + 문턱
-  const sigma = opt.sigma ?? Math.max(0.8, k * 0.7)
+  const sigma = opt.sigma ?? Math.max(2, k * 0.7)
   gray = blur(gray, sigma)
   const lv = levels(gray)
   let ref = binarize(gray, lv.cut, !inkDark)
@@ -190,16 +195,20 @@ export function analyze(src: Gray, opt: Options = {}): Analysis {
     if (!addResidualStems(stems, ref, cur, fitCtx)) break
   }
   dropBad()
+  tuneJoinCaps(stems, scale, ref)
   tick('남은 곳')
   const inkEngine = drawRef(stems, scale, 'engine')
   const fullParts = drawRefParts(stems, scale, 'full')
   const inkFull = fullParts.ink
+  const grain = grainStems(stems, fitCtx)
+  const inkGrain = drawRef(grain, scale, 'full')
   tick('그리기')
+  const oursGrain = rasterize(inkGrain, scale, ref.w, ref.h)
   const oursEngine = rasterize(inkEngine, scale, ref.w, ref.h)
   const oursFull = rasterize(inkFull, scale, ref.w, ref.h)
   const res: Analysis = {
     gray, crop: { x: cx, y: cy, w: cw, h: ch, k }, cut: lv.cut, inkDark, raw, ref, skeleton, chains: chs, stems, scale,
-    inkEngine, inkFull, perStem: fullParts.perStem, oursEngine, oursFull, matchEngine: match(ref, oursEngine), matchFull: match(ref, oursFull), ms,
+    inkEngine, inkFull, perStem: fullParts.perStem, oursEngine, oursFull, matchEngine: match(ref, oursEngine), matchFull: match(ref, oursFull), grain, inkGrain, oursGrain, matchGrain: match(ref, oursGrain), ms,
   }
   tick('견주기')
   return res
