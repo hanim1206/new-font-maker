@@ -1,0 +1,512 @@
+import type { Gray } from './image'
+import { sample } from './image'
+import type { Chain, Node, Pt } from './graph'
+
+/**
+ * 사슬(뼈대 길) → 줄기. 줄기 = 꺾임에서 꺾임까지, 중심선 + 점마다 두께 + 끝 꼴.
+ * 두께와 가운데는 뼈대가 아니라 「중심선에서 양옆으로 쏜 자」가 잉크 가장자리를 만나는 자리로 잰다.
+ */
+export type EndKind = 'free' | 'join' | 'corner'
+export interface RefEnd {
+  kind: EndKind
+  /** 닿는 줄기 번호(join · corner) */
+  to: number | null
+  /** 열린 끝: 중심선 끝에서 왼쪽 · 오른쪽 가장자리가 더 나간 길이(px), 모서리 굴림 반지름(px) */
+  dL: number
+  dR: number
+  round: number
+  /** 끝 꼴이 본(곧은 끝선 + 굴림)에 안 맞아 네모로 둔 끝 */
+  rough?: boolean
+}
+export interface RefStem {
+  id: number
+  closed: boolean
+  pts: Pt[]
+  widths: number[]
+  straight: boolean
+  ends: [RefEnd, RefEnd]
+  /** 붙은 마디(끝마다). 닫힌 줄기는 -1 */
+  nodes: [number, number]
+}
+
+const sub = (a: Pt, b: Pt): Pt => [a[0] - b[0], a[1] - b[1]]
+const hyp = (a: Pt, b: Pt) => Math.hypot(a[0] - b[0], a[1] - b[1])
+const unit = (v: Pt): Pt => { const n = Math.hypot(v[0], v[1]) || 1e-9; return [v[0] / n, v[1] / n] }
+const median = (a: number[]) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : 0 }
+
+export function resamplePath(pts: Pt[], step: number, closed: boolean): Pt[] {
+  const src = closed ? [...pts, pts[0]] : pts
+  const acc = [0]
+  for (let i = 1; i < src.length; i++) acc.push(acc[i - 1] + hyp(src[i], src[i - 1]))
+  const total = acc[acc.length - 1]
+  const n = Math.max(closed ? 8 : 1, Math.round(total / step))
+  const out: Pt[] = []
+  let k = 0
+  const m = closed ? n : n + 1
+  for (let i = 0; i < m; i++) {
+    const t = (total * i) / n
+    while (k < acc.length - 2 && acc[k + 1] < t) k++
+    const f = acc[k + 1] > acc[k] ? (t - acc[k]) / (acc[k + 1] - acc[k]) : 0
+    out.push([src[k][0] + (src[k + 1][0] - src[k][0]) * f, src[k][1] + (src[k + 1][1] - src[k][1]) * f])
+  }
+  return out
+}
+
+function smooth(pts: Pt[], r: number, closed: boolean): Pt[] {
+  if (r < 1) return pts
+  const n = pts.length
+  return pts.map((_, i) => {
+    if (!closed && (i === 0 || i === n - 1)) return pts[i]
+    const k = closed ? r : Math.min(r, i, n - 1 - i)
+    let x = 0, y = 0
+    for (let j = -k; j <= k; j++) { const q = pts[(i + j + n) % n]; x += q[0]; y += q[1] }
+    return [x / (2 * k + 1), y / (2 * k + 1)] as Pt
+  })
+}
+
+/** 꺾은선 줄이기(더글러스–포이커). 남는 점 번호 */
+function simplify(pts: Pt[], tol: number): number[] {
+  const keep = new Uint8Array(pts.length)
+  keep[0] = 1; keep[pts.length - 1] = 1
+  const st: [number, number][] = [[0, pts.length - 1]]
+  while (st.length) {
+    const [a, b] = st.pop()!
+    const A = pts[a], B = pts[b]
+    const u = unit(sub(B, A))
+    let far = -1, fd = tol
+    for (let i = a + 1; i < b; i++) {
+      const d = hyp(A, B) < 1e-6 ? hyp(pts[i], A) : Math.abs((pts[i][0] - A[0]) * u[1] - (pts[i][1] - A[1]) * u[0])
+      if (d > fd) { fd = d; far = i }
+    }
+    if (far >= 0) { keep[far] = 1; st.push([a, far], [far, b]) }
+  }
+  const out: number[] = []
+  for (let i = 0; i < pts.length; i++) if (keep[i]) out.push(i)
+  return out
+}
+
+/** p에서 u 방향으로 나아가 잉크가 끝나는 거리. 못 만나면 -1 */
+function exit(g: Gray, cut: number, inkDark: boolean, p: Pt, u: Pt, max: number): number {
+  const ink = (v: number) => (v < cut) === inkDark
+  let prev = sample(g, p[0], p[1])
+  if (!ink(prev)) return 0
+  const step = 0.5
+  for (let t = step; t <= max; t += step) {
+    const v = sample(g, p[0] + u[0] * t, p[1] + u[1] * t)
+    if (!ink(v)) return t - step + (step * (prev - cut)) / (prev - v || 1e-9)
+    prev = v
+  }
+  return -1
+}
+
+function fillGaps(v: number[], ok: boolean[], fallback: number[]): number[] {
+  const n = v.length
+  const idx: number[] = []
+  for (let i = 0; i < n; i++) if (ok[i]) idx.push(i)
+  if (!idx.length) return fallback.slice()
+  const out = v.slice()
+  for (let i = 0; i < n; i++) {
+    if (ok[i]) continue
+    let a = -1, b = -1
+    for (const k of idx) { if (k < i) a = k; else if (k > i) { b = k; break } }
+    if (a < 0) out[i] = v[b]
+    else if (b < 0) out[i] = v[a]
+    else out[i] = v[a] + ((v[b] - v[a]) * (i - a)) / (b - a)
+  }
+  return out
+}
+
+function lineFit(pts: Pt[]): { c: Pt; u: Pt; dev: number } {
+  let cx = 0, cy = 0
+  for (const p of pts) { cx += p[0]; cy += p[1] }
+  cx /= pts.length; cy /= pts.length
+  let sxx = 0, sxy = 0, syy = 0
+  for (const p of pts) { const dx = p[0] - cx, dy = p[1] - cy; sxx += dx * dx; sxy += dx * dy; syy += dy * dy }
+  const th = 0.5 * Math.atan2(2 * sxy, sxx - syy)
+  const u: Pt = [Math.cos(th), Math.sin(th)]
+  let dev = 0
+  for (const p of pts) dev = Math.max(dev, Math.abs((p[0] - cx) * u[1] - (p[1] - cy) * u[0]))
+  return { c: [cx, cy], u, dev }
+}
+
+export interface FitContext { gray: Gray; cut: number; inkDark: boolean; dist: Float32Array; nodes: Node[]; liveDeg: (n: number) => number }
+
+interface Piece { pts: Pt[]; closed: boolean; nodes: [number, number]; corner: [boolean, boolean]; chain: number; order: number }
+
+/** 꺾임 문턱: 이만큼 넘게 돌면 꺾임 후보 */
+const CORNER_TURN = (38 * Math.PI) / 180
+
+/** 사슬을 꺾임에서 가른다. 꺾임 = 중심선이 한자리에서 크게 돌고, 바깥 모서리 꼭짓점 자리에 잉크가 있다(굴린 모서리는 한 줄기로 둔다) */
+function splitAtCorners(ch: Chain, ctx: FitContext, ci: number): Piece[] {
+  const { dist, gray, nodes } = ctx
+  const dAt = (p: Pt) => dist[Math.min(gray.h - 1, Math.max(0, Math.floor(p[1]))) * gray.w + Math.min(gray.w - 1, Math.max(0, Math.floor(p[0])))]
+  const inkAt = (p: Pt) => p[0] >= 0 && p[1] >= 0 && p[0] < gray.w && p[1] < gray.h && dAt(p) > 0
+  let raw = ch.pts
+  // 지나가는 갈림 자리: 뼈대가 곁가지 쪽으로 끌려 휜 곳을 곧게 잇는다
+  for (const v of ch.via) {
+    const nd = nodes[v]
+    const rad = 1.5 * nd.r + 2
+    let c = -1, cd = Infinity
+    raw.forEach((p, i) => { const d = hyp(p, nd.p); if (d < cd) { cd = d; c = i } })
+    if (c < 0 || cd > 3) continue
+    let a = c, b = c
+    while (a > 0 && hyp(raw[a], nd.p) < rad) a--
+    while (b < raw.length - 1 && hyp(raw[b], nd.p) < rad) b++
+    if (hyp(raw[a], nd.p) < rad || hyp(raw[b], nd.p) < rad) continue
+    raw = [...raw.slice(0, a + 1), ...raw.slice(b)]
+  }
+  // 갈림에 붙은 끝: 상대 줄기 안으로 들어간 토막(휘어 있다)을 떼어 둔다. 나중에 곧게 내밀어 상대 중심선에 닿게 한다
+  if (!ch.closed) for (const e of [0, 1] as const) {
+    const nd = ch.nodes[e]
+    if (nd < 0 || ctx.liveDeg(nd) <= 1) continue
+    const rad = 1.25 * nodes[nd].r + 1
+    const arr = e === 0 ? raw : [...raw].reverse()
+    let k = 0
+    while (k < arr.length - 2 && hyp(arr[k], nodes[nd].p) < rad) k++
+    if (k > 0 && k < arr.length - 2) { const cutArr = arr.slice(k); raw = e === 0 ? cutArr : cutArr.reverse() }
+  }
+  const h = Math.max(1.5, median(raw.map(dAt)))
+  const base = resamplePath(raw, 1.5, ch.closed)
+  const sm = smooth(base, Math.max(1, Math.round(h * 0.15)), ch.closed)
+  const n = sm.length
+  const k = Math.max(3, Math.round(Math.max(4, 0.7 * h) / 1.5))
+  const at = (i: number): Pt => (ch.closed ? sm[((i % n) + n) % n] : sm[Math.max(0, Math.min(n - 1, i))])
+  const turn = new Float32Array(n)
+  for (let i = 0; i < n; i++) {
+    if (!ch.closed && (i < k || i > n - 1 - k)) continue
+    const u = unit(sub(at(i), at(i - k))), v = unit(sub(at(i + k), at(i)))
+    turn[i] = Math.acos(Math.max(-1, Math.min(1, u[0] * v[0] + u[1] * v[1])))
+  }
+  interface Corner { i: number; x: Pt }
+  const corners: Corner[] = []
+  for (let i = 0; i < n; i++) {
+    if (turn[i] < CORNER_TURN) continue
+    let peak = true
+    for (let j = -k; j <= k; j++) { const q = ch.closed ? ((i + j) % n + n) % n : i + j; if (q >= 0 && q < n && (turn[q] > turn[i] || (turn[q] === turn[i] && q < i))) { peak = false; break } }
+    if (!peak) continue
+    const a0 = at(i - 3 * k), a1 = at(i - k), b0 = at(i + k), b1 = at(i + 3 * k)
+    const A = unit(sub(a1, a0)), B = unit(sub(b1, b0))
+    const tau = Math.acos(Math.max(-1, Math.min(1, A[0] * B[0] + A[1] * B[1])))
+    if (tau < CORNER_TURN) continue
+    const x = intersect(a1, A, b0, B) ?? sm[i]
+    if (hyp(x, sm[i]) > 2.5 * h + 4) continue
+    const o = unit([A[0] - B[0], A[1] - B[1]])
+    const hh = (dAt(a1) + dAt(b0)) / 2
+    const miter = hh / Math.max(0.25, Math.cos(tau / 2))
+    // 바깥 꼭짓점 가까이 잉크가 있으면 각진 꺾임
+    if (inkAt([x[0] + o[0] * 0.8 * miter, x[1] + o[1] * 0.8 * miter])) corners.push({ i, x })
+  }
+  const span = (a: number, b: number): Pt[] => { const out: Pt[] = []; for (let i = a; i <= b; i++) out.push(at(i)); return out }
+  if (ch.closed) {
+    if (!corners.length) return [{ pts: sm, closed: true, nodes: [-1, -1], corner: [false, false], chain: ci, order: 0 }]
+    return corners.map((c, q) => {
+      const d = corners[(q + 1) % corners.length]
+      const end = d.i > c.i ? d.i : d.i + n
+      const mid = end - k >= c.i + k ? span(c.i + k, end - k) : []
+      return { pts: [c.x, ...mid, d.x], closed: false, nodes: [-1, -1] as [number, number], corner: [true, true] as [boolean, boolean], chain: ci, order: q }
+    })
+  }
+  const out: Piece[] = []
+  let start = 0
+  let head: Pt | null = null
+  const marks = [...corners, null]
+  marks.forEach((c, q) => {
+    const last = c ? c.i - k : n - 1
+    const mid = last >= start ? span(start, last) : []
+    const pts = [...(head ? [head] : []), ...mid, ...(c ? [c.x] : [])]
+    out.push({ pts, closed: false, nodes: [q === 0 ? ch.nodes[0] : -1, c ? -1 : ch.nodes[1]], corner: [q > 0, !!c], chain: ci, order: q })
+    if (c) { head = c.x; start = c.i + k }
+  })
+  return out.filter((p) => p.pts.length >= 2)
+}
+
+/** 양옆으로 자를 쏴 가운데와 두께를 다시 잰다 */
+function measure(piece: Piece, ctx: FitContext): { pts: Pt[]; widths: number[]; straight: boolean } {
+  const { gray, cut, inkDark, dist } = ctx
+  const dAt = (p: Pt) => dist[Math.min(gray.h - 1, Math.max(0, Math.floor(p[1]))) * gray.w + Math.min(gray.w - 1, Math.max(0, Math.floor(p[0])))]
+  const h0 = Math.max(1.5, median(piece.pts.map(dAt)))
+  const step = Math.max(2, Math.min(8, h0 / 2))
+  let pts = resamplePath(piece.pts, step, piece.closed)
+  const n = pts.length
+  const span = Math.max(1, Math.round(h0 / step))
+  let L: number[] = [], R: number[] = []
+  let nv: Pt[] = []
+  for (let pass = 0; pass < 2; pass++) {
+    nv = pts.map((_, i) => {
+      const a = piece.closed ? pts[(i - span + n * 4) % n] : pts[Math.max(0, i - span)]
+      const b = piece.closed ? pts[(i + span) % n] : pts[Math.min(n - 1, i + span)]
+      const t = unit(sub(b, a))
+      return [-t[1], t[0]] as Pt
+    })
+    const okL: boolean[] = [], okR: boolean[] = []
+    L = []; R = []
+    const fb: number[] = []
+    for (let i = 0; i < n; i++) {
+      const r = Math.max(1, dAt(pts[i]))
+      const lim = 1.7 * Math.max(r, h0 * 0.6) + 3
+      const l = exit(gray, cut, inkDark, pts[i], nv[i], lim * 1.5)
+      const rr = exit(gray, cut, inkDark, pts[i], [-nv[i][0], -nv[i][1]], lim * 1.5)
+      okL.push(l > 0 && l <= lim); okR.push(rr > 0 && rr <= lim)
+      L.push(l); R.push(rr); fb.push(r)
+    }
+    // 곁가지가 붙은 자리: 그 옆 자만 길게 나온다 → 둘레(줄기 길이 약 여섯 반 두께) 가운데값보다 훨씬 길면 버린다
+    const win = Math.max(3, Math.round((3 * h0) / step))
+    for (const [arr, ok] of [[L, okL], [R, okR]] as const) {
+      const med = arr.map((_, i) => {
+        const v: number[] = []
+        for (let j = i - win; j <= i + win; j++) { const q = piece.closed ? ((j % n) + n) % n : j; if (q >= 0 && q < n && arr[q] > 0) v.push(arr[q]) }
+        return v.length ? median(v) : 0
+      })
+      for (let i = 0; i < n; i++) if (ok[i] && med[i] > 0 && arr[i] > 1.3 * med[i] + 1.5) ok[i] = false
+    }
+    // 갈림 옆(자가 다른 줄기 안으로 들어간 곳)은 이웃 값으로 메운다
+    L = fillGaps(L, okL, fb); R = fillGaps(R, okR, fb)
+    pts = pts.map((p, i) => [p[0] + (nv[i][0] * (L[i] - R[i])) / 2, p[1] + (nv[i][1] * (L[i] - R[i])) / 2] as Pt)
+    if (!piece.closed) pts = smooth(pts, 1, false)
+  }
+  let widths = pts.map((_, i) => L[i] + R[i])
+  // 튀는 값 누르기(가운데값 3칸)
+  widths = widths.map((_, i) => median([widths[Math.max(0, i - 1)], widths[i], widths[Math.min(n - 1, i + 1)]]))
+  if (piece.closed) return { pts, widths, straight: false }
+  const st = straighten(pts, widths)
+  return st ?? { pts, widths, straight: false }
+}
+
+/** 곧은 줄기면 곧게 편다: 중심선을 한 직선에, 두께는 고르면 하나 · 아니면 곧은 변화 */
+function straighten(pts0: Pt[], widths0: number[]): { pts: Pt[]; widths: number[]; straight: boolean } | null {
+  let pts = pts0, widths = widths0
+  const n = pts.length
+  if (n < 2) return null
+  {
+    const wm = median(widths)
+    const f = lineFit(pts)
+    if (f.dev < Math.max(1.3, 0.07 * wm)) {
+      // 거의 가로 · 세로면 딱 맞춘다(1° 안)
+      const ang = Math.atan2(f.u[1], f.u[0])
+      for (const snap of [0, Math.PI / 2, -Math.PI / 2, Math.PI, -Math.PI]) if (Math.abs(ang - snap) < 0.018) { f.u = [Math.round(Math.cos(snap)), Math.round(Math.sin(snap))]; break }
+      // 방향은 처음 점 → 끝 점 쪽으로
+      if ((pts[n - 1][0] - pts[0][0]) * f.u[0] + (pts[n - 1][1] - pts[0][1]) * f.u[1] < 0) f.u = [-f.u[0], -f.u[1]]
+      const ts = pts.map((p) => (p[0] - f.c[0]) * f.u[0] + (p[1] - f.c[1]) * f.u[1])
+      pts = ts.map((t) => [f.c[0] + f.u[0] * t, f.c[1] + f.u[1] * t] as Pt)
+      let st = 0, sw = 0, stt = 0, stw = 0
+      for (let i = 0; i < n; i++) { st += ts[i]; sw += widths[i]; stt += ts[i] * ts[i]; stw += ts[i] * widths[i] }
+      const den = n * stt - st * st
+      const slope = Math.abs(den) > 1e-9 ? (n * stw - st * sw) / den : 0
+      const icpt = (sw - slope * st) / n
+      const lenT = Math.abs(ts[n - 1] - ts[0])
+      const lin = ts.map((t) => icpt + slope * t)
+      let res = 0
+      for (let i = 0; i < n; i++) res = Math.max(res, Math.abs(lin[i] - widths[i]))
+      if (Math.abs(slope) * lenT < Math.max(1.2, 0.05 * wm)) {
+        let dv = 0
+        for (const v of widths) dv = Math.max(dv, Math.abs(v - wm))
+        if (dv < Math.max(1.5, 0.08 * wm)) widths = widths.map(() => wm)
+      } else if (res < Math.max(1.5, 0.08 * wm)) widths = lin
+      return { pts, widths, straight: true }
+    }
+  }
+  return null
+}
+
+/**
+ * 뾰족한 끝 가지 치기: 끝이 뾰족한 모서리(비스듬히 잘린 끝)면 뼈대가 그 모서리로 휘어 들어가며 두께가 0으로 준다.
+ * 몸통 두께의 80%가 되는 자리까지 잘라 내고, 끝 꼴은 「기운 끝선」으로 다시 잰다. 길게 가늘어지는 끝(삐침 맺음)은 두지 않는다.
+ */
+function trimTips(s: RefStem): void {
+  if (s.closed || s.pts.length < 4) return
+  const wBody = median(s.widths)
+  for (const e of [0, 1] as const) {
+    if (s.ends[e].kind !== 'free') continue
+    const n = s.pts.length
+    const idx = (k: number) => (e === 0 ? k : n - 1 - k)
+    if (s.widths[idx(0)] >= 0.92 * wBody) continue
+    let k = 0, run = 0
+    while (k < n - 2 && s.widths[idx(k)] < 0.92 * wBody) { run += hyp(s.pts[idx(k)], s.pts[idx(k + 1)]); k++ }
+    let rest = 0
+    for (let q = k; q < n - 1; q++) rest += hyp(s.pts[idx(q)], s.pts[idx(q + 1)])
+    if (k === 0 || run > 2.2 * wBody || rest < 0.4 * wBody) continue
+    if (e === 0) { s.pts = s.pts.slice(k); s.widths = s.widths.slice(k) }
+    else { s.pts = s.pts.slice(0, n - k); s.widths = s.widths.slice(0, n - k) }
+  }
+  const st = straighten(s.pts, s.widths)
+  if (st) { s.pts = st.pts; s.widths = st.widths; s.straight = true }
+}
+
+
+/** 열린 끝 꼴: 끝 너머로 자 여러 개를 쏴 끝선(기울기)과 모서리 굴림을 잰다 */
+export function measureEnd(pts: Pt[], widths: number[], head: boolean, ctx: FitContext): RefEnd {
+  const { gray, cut, inkDark } = ctx
+  const n = pts.length
+  const i = head ? 0 : n - 1
+  const h = widths[i] / 2
+  let j = i
+  while (j !== (head ? n - 1 : 0) && hyp(pts[j], pts[i]) < Math.max(3, h * 0.8)) j += head ? 1 : -1
+  const u = unit(sub(pts[i], pts[j]))
+  const v: Pt = [-u[1], u[0]]
+  const ss: number[] = [], ds: number[] = []
+  const K = 13
+  for (let k = 0; k < K; k++) {
+    const s = (-0.92 + (1.84 * k) / (K - 1)) * h
+    // 조금 안쪽에서 출발(끝점이 가장자리에 걸쳐 있어도 재게)
+    const back = Math.min(h, 3)
+    const o: Pt = [pts[i][0] + v[0] * s - u[0] * back, pts[i][1] + v[1] * s - u[1] * back]
+    const d = exit(gray, cut, inkDark, o, u, 7 * h + 12)
+    ss.push(s); ds.push(d < 0 || d - back > 4 * h + 6 ? NaN : d - back)
+  }
+  const mid = ss.map((s, k) => ({ s, d: ds[k] })).filter((q) => Math.abs(q.s) <= 0.55 * h && Number.isFinite(q.d))
+  if (mid.length < 2) return { kind: 'free', to: null, dL: 0, dR: 0, round: 0 }
+  let sa = 0, sd = 0, saa = 0, sad = 0
+  for (const q of mid) { sa += q.s; sd += q.d; saa += q.s * q.s; sad += q.s * q.d }
+  const den = mid.length * saa - sa * sa
+  let b = Math.abs(den) > 1e-9 ? (mid.length * sad - sa * sd) / den : 0
+  let a = (sd - b * sa) / mid.length
+  // 모서리 굴림: 가장자리 쪽 자가 끝선보다 얼마나 먼저 끝나나
+  const dropAt = (r: number, s: number) => { const x = Math.abs(s) - (h - r); return x <= 0 ? 0 : r - Math.sqrt(Math.max(0, r * r - x * x)) }
+  let round = 0
+  const edge = ss.map((s, k) => ({ s, d: ds[k] })).filter((q) => Math.abs(q.s) > 0.6 * h && Number.isFinite(q.d))
+  if (edge.length >= 2) {
+    let best = Infinity
+    for (let r = 0; r <= h * 1.0001; r += h / 20) {
+      let e = 0
+      for (const q of edge) e += (a + b * q.s - dropAt(r, q.s) - q.d) ** 2
+      if (e < best - 1e-9) { best = e; round = r }
+    }
+    if (round < 0.12 * h) round = 0
+  }
+  // 둥근 끝은 기울기를 재지 않는다(가운데 자들도 둥근 선 위라 기울기가 뜻이 없다)
+  if (round > 0.6 * h) {
+    const c = ds[(K - 1) / 2]
+    if (Number.isFinite(c)) a = c
+    b = 0
+  }
+  if (Math.abs(b) < 0.035) b = 0
+  // 끝 꼴이 이 본(곧은 끝선 + 모서리 굴림)에 안 맞으면(끝에 홈이 있는 등) 가장 짧은 자까지만 네모로
+  {
+    let err = 0, cnt = 0, lo = Infinity
+    ss.forEach((s, k) => { if (!Number.isFinite(ds[k])) return; err += (a + b * s - dropAt(round, s) - ds[k]) ** 2; cnt++; if (Math.abs(s) < 0.8 * h) lo = Math.min(lo, ds[k]) })
+    if (cnt && Math.sqrt(err / cnt) > Math.max(1.5, 0.18 * h) && Number.isFinite(lo)) return { kind: 'free', to: null, dL: lo, dR: lo, round: 0, rough: true }
+  }
+  // v 쪽(s = +h)이 머리 기준 「왼쪽」
+  return { kind: 'free', to: null, dL: a + b * h, dR: a - b * h, round }
+}
+
+function intersect(p: Pt, u: Pt, q: Pt, v: Pt): Pt | null {
+  const det = u[0] * v[1] - u[1] * v[0]
+  if (Math.abs(det) < 0.2) return null
+  const k = ((q[0] - p[0]) * v[1] - (q[1] - p[1]) * v[0]) / det
+  return [p[0] + u[0] * k, p[1] + u[1] * k]
+}
+
+export function fitStems(chs: Chain[], ctx: FitContext): RefStem[] {
+  const pieces: Piece[] = []
+  chs.forEach((ch, ci) => pieces.push(...splitAtCorners(ch, ctx, ci)))
+  const stems: RefStem[] = pieces.map((pc, id) => {
+    const m = measure(pc, ctx)
+    const blank: RefEnd = { kind: 'free', to: null, dL: 0, dR: 0, round: 0 }
+    return { id, closed: pc.closed, pts: m.pts, widths: m.widths, straight: m.straight, ends: [{ ...blank }, { ...blank }], nodes: pc.nodes }
+  })
+  // 꺾임 짝: 같은 사슬에서 이웃한 조각
+  for (let i = 0; i < pieces.length; i++) {
+    const a = pieces[i]
+    if (a.closed) continue
+    const sameChain = pieces.map((p, k) => ({ p, k })).filter((q) => q.p.chain === a.chain)
+    const cnt = sameChain.length
+    if (a.corner[1]) {
+      const nxt = sameChain.find((q) => q.p.order === (a.order + 1) % cnt)
+      if (nxt && (nxt.k !== i || cnt === 1)) {
+        const A = stems[i], B = stems[nxt.k]
+        A.ends[1] = { kind: 'corner', to: B.id, dL: 0, dR: 0, round: 0 }
+        B.ends[0] = { kind: 'corner', to: A.id, dL: 0, dR: 0, round: 0 }
+        // 꺾임 점 = 두 줄기 끝 방향 직선이 만나는 자리
+        const pa = A.pts[A.pts.length - 1], pb = B.pts[0]
+        const ka = Math.max(0, A.pts.length - 1 - Math.max(2, Math.round(A.pts.length * 0.3)))
+        const kb = Math.min(B.pts.length - 1, Math.max(2, Math.round(B.pts.length * 0.3)))
+        const ua = unit(sub(pa, A.pts[ka])), ub = unit(sub(B.pts[kb], pb))
+        const x = intersect(A.pts[ka], ua, B.pts[kb], ub)
+        const wm = (A.widths[A.widths.length - 1] + B.widths[0]) / 2
+        if (x && hyp(x, pa) < wm * 1.5 && hyp(x, pb) < wm * 1.5 && A !== B) {
+          if (A.straight) A.pts[A.pts.length - 1] = x
+          else A.pts[A.pts.length - 1] = x
+          B.pts[0] = [x[0], x[1]]
+        } else if (A !== B) {
+          const mpt: Pt = [(pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2]
+          A.pts[A.pts.length - 1] = mpt; B.pts[0] = [mpt[0], mpt[1]]
+        }
+      }
+    }
+  }
+  // 마디에 붙은 끝: 그 마디를 지나가는 줄기(기둥)나 같은 마디의 다른 줄기에 닿음
+  const byNode = new Map<number, { s: RefStem; end: 0 | 1 }[]>()
+  for (const s of stems) {
+    if (s.closed) continue
+    for (const e of [0, 1] as const) {
+      if (s.ends[e].kind === 'corner') continue
+      const nd = s.nodes[e]
+      if (nd < 0) continue
+      if (ctx.liveDeg(nd) <= 1) continue
+      if (!byNode.has(nd)) byNode.set(nd, [])
+      byNode.get(nd)!.push({ s, end: e })
+    }
+  }
+  const nearest = (s: RefStem, p: Pt) => {
+    let best = Infinity, bp: Pt = s.pts[0]
+    const P = s.closed ? [...s.pts, s.pts[0]] : s.pts
+    for (let i = 0; i < P.length - 1; i++) {
+      const a = P[i], b = P[i + 1]
+      const ab = sub(b, a)
+      const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * ab[0] + (p[1] - a[1]) * ab[1]) / (ab[0] * ab[0] + ab[1] * ab[1] || 1e-9)))
+      const q: Pt = [a[0] + ab[0] * t, a[1] + ab[1] * t]
+      const d = hyp(p, q)
+      if (d < best) { best = d; bp = q }
+    }
+    return { d: best, p: bp }
+  }
+  for (const [nd, list] of byNode) {
+    const np = ctx.nodes[nd].p
+    const r = Math.max(2, ctx.nodes[nd].r)
+    // 이 마디를 지나가는 줄기: 끝이 아닌 몸이 마디 가까이 지나감
+    const through = stems.filter((t) => !list.some((q) => q.s === t) && nearest(t, np).d < r * 1.2 + 3)
+    for (const { s, end } of list) {
+      let target: RefStem | undefined = through[0]
+      if (!target) target = list.find((q) => q.s !== s)?.s
+      if (!target) { s.ends[end].kind = 'free'; continue }
+      s.ends[end] = { kind: 'join', to: target.id, dL: 0, dR: 0, round: 0 }
+      // 끝 방향으로 곧게 내밀어 상대 중심선에 닿게(못 만나면 마디 자리)
+      const i = end === 0 ? 0 : s.pts.length - 1
+      const j = end === 0 ? Math.min(s.pts.length - 1, 2) : Math.max(0, s.pts.length - 3)
+      const u = unit(sub(s.pts[i], s.pts[j]))
+      let hit: Pt | null = null
+      if (through[0]) {
+        const T = target.closed ? [...target.pts, target.pts[0]] : target.pts
+        let bd = Infinity
+        for (let q = 0; q < T.length - 1; q++) {
+          const x = intersect(s.pts[i], u, T[q], unit(sub(T[q + 1], T[q])))
+          if (!x) continue
+          const tt = ((x[0] - T[q][0]) * (T[q + 1][0] - T[q][0]) + (x[1] - T[q][1]) * (T[q + 1][1] - T[q][1])) / (hyp(T[q], T[q + 1]) ** 2 || 1e-9)
+          const fwd = (x[0] - s.pts[i][0]) * u[0] + (x[1] - s.pts[i][1]) * u[1]
+          if (tt < -0.05 || tt > 1.05 || fwd < -1 || fwd > bd) continue
+          bd = fwd; hit = x
+        }
+        if (hit && bd > r * 3 + 6) hit = null
+        if (!hit) hit = nearest(target, s.pts[i]).p
+      } else hit = np
+      if (hyp(hit, s.pts[i]) < r * 3.5 + 6) {
+        if (s.straight || hyp(hit, s.pts[i]) < 0.5) s.pts[i] = [hit[0], hit[1]]
+        else if (end === 0) { s.pts.unshift([hit[0], hit[1]]); s.widths.unshift(s.widths[0]) }
+        else { s.pts.push([hit[0], hit[1]]); s.widths.push(s.widths[s.widths.length - 1]) }
+      }
+    }
+  }
+  // 열린 끝 재기. 뾰족한 끝을 쳐 내고 기운 끝선으로 재 보되, 끝 꼴이 본에 안 맞으면 쳐 내기 전으로 되돌린다
+  for (const s of stems) {
+    if (s.closed) continue
+    const keep = { pts: s.pts, widths: s.widths, straight: s.straight }
+    trimTips(s)
+    for (const e of [0, 1] as const) if (s.ends[e].kind === 'free') s.ends[e] = measureEnd(s.pts, s.widths, e === 0, ctx)
+    if (s.pts !== keep.pts && s.pts.length !== keep.pts.length && s.ends.some((e) => e.rough)) {
+      s.pts = keep.pts; s.widths = keep.widths; s.straight = keep.straight
+      for (const e of [0, 1] as const) if (s.ends[e].kind === 'free') s.ends[e] = measureEnd(s.pts, s.widths, e === 0, ctx)
+    }
+  }
+  return stems.filter((s) => s.pts.length >= 2)
+}
