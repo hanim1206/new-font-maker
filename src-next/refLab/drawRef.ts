@@ -112,7 +112,7 @@ function fillet(poly: Pt[], rs: number[]): Pt[] {
 /** 열린 끝 덧그림: 끝 단면에서 잰 끝선(왼쪽 · 오른쪽 내밈)까지, 모서리 굴림 */
 function capPolygon(s: RefStem, end: 0 | 1, scale: number): Polygon | null {
   const e = s.ends[end]
-  if (e.kind !== 'free') return null
+  if (e.kind !== 'free' && !(e.kind === 'join' && e.profile)) return null
   const n = s.pts.length
   const i = end === 0 ? 0 : n - 1
   const h = s.widths[i] / 2

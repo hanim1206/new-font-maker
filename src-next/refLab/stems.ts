@@ -21,6 +21,8 @@ export interface RefEnd {
   capK?: number
   /** 붓 끝 꼴: 끝 단면에서 앞으로 쏜 자들이 잉크를 벗어난 자리 [옆 자리 s(px, +가 왼쪽), 내민 길이 d(px)]를 몇 점으로 줄인 것 */
   profile?: [number, number][]
+  /** 붓 끝선: 끝 윤곽이 곧은 한 줄(d = a + b·s)에 맞으면 그 값. b = 끝선의 기울기(붓 각도) */
+  line?: { a: number; b: number }
 }
 export interface RefStem {
   id: number
@@ -31,6 +33,8 @@ export interface RefStem {
   ends: [RefEnd, RefEnd]
   /** 붙은 마디(끝마다). 닫힌 줄기는 -1 */
   nodes: [number, number]
+  /** 이 줄기의 붓 각도(°, 0~180, 화면 가로가 0): 열린 끝이 곧게 비스듬히 잘려 있을 때 그 끝선의 방향 */
+  nib?: number
 }
 
 const sub = (a: Pt, b: Pt): Pt => [a[0] - b[0], a[1] - b[1]]
@@ -614,7 +618,7 @@ export function fitStems(chs: Chain[], ctx: FitContext): RefStem[] {
       const pEnd = st.pts[e === 0 ? 0 : n - 1], q0 = st.pts[e === 0 ? n - 1 : 0]
       const len = hyp(pEnd, q0)
       const w = median(st.widths)
-      if (len < 2 * w) continue
+      if (len < (st.ends[e].kind === 'join' ? 1.2 : 2) * w) continue
       // 끝점은 꺾임 자리로 당겨져 있을 수 있어 방향은 몸통 점으로 잡는다
       const inner = n >= 5 ? st.pts[e === 0 ? 2 : n - 3] : pEnd
       const u = unit(sub(inner, q0)), v: Pt = [-u[1], u[0]]
@@ -758,6 +762,65 @@ export function fitStems(chs: Chain[], ctx: FitContext): RefStem[] {
     if (s.pts !== keep.pts && s.pts.length !== keep.pts.length && s.ends.some((e) => e.rough && !e.profile)) {
       s.pts = keep.pts; s.widths = keep.widths; s.straight = keep.straight
       for (const e of [0, 1] as const) if (s.ends[e].kind === 'free') s.ends[e] = measureEnd(s.pts, s.widths, e === 0, ctx)
+    }
+  }
+  // 붓 각도: 열린 끝 윤곽이 곧은 한 줄이면 그 기울기를 그 줄기의 붓 각도로 둔다.
+  // 한쪽 끝이 비스듬하고 반대쪽이 다른 줄기에 붙어 있으면, 붙은 끝도 같은 각도로 잘린 것으로 보고(납작붓 한 획 = 평행사변형)
+  // 상대 줄기 너머로 나온 뾰족한 귀까지 그 끝선으로 그린다. 끝선 자리는 원본 잉크에 가장 잘 맞는 곳으로 고른다
+  {
+    const inkAt = (q: Pt) => q[0] >= 0 && q[1] >= 0 && q[0] < ctx.gray.w && q[1] < ctx.gray.h && ((sample(ctx.gray, q[0], q[1]) < ctx.cut) === ctx.inkDark)
+    for (const st of stems) {
+      if (st.closed || st.pts.length < 2) continue
+      const n = st.pts.length
+      for (const e of [0, 1] as const) {
+        const en = st.ends[e]
+        if (en.kind !== 'free' || !en.profile || en.profile.length < 2) continue
+        const h = st.widths[e === 0 ? 0 : n - 1] / 2
+        const pr = [...en.profile].sort((p, q) => p[0] - q[0])
+        const at = (sv: number) => { let k = 0; while (k < pr.length - 2 && pr[k + 1][0] < sv) k++; const f = (sv - pr[k][0]) / (pr[k + 1][0] - pr[k][0] || 1e-9); return pr[k][1] + (pr[k + 1][1] - pr[k][1]) * Math.max(0, Math.min(1, f)) }
+        let sa = 0, sd = 0, saa = 0, sad = 0
+        const M = 21, xs: number[] = [], ds: number[] = []
+        for (let k = 0; k < M; k++) { const sv = (-0.85 + (1.7 * k) / (M - 1)) * h; const d = at(sv); xs.push(sv); ds.push(d); sa += sv; sd += d; saa += sv * sv; sad += sv * d }
+        const den = M * saa - sa * sa
+        if (Math.abs(den) < 1e-9) continue
+        const bb = (M * sad - sa * sd) / den, aa = (sd - bb * sa) / M
+        let err = 0
+        for (let k = 0; k < M; k++) err += (aa + bb * xs[k] - ds[k]) ** 2
+        if (Math.sqrt(err / M) <= Math.max(1.2, 0.05 * h * 2)) en.line = { a: aa, b: bb }
+      }
+      for (const e of [0, 1] as const) {
+        const en = st.ends[e], other = st.ends[1 - e]
+        if (!en.line || Math.abs(en.line.b) < 0.12) continue
+        const i = e === 0 ? 0 : n - 1, j = e === 0 ? Math.min(n - 1, 2) : Math.max(0, n - 3)
+        const u = unit(sub(st.pts[i], st.pts[j])), v: Pt = [-u[1], u[0]]
+        const dir: Pt = [v[0] + en.line.b * u[0], v[1] + en.line.b * u[1]]
+        let ang = (Math.atan2(-dir[1], dir[0]) * 180) / Math.PI
+        ang = ((ang % 180) + 180) % 180
+        st.nib = ang
+        if (other.kind !== 'join' || other.profile) break
+        // 붙은 끝: 같은 기울기의 끝선을 앞으로 밀어 보며 원본 잉크에 가장 잘 맞는 자리를 고른다
+        const oi = e === 0 ? n - 1 : 0, oj = e === 0 ? Math.max(0, n - 3) : Math.min(n - 1, 2)
+        const uo = unit(sub(st.pts[oi], st.pts[oj])), vo: Pt = [-uo[1], uo[0]]
+        const ho = st.widths[oi] / 2, b = en.line.b
+        const p = st.pts[oi]
+        let best = -Infinity, bc = -1
+        const reachMax = 2.2 * ho + Math.abs(b) * ho + 8
+        // 옆 자리마다 앞으로 잉크가 이어지는 길이를 한 번만 재 두고, 끝선 자리 c마다 안 · 밖 칸 수를 센다
+        const cols: { sv: number; run: number }[] = []
+        for (let sv = -ho + 1; sv <= ho - 1; sv += 2) {
+          let run = 0
+          while (run < reachMax + Math.abs(b) * ho && inkAt([p[0] + vo[0] * sv + uo[0] * run, p[1] + vo[1] * sv + uo[1] * run])) run += 1
+          cols.push({ sv, run })
+        }
+        for (let c = 0; c <= reachMax; c += 1) {
+          let inn = 0, out = 0
+          for (const q of cols) { const len = Math.max(0, c + b * q.sv); inn += Math.min(len, q.run); out += Math.max(0, len - q.run) }
+          const score = inn - 3 * out
+          if (score > best) { best = score; bc = c }
+        }
+        if (bc > 2) other.profile = [[ho, bc + b * ho], [-ho, bc - b * ho]]
+        break
+      }
     }
   }
   return stems.filter((s) => s.pts.length >= 2)
