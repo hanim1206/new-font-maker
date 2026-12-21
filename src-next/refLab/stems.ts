@@ -625,7 +625,7 @@ export function fitStems(chs: Chain[], ctx: FitContext): RefStem[] {
         const wT = median(t.widths)
         if (lenOf(st) >= 1.8 * wT || lenOf(t) < 2 * lenOf(st)) continue
         dead.add(st.id)
-        t.ends[te] = { kind: 'free', to: null, dL: 0, dR: 0, round: 0 }
+        t.ends[te as 0 | 1] = { kind: 'free', to: null, dL: 0, dR: 0, round: 0 }
         // 꺾임 점으로 당겨 둔 끝점은 그대로 두면 끝 단면이 기울므로 줄기 방향 위로 되돌린다
         const n = t.pts.length
         if (n >= 3) {
