@@ -9,6 +9,7 @@ import { analyzeText, cellMask, guessNib, prepare, totalIou } from '../../src-ne
 import { cellsOf } from '../../src-next/refDict/cells'
 import { recognize } from '../../src-next/refDict/recognize'
 import { centerline } from '../../src-next/refDict/model'
+import { recurDecos } from '../../src-next/refDict/recur'
 
 const [, , file, text, outDir] = process.argv
 const W = process.env.WEIGHT ?? '900'
@@ -122,4 +123,13 @@ import { jamoOfTag } from '../../src-next/refDict/dict'
   writeFileSync(`${outDir}/plate.json`, JSON.stringify({ w: ref.w, h: ref.h, band: BAND, area: AREA, tools: a.tools, total: [p2(sums.b), p2(sums.g), p2(sums.d)], nDeco, cells: cellsOut, ms: Date.now() - t0 }))
   writeFileSync(`${outDir}/layers.bin`, lay)
   console.log('판 재료', p2(sums.b), p2(sums.g), p2(sums.d), '장식', nDeco)
+}
+
+// 장식 / 결 가르기: 남은 조각이 여러 글자의 같은 자리에서 같은 꼴로 되풀이되나
+{
+  const rc = recurDecos(a.cells, a.tools.nib.w, Number(process.env.BAND ?? 3), Number(process.env.AREA ?? 80))
+  const dn = rc.pieces.filter((q) => q.verdict === '장식').length
+  console.log(`되풀이 가르기: 조각 ${rc.pieces.length} → 장식 ${dn} · 결 ${rc.pieces.length - dn} (끝 ${rc.anchors.length}곳)`)
+  for (const k of rc.kinds.filter((x) => x.uses >= 2).sort((x, y) => y.uses - x.uses)) console.log(` ${k.verdict} ${k.spot} ${k.name} ${k.sign > 0 ? '더함' : '깎임'} ${k.uses}곳 / 자리 ${k.chances} · 글자 ${k.glyphs}`)
+  console.log(` 한 번뿐인 꼴 ${rc.kinds.filter((x) => x.uses < 2).length} · 몸통 조각 ${rc.pieces.filter((q) => q.spot === '몸통').length}`)
 }

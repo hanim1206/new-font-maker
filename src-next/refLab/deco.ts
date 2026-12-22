@@ -69,31 +69,42 @@ function blobs(a: Mask, b: Mask, minArea: number): number[][] {
 
 const iou = (a: Uint8Array, m: Float32Array, n: number) => { let i = 0, u = 0; for (let k = 0; k < a.length; k++) { const b = m[k] / n >= 0.5 ? 1 : 0; if (a[k] && b) i++; if (a[k] || b) u++ } return u ? i / u : 0 }
 
+/** 조각 하나(좌표는 그 글자의 틀과 같은 좌표계의 칸 가운데들) */
+export interface RawPiece { glyph: string; sign: 1 | -1; px: number[]; xy: (i: number) => [number, number] }
+
 export function sortDeco(glyphs: DecoGlyph[], opt: DecoOptions = DECO_DEFAULT): { pieces: Piece[]; kinds: DecoKind[]; anchors: Anchor[] } {
-  const pieces: Piece[] = [], anchors: Anchor[] = []
+  const raw: RawPiece[] = [], anchors: Anchor[] = []
   for (const g of glyphs) {
-    const an = anchorsOf(g.key, g.stems, g.scale)
-    anchors.push(...an)
+    anchors.push(...anchorsOf(g.key, g.stems, g.scale))
     const W = g.ref.w
-    for (const sign of [1, -1] as const) for (const px of blobs(sign === 1 ? g.ref : g.plain, sign === 1 ? g.plain : g.ref, opt.minArea)) {
-      let cx = 0, cy = 0
-      for (const i of px) { cx += i % W; cy += Math.floor(i / W) }
-      cx /= px.length; cy /= px.length
-      let best: Anchor | null = null, bd = Infinity
-      for (const a of an) { const d = Math.hypot(cx - a.p[0], cy - a.p[1]) / a.h; if (d < opt.reach && d < bd) { bd = d; best = a } }
-      let cell: Uint8Array | null = null
-      if (best) {
-        cell = new Uint8Array(G * G)
-        const { p, u, h } = best
-        for (const i of px) {
-          const x = (i % W) + 0.5 - p[0], y = Math.floor(i / W) + 0.5 - p[1]
-          const a = (x * u[0] + y * u[1]) / h, b = (-x * u[1] + y * u[0]) / h
-          const ca = Math.floor(((a + SPAN) / (2 * SPAN)) * G), cb = Math.floor(((b + SPAN) / (2 * SPAN)) * G)
-          if (ca >= 0 && ca < G && cb >= 0 && cb < G) cell[cb * G + ca] = 1
-        }
+    const xy = (i: number): [number, number] => [(i % W) + 0.5, Math.floor(i / W) + 0.5]
+    for (const sign of [1, -1] as const) for (const px of blobs(sign === 1 ? g.ref : g.plain, sign === 1 ? g.plain : g.ref, opt.minArea)) raw.push({ glyph: g.key, sign, px, xy })
+  }
+  return sortPieces(raw, anchors, opt)
+}
+
+/** 뼈대를 어떻게 얻었든(줄기 자료 · 사전 맞춤) 조각과 끝 틀만 있으면 가른다 */
+export function sortPieces(raw: RawPiece[], anchors: Anchor[], opt: DecoOptions = DECO_DEFAULT): { pieces: Piece[]; kinds: DecoKind[]; anchors: Anchor[] } {
+  const pieces: Piece[] = []
+  for (const r of raw) {
+    const an = anchors.filter((a) => a.glyph === r.glyph)
+    let cx = 0, cy = 0
+    for (const i of r.px) { const q = r.xy(i); cx += q[0]; cy += q[1] }
+    cx /= r.px.length; cy /= r.px.length
+    let best: Anchor | null = null, bd = Infinity
+    for (const a of an) { const d = Math.hypot(cx - a.p[0], cy - a.p[1]) / a.h; if (d < opt.reach && d < bd) { bd = d; best = a } }
+    let cell: Uint8Array | null = null
+    if (best) {
+      cell = new Uint8Array(G * G)
+      const { p, u, h } = best
+      for (const i of r.px) {
+        const q = r.xy(i), x = q[0] - p[0], y = q[1] - p[1]
+        const a = (x * u[0] + y * u[1]) / h, b = (-x * u[1] + y * u[0]) / h
+        const ca = Math.floor(((a + SPAN) / (2 * SPAN)) * G), cb = Math.floor(((b + SPAN) / (2 * SPAN)) * G)
+        if (ca >= 0 && ca < G && cb >= 0 && cb < G) cell[cb * G + ca] = 1
       }
-      pieces.push({ glyph: g.key, sign, px, spot: best ? best.spot : '몸통', name: best ? best.name : '', cell, kind: -1, verdict: '결' })
     }
+    pieces.push({ glyph: r.glyph, sign: r.sign, px: r.px, spot: best ? best.spot : '몸통', name: best ? best.name : '', cell, kind: -1, verdict: '결' })
   }
   // 같은 자리 · 같은 부호에서 꼴이 겹치는 조각끼리 한 본으로
   const groups: { spot: Spot; sign: 1 | -1; sum: Float32Array; members: Piece[] }[] = []
