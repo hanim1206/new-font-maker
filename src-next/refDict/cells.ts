@@ -24,8 +24,20 @@ export function cellsOf(m: Mask, want?: number): { cells: Cell[]; labels: Int32A
   const { labels, list } = blobs(m)
   const total = list.reduce((a, b) => a + b.area, 0)
   const big = list.filter((b) => b.area > total * 0.0005)
-  const rows = mergeSpans(big.map((b) => ({ a: b.y0, b: b.y1, id: b.id })), -1)
   const byId = new Map(list.map((b) => [b.id, b]))
+  // 줄 묶기: 세로로 겹치는 덩어리끼리가 처음 줄. 한 글자 안에서 위아래로 떨어진 낱자(받침 · 가로 홀자)는 줄이 갈리므로,
+  // 줄 사이 틈이 작은 것부터 차례로 붙여 보며 글자 수(want)에 가장 잘 맞는 묶음을 고른다
+  const raw = mergeSpans(big.map((b) => ({ a: b.y0, b: b.y1, id: b.id })), -1)
+  const gaps = raw.slice(1).map((r, i) => r.a - raw[i].b).sort((x, y) => x - y)
+  let found: { cells: Cell[]; cost: number; ok: boolean } | null = null
+  for (const slack of [-1, ...gaps]) {
+    const got = build(mergeSpans(big.map((b) => ({ a: b.y0, b: b.y1, id: b.id })), slack))
+    if (!found || (got.ok && !found.ok) || (got.ok === found.ok && got.cost < found.cost - 1e-9)) found = got
+    if (!want) break
+  }
+  return { cells: found!.cells, labels }
+
+  function build(rows: Span[]): { cells: Cell[]; cost: number; ok: boolean } {
   const perRow = rows.map((row) => {
     const segs = mergeSpans(row.ids.map((id) => ({ a: byId.get(id)!.x0, b: byId.get(id)!.x1, id })), -1)
     return { row, segs, X0: segs[0].a, X1: segs[segs.length - 1].b, H: row.b - row.a + 1 }
@@ -44,8 +56,9 @@ export function cellsOf(m: Mask, want?: number): { cells: Cell[]; labels: Int32A
   // 줄마다 칸 수 고르기. 글자 수를 알면(want) 줄 칸 수의 합이 맞는 가장 좋은 짝
   const options = perRow.map((r) => { const base = (r.X1 - r.X0 + 1) / r.H; const ns: number[] = []; for (let n = Math.max(1, Math.round(base * 0.5)); n <= Math.max(1, Math.round(base * 2)); n++) ns.push(n); return ns.map((n) => ({ n, c: split(r, n) })) })
   let pick = options.map((o) => o.reduce((a, b) => (b.c < a.c ? b : a)).n)
+  let best = options.reduce((a, o) => a + o.reduce((x, y) => (y.c < x.c ? y : x)).c, 0)
   if (want && pick.reduce((a, b) => a + b, 0) !== want) {
-    let best = Infinity
+    best = Infinity
     const rec = (i: number, left: number, acc: number[], cost: number) => {
       if (i === options.length) { if (left === 0 && cost < best) { best = cost; pick = acc.slice() } return }
       for (const o of options[i]) if (o.n <= left) rec(i + 1, left - o.n, [...acc, o.n], cost + o.c)
@@ -64,5 +77,6 @@ export function cellsOf(m: Mask, want?: number): { cells: Cell[]; labels: Int32A
       cells.push(c)
     }
   })
-  return { cells, labels }
+  return { cells, cost: best / Math.max(1, rows.length), ok: !want || cells.length === want }
+  }
 }
