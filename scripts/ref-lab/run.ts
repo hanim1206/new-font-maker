@@ -4,6 +4,7 @@ import { analyze } from '../../src-next/refLab/analyze'
 import { grayOf } from '../../src-next/refLab/image'
 import { layoutOf, traitsOf } from '../../src-next/refLab/layout'
 import { rasterize, match } from '../../src-next/refLab/raster'
+if (process.env.TD) (globalThis as Record<string, unknown>).__toolDbg = { w: process.env.TD.includes('w'), e: process.env.TD.includes('e') }
 const TEXT: Record<string, string> = { a: '선인장', b: '좋은안녕굿굿바이', c: '모닝스페셜', d: '야르쿄겹파산타', e: '해외두자는쿨하잖아요' }
 
 const [, , outDir, ...files] = process.argv
@@ -15,15 +16,16 @@ for (const f of files) {
   const a = analyze(g, process.env.SIG ? { sigma: Number(process.env.SIG) } : {})
   const name = f.split('/').pop()!.replace('.gray', '')
   const pct = (v: number) => (v * 100).toFixed(1)
-  console.log(name, `${a.ref.w}x${a.ref.h}`, 'stems', a.stems.length, 'IoU 엔진', pct(a.matchEngine.iou), '덧그림', pct(a.matchFull.iou), '결', pct(a.matchGrain.iou), '다듬', pct(a.matchTrim.iou), `조각${a.patches.length}(+${a.patches.filter((p) => p.sign > 0).length})`, '한칸봐줌', pct(a.matchFull.iouEdge), `${Date.now() - t}ms`, process.env.ERR ? `원본만 ${a.matchFull.onlyRef} 엔진만 ${a.matchFull.onlyOurs} 둘다 ${a.matchFull.both} 가장자리1px ${edgeErr(a)}` : JSON.stringify(a.ms))
+  console.log(name, `${a.ref.w}x${a.ref.h}`, 'stems', a.stems.length, 'IoU 엔진', pct(a.matchEngine.iou), '덧그림', pct(a.matchFull.iou), '결', pct(a.matchGrain.iou), '도구', pct(a.matchTool.iou), `p${a.tool.shape} 제붓${[...a.tool.per.values()].filter((x) => x.nib).length} θ${a.tool.theta} ρ${a.tool.rho.toFixed(2)} L${a.tool.L.toFixed(0)} 본${a.tool.ends.length} 값 ${a.tool.counts.font}+${a.tool.counts.stem}+제${a.tool.counts.own}/${a.tool.counts.raw} err${(a.tool.err * 100).toFixed(1)}`, '도구+결', pct(a.matchToolGrain.iou), '도구+자국', pct(a.matchMark.iou), (a.matchMark.iou * 100).toFixed(2), `자국${a.marks.length}(본${a.markKinds.length}종 ${a.marks.filter((m) => m.kind >= 0).length}곳 · 끝${a.marks.filter((m) => m.place === 'end').length} 꺾임${a.marks.filter((m) => m.place === 'corner').length} 이음${a.marks.filter((m) => m.place === 'join').length} 몸통${a.marks.filter((m) => m.place === 'body').length})`, '다듬', pct(a.matchTrim.iou), `조각${a.patches.length}(+${a.patches.filter((p) => p.sign > 0).length})`, '한칸봐줌', pct(a.matchFull.iouEdge), `${Date.now() - t}ms`, process.env.ERR ? `원본만 ${a.matchFull.onlyRef} 엔진만 ${a.matchFull.onlyOurs} 둘다 ${a.matchFull.both} 가장자리1px ${edgeErr(a)}` : JSON.stringify(a.ms))
   if (process.env.SHIFT) console.log(shiftTest(a, rasterize, match))
   const { w: W, h: H } = a.ref
   const lay = layoutOf(a.ref, a.stems, TEXT[name] ?? '')
   if (process.env.LAY) { console.log(lay.syllables.map((s) => `${s.char}[${s.x0}-${s.x1}] ` + s.stems.map((id) => `${lay.tags.get(id)}:${lay.names.get(id)}`).join(',')).join('\n')); console.log(JSON.stringify(traitsOf(a.stems, lay))) }
+  if (process.env.TERR) for (const [id, t] of a.tool.per) console.log(id, 'k', t.k.toFixed(2), 'err', (t.err * 100).toFixed(1), 'p', t.p.map((x) => x.toFixed(2)).join(' '), t.nib ? JSON.stringify(t.nib) : '', JSON.stringify(t.ends))
   if (process.env.DUMP) for (const s of a.stems) console.log(s.id, s.closed ? 'ring' : s.straight ? 'st' : 'cv', s.pts.length, s.pts[0].map(Math.round), s.pts[s.pts.length - 1].map(Math.round), 'w', Math.round(Math.min(...s.widths)), Math.round(Math.max(...s.widths)), s.ends.map((e) => `${e.kind}${e.to ?? ''}:${Math.round(e.dL)},${Math.round(e.dR)},r${Math.round(e.round)}`).join(' '))
   const rgb = Buffer.alloc(W * H * 3)
   for (let i = 0; i < W * H; i++) {
-    const r = a.ref.d[i], o = (process.env.NB ? a.oursTrim : process.env.GR ? a.oursGrain : a.oursFull).d[i]
+    const r = a.ref.d[i], o = (process.env.MK ? a.oursMark : process.env.TL ? a.oursTool : process.env.NB ? a.oursTrim : process.env.GR ? a.oursGrain : a.oursFull).d[i]
     const c = r && o ? [40, 40, 40] : r ? [230, 60, 60] : o ? [50, 110, 240] : [255, 255, 255]
     rgb[i * 3] = c[0]; rgb[i * 3 + 1] = c[1]; rgb[i * 3 + 2] = c[2]
   }

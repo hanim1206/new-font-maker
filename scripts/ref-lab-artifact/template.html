@@ -37,9 +37,10 @@
     </div>
     <div class="bars" id="bars"></div>
     <div class="seg" role="group" aria-label="그리는 법">
-      <button type="button" id="mode-trim" class="on" aria-pressed="true">+ 다듬기</button>
-      <button type="button" id="mode-grain" aria-pressed="false">+ 결</button>
-      <button type="button" id="mode-full" aria-pressed="false">+ 끝 꼴</button>
+      <button type="button" id="mode-mark" class="on" aria-pressed="true">도구+자국</button>
+      <button type="button" id="mode-tool" aria-pressed="false">도구만</button>
+      <button type="button" id="mode-trim" aria-pressed="false">다듬기</button>
+      <button type="button" id="mode-full" aria-pressed="false">끝 꼴</button>
       <button type="button" id="mode-engine" aria-pressed="false">엔진만</button>
     </div>
   </section>
@@ -68,6 +69,8 @@
   </section>
 
   <section class="card traits">
+    <h2>읽어 낸 도구 <button class="ibtn sm" type="button" data-info="tool" aria-label="도구 풀이">i</button></h2>
+    <div class="toolbox" id="tool"></div>
     <h2>읽어 낸 특성 <button class="ibtn sm" type="button" data-info="traits" aria-label="특성 풀이">i</button></h2>
     <div class="tgrid" id="traits"></div>
     <div class="syl" id="syl"></div>

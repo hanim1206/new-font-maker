@@ -8,7 +8,7 @@ import { rasterize } from './raster'
 /**
  * 다듬기: 줄기로 그리고도 남은 틀린 덩어리를 작은 줄기 꼴로 고친다.
  * 모자란 곳은 덧줄기(더함), 넘친 곳은 깎는 줄기(뺌 = 엔진의 흰 선과 같은 일).
- * 한 조각 = 가운데 선 + 마디마다 두께(마디 여섯까지). 점을 그대로 베끼지 않는다.
+ * 한 조각 = 가운데 선 + 마디마다 두께(마디 열둘까지). 점을 그대로 베끼지 않는다.
  */
 export interface Patch {
   /** +1 덧줄기 · −1 깎는 줄기 */
@@ -22,7 +22,7 @@ export interface Patch {
   gain: number
 }
 
-const MAX_SEC = 6
+const MAX_SEC = 12
 
 function patchOf(px: Pt[], sign: 1 | -1): Omit<Patch, 'gain'> | null {
   let cx = 0, cy = 0
@@ -60,6 +60,24 @@ function patchOf(px: Pt[], sign: 1 | -1): Omit<Patch, 'gain'> | null {
 
 const toEm = (ring: Pt[], scale: number): MultiPolygon => [[ring.map(([x, y]) => [x / scale, y / scale] as [number, number])]]
 
+/** 조각이 덮는 칸에서 맞게 되는 칸 − 틀리게 되는 칸 */
+export function gainOf(ring: Pt[], sign: 1 | -1, ref: Mask, ours: Mask): number {
+  const { w, h } = ref
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+  for (const [x, y] of ring) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y }
+  x0 = Math.max(0, Math.floor(x0) - 1); y0 = Math.max(0, Math.floor(y0) - 1)
+  const bw = Math.min(w, Math.ceil(x1) + 2) - x0, bh = Math.min(h, Math.ceil(y1) + 2) - y0
+  if (bw <= 0 || bh <= 0) return 0
+  const loc = rasterize(toEm(ring.map(([x, y]) => [x - x0, y - y0] as Pt), 1), 1, bw, bh)
+  let gain = 0
+  for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) {
+    if (!loc.d[y * bw + x]) continue
+    const i = (y + y0) * w + x + x0
+    if (sign === 1) { if (!ours.d[i]) gain += ref.d[i] ? 1 : -1 } else if (ours.d[i]) gain += ref.d[i] ? -1 : 1
+  }
+  return gain
+}
+
 /** 한 바퀴: 지금 그림과 원본의 틀린 덩어리(넓이 minArea 이상)마다 조각 하나 */
 export function fitPatches(ref: Mask, ours: Mask, scale: number, minArea: number): Patch[] {
   const { w, h } = ref
@@ -72,18 +90,22 @@ export function fitPatches(ref: Mask, ours: Mask, scale: number, minArea: number
       if (b.area < minArea) continue
       const px: Pt[] = []
       for (let y = b.y0; y <= b.y1; y++) for (let x = b.x0; x <= b.x1; x++) if (labels[y * w + x] === b.id) px.push([x + 0.5, y + 0.5])
-      const p = patchOf(px, sign)
-      if (!p) continue
-      // 조각이 덮는 칸에서 맞게 되는 칸 − 틀리게 되는 칸
-      const x0 = Math.max(0, b.x0 - 2), y0 = Math.max(0, b.y0 - 2), bw = Math.min(w, b.x1 + 3) - x0, bh = Math.min(h, b.y1 + 3) - y0
-      const loc = rasterize(toEm(p.ring.map(([x, y]) => [x - x0, y - y0] as Pt), 1), 1, bw, bh)
-      let gain = 0
-      for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) {
-        if (!loc.d[y * bw + x]) continue
-        const i = (y + y0) * w + x + x0
-        if (sign === 1) { if (!ours.d[i]) gain += ref.d[i] ? 1 : -1 } else if (ours.d[i]) gain += ref.d[i] ? -1 : 1
+      // 한 조각으로 안 고쳐지는 덩어리(모서리를 끼고 도는 꼴)는 긴 쪽으로 반씩 갈라 다시 본다(두 번까지)
+      const tryFit = (pts: Pt[], depth: number): void => {
+        if (pts.length < Math.max(8, minArea / 2)) return
+        const p = patchOf(pts, sign)
+        if (!p) return
+        const gain = gainOf(p.ring, sign, ref, ours)
+        if (gain >= 0.5 * pts.length) { out.push({ ...p, gain }); return }
+        if (depth >= 2) return
+        const a = p.pts[0], c = p.pts[p.pts.length - 1]
+        const ax: Pt = [c[0] - a[0], c[1] - a[1]]
+        const proj = pts.map((q) => q[0] * ax[0] + q[1] * ax[1])
+        const mid = [...proj].sort((x, y) => x - y)[Math.floor(proj.length / 2)]
+        tryFit(pts.filter((_, i) => proj[i] < mid), depth + 1)
+        tryFit(pts.filter((_, i) => proj[i] >= mid), depth + 1)
       }
-      if (gain >= 0.5 * b.area) out.push({ ...p, gain })
+      tryFit(px, 0)
     }
   }
   return out

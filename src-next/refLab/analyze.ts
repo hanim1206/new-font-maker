@@ -10,6 +10,10 @@ import { coverage, match, rasterize } from './raster'
 import { fitNib } from './nib'
 import { applyPatches, fitPatches } from './patch'
 import type { Patch } from './patch'
+import { fitTool, toolStems } from './tool'
+import type { Tool } from './tool'
+import { sortMarks } from './marks'
+import type { Mark, MarkKind } from './marks'
 import type { Nib } from './nib'
 import type { Match } from './raster'
 import type { MultiPolygon } from '../../src/services/polygonBoolean'
@@ -26,6 +30,10 @@ export interface Options {
   /** 다듬기 바퀴 수(기본 3) · 조각으로 고칠 덩어리의 가장 작은 넓이(작업 그림 px, 기본 20) */
   trimRounds?: number
   trimMin?: number
+  /** 도구 자국으로 볼 덩어리의 가장 작은 넓이(작업 그림 px, 기본 11) */
+  markMin?: number
+  /** 표면 결로 볼 두께 차의 한도(작업 그림 px, 기본 1.5) */
+  grainCap?: number
 }
 
 export interface Analysis {
@@ -58,6 +66,20 @@ export interface Analysis {
   matchGrain: Match
   /** 납작붓 하나(+ 줄기마다 크기 · 제 붓 각도)로 읽은 값 · 그림 · 일치율 */
   nib: Nib
+  /** 뼈대 + 도구: 중심선 · 이음은 그대로, 살은 폰트 도구 하나와 줄기별 도구 값만으로 그린 그림 */
+  tool: Tool
+  toolStems: RefStem[]
+  inkTool: MultiPolygon
+  oursTool: Mask
+  matchTool: Match
+  /** 도구 + 표면 결(도구 두께에 ±1.5칸 안의 가장자리 거칠기만 얹음)의 일치율 */
+  matchToolGrain: Match
+  /** 도구 자국: 뼈대 + 도구 그림에 남은 조각을 자리별로 가르고, 되풀이되는 것은 본으로 묶어 입힌 그림 */
+  marks: Mark[]
+  markKinds: MarkKind[]
+  inkMark: MultiPolygon
+  oursMark: Mask
+  matchMark: Match
   /** 다듬기: 결까지 입히고 남은 틀린 덩어리를 덧줄기 · 깎는 줄기로 고친 그림 */
   patches: Patch[]
   inkTrim: MultiPolygon
@@ -219,6 +241,25 @@ export function analyze(src: Gray, opt: Options = {}): Analysis {
   const nib = fitNib(stems)
   tick('그리기')
   const oursGrain = rasterize(inkGrain, scale, ref.w, ref.h)
+  const tool = fitTool(stems, grain)
+  const tStems = toolStems(grain, stems, tool, (globalThis as { __toolDbg?: { w?: boolean; e?: boolean } }).__toolDbg)
+  const inkTool = drawRef(tStems, scale, 'full')
+  const oursTool = rasterize(inkTool, scale, ref.w, ref.h)
+  const marks: Mark[] = [], markKinds: MarkKind[] = []
+  // 자국은 「도구 + 표면 결(±1.5칸)」 그림 위에서 찾는다: 한 칸짜리 거칠기를 자국으로 세지 않게
+  const gStems = toolStems(grain, stems, tool, { grainCap: opt.grainCap ?? 1.5 })
+  let inkMark = drawRef(gStems, scale, 'full'), oursMark = rasterize(inkMark, scale, ref.w, ref.h)
+  const matchToolGrain = match(ref, oursMark)
+  for (let round = 0; round < (opt.trimRounds ?? 3) + 1; round++) {
+    const more = fitPatches(ref, oursMark, scale, opt.markMin ?? 11)
+    if (!more.length) break
+    const sorted = sortMarks(more, gStems, ref, oursMark)
+    for (const m of sorted.marks) { if (m.kind >= 0) m.kind += markKinds.length; marks.push(m) }
+    markKinds.push(...sorted.kinds)
+    inkMark = applyPatches(inkMark, sorted.marks, scale)
+    oursMark = rasterize(inkMark, scale, ref.w, ref.h)
+  }
+  tick('도구')
   const patches: Patch[] = []
   let inkTrim = inkGrain, oursTrim = oursGrain
   for (let round = 0; round < (opt.trimRounds ?? 3); round++) {
@@ -233,7 +274,7 @@ export function analyze(src: Gray, opt: Options = {}): Analysis {
   const oursFull = rasterize(inkFull, scale, ref.w, ref.h)
   const res: Analysis = {
     gray, crop: { x: cx, y: cy, w: cw, h: ch, k }, cut: lv.cut, inkDark, raw, ref, skeleton, chains: chs, stems, scale,
-    inkEngine, inkFull, perStem: fullParts.perStem, oursEngine, oursFull, matchEngine: match(ref, oursEngine), matchFull: match(ref, oursFull), grain, inkGrain, oursGrain, matchGrain: match(ref, oursGrain), nib, patches, inkTrim, oursTrim, matchTrim: match(ref, oursTrim), ms,
+    inkEngine, inkFull, perStem: fullParts.perStem, oursEngine, oursFull, matchEngine: match(ref, oursEngine), matchFull: match(ref, oursFull), grain, inkGrain, oursGrain, matchGrain: match(ref, oursGrain), nib, tool, toolStems: tStems, inkTool, oursTool, matchTool: match(ref, oursTool), matchToolGrain, marks, markKinds, inkMark, oursMark, matchMark: match(ref, oursMark), patches, inkTrim, oursTrim, matchTrim: match(ref, oursTrim), ms,
   }
   tick('견주기')
   return res
