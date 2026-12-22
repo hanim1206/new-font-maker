@@ -123,7 +123,7 @@ import { jamoOfTag } from '../../src-next/refDict/dict'
     }
   })
   const p2 = (t: number[]) => Math.round((t[0] / t[1]) * 10000) / 100
-  writeFileSync(`${outDir}/plate.json`, JSON.stringify({ blade: { kind: a.blade.kind, short: r1(a.blade.short), round: r1(a.blade.round), straight: a.blade.straight, of: a.blade.of, ends: a.blade.ends.map((e) => ({ ch: a.cells[e.cell].ch, name: e.name, end: e.end, straight: e.straight, deg: Math.round(e.deg), at: e.at.map(Math.round) })) }, w: ref.w, h: ref.h, band: BAND, area: AREA, tools: a.tools, total: [p2(sums.b), p2(sums.g), p2(sums.d)], nDeco, cells: cellsOut, ms: Date.now() - t0 }))
+  writeFileSync(`${outDir}/plate.json`, JSON.stringify({ blade: { apart: a.blade.apart, kind: a.blade.kind, short: r1(a.blade.short), round: r1(a.blade.round), straight: a.blade.straight, of: a.blade.of, ends: a.blade.ends.map((e) => ({ ch: a.cells[e.cell].ch, name: e.name, end: e.end, straight: e.straight, joined: !!e.joined, deg: Math.round(e.deg), at: e.at.map(Math.round) })) }, w: ref.w, h: ref.h, band: BAND, area: AREA, tools: a.tools, total: [p2(sums.b), p2(sums.g), p2(sums.d)], nDeco, cells: cellsOut, ms: Date.now() - t0 }))
   writeFileSync(`${outDir}/layers.bin`, lay)
   console.log('판 재료', p2(sums.b), p2(sums.g), p2(sums.d), '장식', nDeco)
 }

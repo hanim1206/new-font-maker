@@ -7,9 +7,9 @@ import { CellFit, nibFor, descend } from './fit'
 import { centerline, cloneStem, valid } from './model'
 import type { FitStem } from './model'
 
-export interface EndRead { cell: number; stem: number; end: 0 | 1; name: string; /** 끝선이 곧은가 */ straight: boolean; /** 날 각도(라디안, 그림 좌표) */ ang: number; /** 가로에서 잰 각도(°, 0~180, 위로 도는 쪽이 +) */ deg: number; /** 끝점을 획 방향으로 옮길 거리 */ shift: number; at: [number, number]; /** 두 귀에서 잰 「끝선보다 짧은 길이」(칸). 각진 귀 = 0 */ short: number[] }
+export interface EndRead { cell: number; stem: number; end: 0 | 1; name: string; /** 끝선이 곧은가 */ straight: boolean; /** 날 각도(라디안, 그림 좌표) */ ang: number; /** 가로에서 잰 각도(°, 0~180, 위로 도는 쪽이 +) */ deg: number; /** 끝점을 획 방향으로 옮길 거리 */ shift: number; at: [number, number]; /** 두 귀에서 잰 「끝선보다 짧은 길이」(칸). 각진 귀 = 0 */ short: number[]; /** 사전은 다른 줄기에 붙여 놓았지만 그림에서 제 끝선이 읽힌 끝 */ joined?: boolean }
 
-function readEnd(fit: CellFit, s: FitStem, e: 0 | 1): Omit<EndRead, 'cell' | 'stem' | 'end' | 'name'> | null {
+function readEnd(fit: CellFit, s: FitStem, e: 0 | 1, joined = false, blobAt?: (x: number, y: number) => number): Omit<EndRead, 'cell' | 'stem' | 'end' | 'name'> | null {
   const ln = centerline(s), n = ln.length
   if (n < 2) return null
   const i = e === 0 ? 0 : n - 1, p = ln[i]
@@ -23,7 +23,9 @@ function readEnd(fit: CellFit, s: FitStem, e: 0 | 1): Omit<EndRead, 'cell' | 'st
   const hw = ((Math.abs(nb.w * Math.sin(dir)) + Math.abs(nb.h * Math.cos(dir))) * s.k) / 2
   if (hw < 3) return null
   const g = fit.grid
-  const ink = (x: number, y: number) => { const ix = Math.floor((x - g.x0) * g.scale), iy = Math.floor((y - g.y0) * g.scale); return ix >= 0 && iy >= 0 && ix < g.w && iy < g.h && fit.ref[iy * g.w + ix] > 0 }
+  // 제 덩어리 안의 잉크만 본다(가는 틈으로 떨어진 옆 획을 제 잉크로 읽지 않게)
+  const mp = ln[n >> 1], my = blobAt ? blobAt(n === 2 ? (ln[0][0] + ln[1][0]) / 2 : mp[0], n === 2 ? (ln[0][1] + ln[1][1]) / 2 : mp[1]) : 0
+  const ink = (x: number, y: number) => { const ix = Math.floor((x - g.x0) * g.scale), iy = Math.floor((y - g.y0) * g.scale); return ix >= 0 && iy >= 0 && ix < g.w && iy < g.h && fit.ref[iy * g.w + ix] > 0 && (!my || blobAt!(x, y) === my) }
   const ys: number[] = [], ts: number[] = []
   const back = Math.min(1.5 * hw, 0.45 * Math.hypot(ln[n - 1][0] - ln[0][0], ln[n - 1][1] - ln[0][1]))
   for (let f = -0.7; f <= 0.7001; f += 0.1) {
@@ -36,7 +38,8 @@ function readEnd(fit: CellFit, s: FitStem, e: 0 | 1): Omit<EndRead, 'cell' | 'st
     ys.push(f * hw); ts.push(t - back)
   }
   const m = ys.length
-  if (m < 9) return null
+  // 붙은 끝은 한쪽이 상대 줄기 잉크에 묻혀 있어 보이는 쪽만으로 잰다
+  if (m < (joined ? 5 : 9)) return null
   let sx = 0, sy = 0, sxx = 0, sxy = 0
   for (let q = 0; q < m; q++) { sx += ys[q]; sy += ts[q]; sxx += ys[q] * ys[q]; sxy += ys[q] * ts[q] }
   const b = (m * sxy - sx * sy) / (m * sxx - sx * sx), a0 = (sy - b * sx) / m
@@ -66,22 +69,57 @@ function readEnd(fit: CellFit, s: FitStem, e: 0 | 1): Omit<EndRead, 'cell' | 'st
 /** 귀가 끝선보다 이만큼(칸)보다 덜 짧으면 각진 귀로 본다 [임시: 선인장 · 서울력 봄산책 두 장으로 잡음] */
 const SHARP = 1.8
 
-export interface BladeRead { kind: '끌' | '납작붓' | '둥근 붓'; straight: number; of: number; ends: EndRead[]; /** 곧게 잘린 끝들의 귀가 끝선보다 짧은 길이의 가운데 값(칸) · 거기서 셈한 귀 굴림 반지름 */ short: number; round: number }
+export interface BladeRead { kind: '끌' | '납작붓' | '둥근 붓'; straight: number; of: number; ends: EndRead[]; /** 외곽선에서 떨어진 덩어리라 사전의 붙임을 푼 획(글) */ apart: string[]; /** 곧게 잘린 끝들의 귀가 끝선보다 짧은 길이의 가운데 값(칸) · 거기서 셈한 귀 굴림 반지름 */ short: number; round: number }
 
 /** 다 맞춘 칸들에서 끝선을 읽어 도구 종류를 정하고, 끌이면 줄기마다 날 각도를 넣는다(나빠지는 줄기는 그대로 둔다) */
-export function readBlades(fits: CellFit[]): BladeRead {
+export function readBlades(fits: CellFit[], blobAt?: (x: number, y: number) => number): BladeRead {
   const ends: EndRead[] = []
+  // 외곽선 먼저: 사전은 붙여 놓았지만 그림에서 서로 다른 덩어리에 놓인 두 줄기는 붙임을 푼다(그 끝은 열린 끝이 되어 아래에서 끝선을 잰다)
+  const apart: string[] = []
+  const midOf = (q: FitStem) => { const l = centerline(q); return l.length === 2 ? [(l[0][0] + l[1][0]) / 2, (l[0][1] + l[1][1]) / 2] : l[l.length >> 1] }
+  if (blobAt) fits.forEach((fit) => {
+    const t = fit.stems.map(cloneStem)
+    let any = false
+    t.forEach((s) => {
+      if (s.closed || s.parked) return
+      const m = midOf(s), my = blobAt(m[0], m[1])
+      if (!my) return
+      for (const e of ['head', 'tail'] as const) {
+        const o = t.find((q) => q.n === s.rel[e])
+        if (!o || o.closed) continue
+        const om = midOf(o), ob = blobAt(om[0], om[1])
+        if (!ob || ob === my) continue
+        s.rel = { ...s.rel, [e]: null }; any = true
+        s.own = `사전은 ${o.name}에 붙여 ${e === 'head' ? '시작' : '맺음'}, 그림의 외곽선에서는 떨어진 덩어리`
+        apart.push(`${s.name}: ${s.own}`)
+      }
+    })
+    if (any) fit.set(t, fit.tools)
+  })
   fits.forEach((fit, ci) => fit.stems.forEach((s, si) => {
     if (s.closed) return
     for (const e of [0, 1] as const) {
-      if ((e === 0 ? s.rel.head : s.rel.tail) !== null) continue
-      const r = readEnd(fit, s, e)
+      const jn = e === 0 ? s.rel.head : s.rel.tail
+      if (jn !== null) {
+        // 사전이 붙여 놓은 끝도 잰다(하니무스 12-22: 선인장 ㅅ 둘째 획 머리 · 곁줄기 끝은 따로 시작하고 끝난다).
+        // 읽힌 선이 상대 줄기의 옆선(같은 방향)이면 그냥 붙은 자리이므로 뺀다
+        const o = fit.stems.find((q) => q.n === jn)
+        const rj = readEnd(fit, s, e, true, blobAt)
+        if (!o || o.closed || !rj || !rj.straight) continue
+        let df = (rj.ang - Math.atan2(o.b[1] - o.a[1], o.b[0] - o.a[0])) % Math.PI
+        if (df > Math.PI / 2) df -= Math.PI
+        if (df < -Math.PI / 2) df += Math.PI
+        if (Math.abs(df) < (15 * Math.PI) / 180) continue
+        ends.push({ cell: ci, stem: si, end: e, name: s.name, ...rj, joined: true })
+        continue
+      }
+      const r = readEnd(fit, s, e, false, blobAt)
       if (r) ends.push({ cell: ci, stem: si, end: e, name: s.name, ...r })
     }
   }))
   const straight = ends.filter((x) => x.straight).length
   // 종류: 끝이 곧게 잘렸고 귀가 각지면 끌, 끝은 곧은데 귀가 둥글면 납작붓, 끝이 곧지 않으면 둥근 붓
-  const sh = ends.filter((x) => x.straight).flatMap((x) => x.short).sort((p, q) => p - q)
+  const sh = ends.filter((x) => x.straight && !x.joined).flatMap((x) => x.short).sort((p, q) => p - q)
   const short = sh.length ? sh[Math.floor(sh.length / 2)] : 0
   const round = short < 1 ? 0 : short + 3.5 + Math.sqrt(7 * short)
   const flatEnd = ends.length > 0 && straight / ends.length >= 0.5
@@ -99,7 +137,10 @@ export function readBlades(fits: CellFit[]): BladeRead {
       const ln = centerline(s), nb = nibFor(fit.tools, s.name)
       if (ln.length < 2) return
       s.blade = [null, null]; s.bladeExt = [0, 0]
-      for (const m of mine) { s.blade[m.end] = m.ang; s.bladeExt[m.end] = m.shift }
+      for (const m of mine) {
+        s.blade[m.end] = m.ang; s.bladeExt[m.end] = m.shift
+        if (m.joined) { s.rel = { ...s.rel, [m.end === 0 ? 'head' : 'tail']: null }; s.own = `사전은 다른 줄기에 붙여 ${m.end === 0 ? '시작' : '맺음'}, 그림은 제 끝선에서 따로 ${m.end === 0 ? '시작' : '맺음'}` }
+      }
       for (const e of [0, 1] as const) if (s.blade[e] === null) {
         const led = e === 0 && (s.lead[0] !== 0 || s.lead[1] !== 0) && ln.length > 2
         const p = ln[e === 0 ? (led ? 1 : 0) : ln.length - 1], q = ln[e === 0 ? (led ? 2 : 1) : ln.length - 2]
@@ -131,7 +172,7 @@ export function readBlades(fits: CellFit[]): BladeRead {
       fit.set(u, fit.tools)
     })
   })
-  return { kind, straight, of: ends.length, ends, short, round }
+  return { kind, straight, of: ends.length, ends, short, round, apart }
 }
 
 /**

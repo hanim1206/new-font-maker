@@ -3,7 +3,7 @@
  * 그림 → 잉크 판 → 글자 칸 → (글자) → 사전 줄기 놓기 → 줄기 자리 · 붓 맞추기.
  */
 import type { Gray, Mask } from './image'
-import { binarize, blur, levels, resample } from './image'
+import { binarize, blobs, blur, levels, resample } from './image'
 import type { Cell } from './cells'
 import { cellsOf } from './cells'
 import type { Dict } from './dict'
@@ -32,7 +32,25 @@ export function prepare(g: Gray, long = 1600, sigma = 1.2): Prepared {
   x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(g.w - 1, x1 + pad); y1 = Math.min(g.h - 1, y1 + pad)
   const scale = long / Math.max(x1 - x0 + 1, y1 - y0 + 1)
   const big = blur(resample(g, x0, y0, x1 - x0 + 1, y1 - y0 + 1, scale), scale > 1 ? sigma : 0)
-  return { ref: binarize(big, levels(big).cut, invert), scale, ox: x0, oy: y0 }
+  const ref = binarize(big, levels(big).cut, invert)
+  // 외곽선에서 떨어져 있는 덩어리는 떨어진 채로 둔다: 원본에서 따로인 두 덩어리가 키우고 흐리는 사이 붙었으면(가는 틈) 그 틈을 다시 판다.
+  // 틈 = 원본에서는 잉크가 아닌데 여기서는 잉크이고, 3칸 안에 서로 다른 원본 덩어리 둘이 있는 칸 (하니무스 12-22: 선인장 ㅅ 두 획은 떨어져 있다)
+  const src = blobs(m0).labels
+  const at = (X: number, Y: number) => { const sx = Math.min(g.w - 1, Math.floor(X / scale) + x0), sy = Math.min(g.h - 1, Math.floor(Y / scale) + y0); return src[sy * g.w + sx] }
+  const cut: number[] = []
+  for (let Y = 0; Y < ref.h; Y++) for (let X = 0; X < ref.w; X++) {
+    if (!ref.d[Y * ref.w + X] || at(X, Y) > 0) continue
+    let a = 0, two = false
+    for (let dy = -3; dy <= 3 && !two; dy++) for (let dx = -3; dx <= 3; dx++) {
+      const xx = X + dx, yy = Y + dy
+      if (xx < 0 || yy < 0 || xx >= ref.w || yy >= ref.h) continue
+      const l = at(xx, yy)
+      if (l > 0) { if (!a) a = l; else if (l !== a) { two = true; break } }
+    }
+    if (two) cut.push(Y * ref.w + X)
+  }
+  for (const i of cut) ref.d[i] = 0
+  return { ref, scale, ox: x0, oy: y0 }
 }
 
 /** 붓 첫 어림: 세로로 긴 잉크의 가로 폭 = 붓 가로, 가로로 긴 잉크의 세로 폭 = 붓 세로(가운데값) */
@@ -149,7 +167,7 @@ export function analyzeText(g: Gray, dict: Dict, text: string, opt: { long?: num
     results.push({ cell: c, ch: chars[i], fit: best!.fit, log: best!.log, variant: best!.variant })
     return best!.fit
   })
-  if (opt.stop) return { prep, cells: results, tools, blade: { kind: '둥근 붓', straight: 0, of: 0, ends: [], short: 0, round: 0 }, log: [] }
+  if (opt.stop) return { prep, cells: results, tools, blade: { kind: '둥근 붓', straight: 0, of: 0, ends: [], short: 0, round: 0, apart: [] }, log: [] }
   for (let it = 0; it < 2; it++) {
     tools = tuneTools(cfits, tools, [6, 3, 1.5])
     cfits.forEach((fit, i) => { descend(fit, { groups: true, stems: true, bend: true, steps: [6, 3] }); results[i].log.push([`붓 ${it + 1}`, fit.iou()]) })
@@ -213,7 +231,10 @@ export function analyzeText(g: Gray, dict: Dict, text: string, opt: { long?: num
   }
   stage('길 흔들림', { stems: true, bend: true, bendAll: true, k: true, press: true, wig: true, lead: leadNames, steps: [2, 1, 0.5] })
   // 도구 읽기 · 끌: 맞춘 줄기의 열린 끝에서 끝선 각도를 그림에서 직접 읽는다. 끌이면 그 날 각도로 줄기를 다시 긋고 자리를 한 번 더 고른다
-  const blade = readBlades(ffits)
+  const blobAt = (x: number, y: number) => { const X = Math.round(x), Y = Math.round(y); return X < 0 || Y < 0 || X >= prep.ref.w || Y >= prep.ref.h ? 0 : labels[Y * prep.ref.w + X] }
+  const blade = readBlades(ffits, blobAt)
+  for (const n of blade.apart) say(n)
+  if (blade.kind !== '끌' && blade.apart.length) stage('떨어진 획 다시 맞추기', { stems: true, bend: true, bendAll: true, k: true, press: true, wig: true, lead: leadNames, steps: [2, 1, 0.5] })
   say(`도구 종류 ${blade.kind} · 곧게 잘린 끝 ${blade.straight} / 열린 끝 ${blade.of}`)
   if (blade.kind === '끌') {
     ffits.forEach((_, i) => results[i].log.push(['끌 날', ffits[i].iou()]))
