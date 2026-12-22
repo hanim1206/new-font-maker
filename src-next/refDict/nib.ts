@@ -15,6 +15,8 @@ export interface Nib {
   r: number
   /** 붓 기울기(라디안, 0 = 반듯) */
   ang: number
+  /** 타원 붓(고리용). 없으면 둥근 네모 */
+  ell?: boolean
 }
 
 /** 붓 자리 하나: 가운데 · 크기 배수 */
@@ -28,6 +30,13 @@ function nibOutline(nib: Nib, s: Stamp, k: number, out: number[]): void {
   const r = Math.max(0, Math.min(nib.r * s.m * k, hx, hy))
   const cx = hx - r, cy = hy - r
   const co = Math.cos(nib.ang), si = Math.sin(nib.ang)
+  if (nib.ell) {
+    for (let i = 0; i < 20; i++) {
+      const a = (i / 20) * 2 * Math.PI, px = hx * Math.cos(a), py = hy * Math.sin(a)
+      out.push(s.x + px * co - py * si, s.y + px * si + py * co)
+    }
+    return
+  }
   for (let q = 0; q < 4; q++) {
     const sx = q === 0 || q === 3 ? 1 : -1, sy = q < 2 ? 1 : -1
     const a0 = (q * Math.PI) / 2

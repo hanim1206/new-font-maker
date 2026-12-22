@@ -99,10 +99,14 @@ export function variantsOf(stems: FitStem[]): { name: string; stems: FitStem[] }
 }
 export interface Analysis { prep: Prepared; cells: CellResult[]; tools: Tools; log: string[] }
 
+/**
+ * text: 글자들. 한 칸에 후보가 여럿이면 `서|시|셔`처럼 적는다(칸 사이는 띄어쓰기) → 사전 줄기로 맞춰 보고 가장 잘 맞는 글자를 고른다.
+ */
 export function analyzeText(g: Gray, dict: Dict, text: string, opt: { long?: number; trace?: (s: string) => void; stop?: string } = {}): Analysis {
   const say = opt.trace ?? (() => {})
   const prep = prepare(g, opt.long)
-  const chars = [...text.replace(/\s/g, '')]
+  const alts = text.includes('|') ? text.trim().split(/\s+/).map((t) => t.split('|')) : [...text.replace(/\s/g, '')].map((c) => [c])
+  const chars = alts.map((a) => a[0])
   const { cells, labels } = cellsOf(prep.ref, chars.length)
   if (cells.length !== chars.length) throw new Error(`칸 ${cells.length}개 ≠ 글자 ${chars.length}자`)
   let tools: Tools = { nib: guessNib(prep.ref), dyn: { flare: 0.1, flareLen: 1, flareJoin: 0 }, kinds: {} }
@@ -113,9 +117,11 @@ export function analyzeText(g: Gray, dict: Dict, text: string, opt: { long?: num
   const results: CellResult[] = []
   // 1 거칠게: 자소 묶음 → 줄기
   const cfits = cells.map((c, i) => {
-    const placed = placeStems(dict, chars[i], c)
-    if (!placed) throw new Error(`사전에 없는 글자 ${chars[i]}`)
-    let best: { fit: CellFit; log: [string, number][]; variant: string } | null = null
+    let best: { fit: CellFit; log: [string, number][]; variant: string; ch: string } | null = null
+    for (const ch of alts[i]) {
+    const placed = placeStems(dict, ch, c)
+    if (!placed) { if (alts[i].length === 1) throw new Error(`사전에 없는 글자 ${ch}`); continue }
+    let mine: { fit: CellFit; log: [string, number][]; variant: string; ch: string } | null = null
     for (const v of variantsOf(placed)) {
       const fit = new CellFit(coarse[i].grid, coarse[i].d, v.stems, tools)
       const log: [string, number][] = [['놓기', fit.iou()]]
@@ -128,10 +134,16 @@ export function analyzeText(g: Gray, dict: Dict, text: string, opt: { long?: num
         descend(fit, { stems: true, bend: true, k: v.name !== '', steps: [12, 6, 3] })
         log.push(['줄기', fit.iou()])
       }
-      if (v.name && opt.stop !== 'groups') { if (!reseed(fit)) { say(`${chars[i]} 「${v.name}」: 남은 잉크에서 못 찾음`); continue } log.push(['꼭지 찾기', fit.iou()]) }
-      if (v.name) say(`${chars[i]} 다른 꼴 「${v.name}」 점수 ${fit.score().toFixed(0)} (사전 꼴 ${best?.fit.score().toFixed(0)})`)
-      if (!best || fit.score() < best.fit.score() * 0.97) best = { fit, log, variant: v.name }
+      if (v.name && opt.stop !== 'groups') { if (!reseed(fit)) { say(`${ch} 「${v.name}」: 남은 잉크에서 못 찾음`); continue } log.push(['꼭지 찾기', fit.iou()]) }
+      if (v.name) say(`${ch} 다른 꼴 「${v.name}」 점수 ${fit.score().toFixed(0)} (사전 꼴 ${mine?.fit.score().toFixed(0)})`)
+      if (!mine || fit.score() < mine.fit.score() * 0.97) mine = { fit, log, variant: v.name, ch }
     }
+    if (!mine) continue
+    const sc = pickScore(mine.fit)
+    if (alts[i].length > 1) say(`칸 ${i + 1} 후보 ${ch}: 점수 ${sc.toFixed(0)} (어긋남 ${mine.fit.err} · 일치 ${(mine.fit.iou() * 100).toFixed(1)}%)`)
+    if (!best || sc < pickScore(best.fit)) best = mine
+    }
+    chars[i] = best!.ch
     results.push({ cell: c, ch: chars[i], fit: best!.fit, log: best!.log, variant: best!.variant })
     return best!.fit
   })
@@ -152,6 +164,19 @@ export function analyzeText(g: Gray, dict: Dict, text: string, opt: { long?: num
   tools = tuneTools(ffits, tools, [2, 1, 0.5], { flare: true })
   stage('붓 하나', { stems: true, bend: true, bendAll: true, steps: [2, 1, 0.5] })
   ffits.forEach((fit, i) => { const n = reseed(fit); if (n) { say(`${chars[i]}: 다시 찾은 줄기 ${n}`); descend(fit, { stems: true, bend: true, k: true, steps: [2, 1] }); results[i].log.push(['다시 찾기', fit.iou()]) } })
+  // 고리: 둥근 네모 붓 ↔ 타원 붓, 나은 쪽
+  {
+    const rings = ffits.filter((f) => f.stems.some((s) => s.closed))
+    if (rings.length) {
+      const before = rings.reduce((a, f) => a + f.score(), 0)
+      const keep = rings.map((f) => f.stems)
+      const alt: Tools = { ...tools, ringEll: true }
+      rings.forEach((f) => { f.set(f.stems, alt); descend(f, { stems: true, k: true, steps: [3, 1.5, 0.75] }) })
+      const after = rings.reduce((a, f) => a + f.score(), 0)
+      say(`고리 붓: 둥근 네모 ${before.toFixed(0)} · 타원 ${after.toFixed(0)}`)
+      if (after < before) { tools = alt; ffits.forEach((f) => f.set(f.stems, tools)) } else rings.forEach((f, i) => f.set(keep[i], tools))
+    }
+  }
   const names = [...new Set(ffits.flatMap((f) => f.stems.map((s) => s.name)))]
   for (let it = 0; it < 2; it++) {
     tools = tuneTools(ffits, tools, [2, 1, 0.5], { flare: true, kinds: names })
@@ -159,7 +184,15 @@ export function analyzeText(g: Gray, dict: Dict, text: string, opt: { long?: num
   }
   stage('줄기별 세기', { stems: true, bend: true, bendAll: true, k: true, steps: [2, 1, 0.5] })
   stage('세기 변화', { stems: true, bend: true, bendAll: true, k: true, press: true, steps: [2, 1, 0.5] })
+  stage('길 흔들림', { stems: true, bend: true, bendAll: true, k: true, press: true, wig: true, steps: [2, 1, 0.5] })
   return { prep, cells: results, tools, log: [] }
+}
+
+/**
+ * 글자 고르기 점수 = 어긋난 칸 수. 겹침 · 노는 줄기 벌점을 넣어 보니 곁줄기 있는 글자(서 력 산)가 없는 글자(시 럭 신)에 졌다.
+ */
+export function pickScore(fit: CellFit): number {
+  return fit.err
 }
 
 export function totalIou(cells: CellResult[]): number {

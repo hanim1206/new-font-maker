@@ -9,19 +9,18 @@ import type { Dynamics, FitStem } from './model'
 import { centerline, cloneStem, resolve, stampsOf, valid } from './model'
 
 /** 도구: 붓 하나 + 눌림 + 줄기 종류마다 붓 배수(가로 · 세로) */
-export interface Tools { nib: Nib; dyn: Dynamics; kinds: Record<string, [number, number]> }
-export const cloneTools = (t: Tools): Tools => ({ nib: { ...t.nib }, dyn: { ...t.dyn }, kinds: Object.fromEntries(Object.entries(t.kinds).map(([k, v]) => [k, [v[0], v[1]]])) })
+export interface Tools { nib: Nib; dyn: Dynamics; kinds: Record<string, [number, number]>; /** 고리는 타원 붓으로 */ ringEll?: boolean }
+export const cloneTools = (t: Tools): Tools => ({ nib: { ...t.nib }, dyn: { ...t.dyn }, kinds: Object.fromEntries(Object.entries(t.kinds).map(([k, v]) => [k, [v[0], v[1]]])), ringEll: t.ringEll })
 /** 그 줄기 종류가 쓰는 붓 */
 export function nibFor(t: Tools, name: string): Nib {
-  const k = t.kinds[name]
-  if (!k) return t.nib
-  return { w: t.nib.w * k[0], h: t.nib.h * k[1], r: t.nib.r * Math.min(k[0], k[1]), ang: t.nib.ang }
+  const k = t.kinds[name] ?? [1, 1]
+  return { w: t.nib.w * k[0], h: t.nib.h * k[1], r: t.nib.r * Math.min(k[0], k[1]), ang: t.nib.ang, ell: t.ringEll && name === '둥근줄기' }
 }
 
 const key = (s: FitStem, t: Tools): string => {
   const r = (v: number) => Math.round(v * 200)
-  return [r(s.a[0]), r(s.a[1]), r(s.b[0]), r(s.b[1]), r(s.bend[0]), r(s.bend[1]), r(s.c[0]), r(s.c[1]), r(s.rx), r(s.ry), r(s.sq * 10), r(s.k * 10), r(s.flare[0] * 10), r(s.flare[1] * 10), s.press.map((v) => r(v * 10)).join('/'), s.rel.head, s.rel.tail,
-    r(t.nib.w), r(t.nib.h), r(t.nib.r), r(t.nib.ang * 50), r(t.dyn.flare * 10), r(t.dyn.flareLen * 10), r(t.dyn.flareJoin * 10), r((t.kinds[s.name]?.[0] ?? 1) * 10), r((t.kinds[s.name]?.[1] ?? 1) * 10)].join(',')
+  return [r(s.a[0]), r(s.a[1]), r(s.b[0]), r(s.b[1]), r(s.bend[0]), r(s.bend[1]), r(s.c[0]), r(s.c[1]), r(s.rx), r(s.ry), r(s.sq * 10), r(s.k * 10), r(s.flare[0] * 10), r(s.flare[1] * 10), s.press.map((v) => r(v * 10)).join('/'), s.wig.map(r).join('/'), r(s.soft * 10), s.rel.head, s.rel.tail,
+    r(t.nib.w), r(t.nib.h), r(t.nib.r), r(t.nib.ang * 50), r(t.dyn.flare * 10), r(t.dyn.flareLen * 10), r(t.dyn.flareJoin * 10), t.ringEll ? 1 : 0, r((t.kinds[s.name]?.[0] ?? 1) * 10), r((t.kinds[s.name]?.[1] ?? 1) * 10)].join(',')
 }
 
 const OVERLAP = 0.2
@@ -148,6 +147,8 @@ export interface Stage {
   k?: boolean
   /** 줄기마다 누르는 세기 변화(다섯 마디) */
   press?: boolean
+  /** 줄기마다 중심선 잔휨(세 마디) */
+  wig?: boolean
   steps: number[]
 }
 
@@ -185,6 +186,7 @@ function stemMoves(cell: CellFit, st: Stage): Move[] {
       moves.push((s, d) => { s[i].c[0] += d }, (s, d) => { s[i].c[1] += d })
       moves.push((s, d) => { s[i].rx = Math.max(1, s[i].rx + d) }, (s, d) => { s[i].ry = Math.max(1, s[i].ry + d) })
       moves.push((s, d) => { s[i].sq = Math.max(2, Math.min(12, s[i].sq + d * 0.4)) })
+      if (st.k) moves.push((s, d) => { s[i].soft = Math.max(-0.3, Math.min(0.5, s[i].soft + d * 0.02)) })
     } else {
       moves.push((s, d) => { s[i].a[0] += d; s[i].b[0] += d }, (s, d) => { s[i].a[1] += d; s[i].b[1] += d })
       moves.push((s, d) => { s[i].a[0] += d }, (s, d) => { s[i].a[1] += d }, (s, d) => { s[i].b[0] += d }, (s, d) => { s[i].b[1] += d })
@@ -192,6 +194,7 @@ function stemMoves(cell: CellFit, st: Stage): Move[] {
     }
     if (st.k) {
       moves.push((s, d) => { s[i].k = Math.max(0.3, Math.min(2.2, s[i].k * (1 + d * 0.02))) })
+      if (!s0.closed && st.wig) for (let q = 0; q < 3; q++) moves.push((s, d) => { s[i].wig[q] = Math.max(-40, Math.min(40, s[i].wig[q] + d / 2)) })
       if (!s0.closed && st.press) for (let q = 0; q < 5; q++) moves.push((s, d) => { s[i].press[q] = Math.max(0.3, Math.min(1.8, s[i].press[q] + d * 0.02)) })
     }
   })
@@ -291,7 +294,7 @@ export function reseed(cell: CellFit): number {
         const vertical = bh >= bw
         const trial = snapshot.map(cloneStem)
         const t = trial[si]
-        t.k = Math.max(0.15, Math.min(2.2, vertical ? bw / nib.w : bh / nib.h)); t.press = [1, 1, 1, 1, 1]; t.roam = 0; t.flare = [0, 0]; t.bend = [0, 0]; t.reseeded = true; t.parked = false; t.len0 = 0
+        t.k = Math.max(0.15, Math.min(2.2, vertical ? bw / nib.w : bh / nib.h)); t.press = [1, 1, 1, 1, 1]; t.wig = [0, 0, 0]; t.roam = 0; t.flare = [0, 0]; t.bend = [0, 0]; t.reseeded = true; t.parked = false; t.len0 = 0
         const cx = (bx0 + bx1) / 2, cy = (by0 + by1) / 2
         if (vertical) { const e = (nib.h * t.k) / 2; t.a = [cx, by0 + e]; t.b = [cx, Math.max(by0 + e, by1 + nib.h * 0.3)] }
         else { const e = (nib.w * t.k) / 2; t.a = [bx0 + e, cy]; t.b = [Math.max(bx0 + e, bx1 - e), cy] }

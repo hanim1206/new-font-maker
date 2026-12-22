@@ -5,7 +5,9 @@ import { gunzipSync } from 'node:zlib'
 import { grayOf } from '../../src-next/refDict/image'
 import { Dict } from '../../src-next/refDict/dict'
 import type { AvgFile } from '../../src-next/refDict/dict'
-import { analyzeText, totalIou } from '../../src-next/refDict/analyze'
+import { analyzeText, cellMask, guessNib, prepare, totalIou } from '../../src-next/refDict/analyze'
+import { cellsOf } from '../../src-next/refDict/cells'
+import { recognize } from '../../src-next/refDict/recognize'
 import { centerline } from '../../src-next/refDict/model'
 
 const [, , file, text, outDir] = process.argv
@@ -18,6 +20,15 @@ const dict = new Dict([base, rest])
 const buf = readFileSync(file)
 const w = buf.readUInt32LE(0), h = buf.readUInt32LE(4)
 const g = grayOf(w, h, new Uint8Array(buf.buffer, buf.byteOffset + 8, w * h), 1)
+if (process.env.RECOG) {
+  const prep = prepare(g)
+  const { cells, labels } = cellsOf(prep.ref)
+  const tools = { nib: guessNib(prep.ref), dyn: { flare: 0.1, flareLen: 1, flareJoin: 0 }, kinds: {} }
+  const t1 = Date.now()
+  for (const c of cells) console.log(recognize(dict, c, cellMask(prep.ref, labels, c, Math.round(tools.nib.w)), tools).map((x) => `${x.ch} ${(x.iou * 100).toFixed(1)}`).join('  '))
+  console.log(`${Date.now() - t1}ms`)
+  process.exit(0)
+}
 const t0 = Date.now()
 const a = analyzeText(g, dict, text, { trace: (s) => console.log(s), stop: process.env.STOP })
 const pct = (v: number) => (v * 100).toFixed(2)
@@ -48,3 +59,66 @@ for (const c of a.cells) {
   })
 }
 writeFileSync(`${outDir}/overlay.ppm`, Buffer.concat([Buffer.from(`P6 ${ref.w} ${ref.h} 255\n`), rgb]))
+
+import { blobsOf, grainMask } from '../../src-next/refDict/deco'
+const iouOf = (ms: Uint8Array[]) => { let both = 0, uni = 0; a.cells.forEach((c, k) => { const m = ms[k]; for (let i = 0; i < m.length; i++) { const r = c.fit.ref[i] > 0, o = m[i] > 0; if (r && o) both++; if (r || o) uni++ } }); return both / uni }
+for (const band of [2, 3, 4, 5, 6, 8]) {
+  const g1 = a.cells.map((c) => grainMask(c.fit, band))
+  const line = [`결 ±${band}칸 → ${pct(iouOf(g1))}`]
+  for (const area of [150, 80, 40]) {
+    let nd = 0
+    const g2 = a.cells.map((c, k) => { const ds = blobsOf(c.fit, g1[k], area); nd += ds.length; const m = g1[k].slice(); for (const d of ds) for (const i of d.pix) m[i] = d.sign > 0 ? 1 : 0; return m })
+    line.push(`장식(넓이 ≥ ${area}) ${nd}개 → ${pct(iouOf(g2))}`)
+  }
+  console.log(line.join(' · '))
+}
+
+// 보는 판 재료: plate.json(줄기 · 붓 · 숫자) + layers.bin(칸마다 비트: 1 원본 · 2 붓 · 4 결 · 8 결+장식 · 16 장식 더함 · 32 장식 뺌)
+import { nibFor } from '../../src-next/refDict/fit'
+import { stampsOf } from '../../src-next/refDict/model'
+import { strokeHulls } from '../../src-next/refDict/nib'
+import { jamoOfTag } from '../../src-next/refDict/dict'
+{
+  const BAND = Number(process.env.BAND ?? 3), AREA = Number(process.env.AREA ?? 80)
+  const lay = Buffer.alloc(ref.w * ref.h)
+  const r1 = (v: number) => Math.round(v * 10) / 10
+  let nDeco = 0
+  const sums = { ref: 0, b: [0, 0], g: [0, 0], d: [0, 0] }
+  const cellsOut = a.cells.map((c) => {
+    const f = c.fit, gr = f.grid, zf = Math.round(1 / gr.scale)
+    const brush = f.mask(), grain = grainMask(f, BAND)
+    const decos = blobsOf(f, grain, AREA)
+    const fin = grain.slice()
+    const dm = new Uint8Array(fin.length)
+    for (const d of decos) for (const i of d.pix) { fin[i] = d.sign > 0 ? 1 : 0; dm[i] = d.sign > 0 ? 16 : 32 }
+    nDeco += decos.length
+    const per = [[0, 0], [0, 0], [0, 0]]
+    for (let y = 0; y < gr.h; y++) for (let x = 0; x < gr.w; x++) {
+      const i = y * gr.w + x
+      const rr = f.ref[i] > 0
+      ;[brush, grain, fin].forEach((m, k) => { const o = m[i] > 0; if (rr && o) per[k][0]++; if (rr || o) per[k][1]++ })
+      const v = (rr ? 1 : 0) | (brush[i] ? 2 : 0) | (grain[i] ? 4 : 0) | (fin[i] ? 8 : 0) | dm[i]
+      if (!v) continue
+      for (let dy = 0; dy < zf; dy++) for (let dx = 0; dx < zf; dx++) { const X = x * zf + dx + gr.x0, Y = y * zf + dy + gr.y0; if (X >= 0 && Y >= 0 && X < ref.w && Y < ref.h) lay[Y * ref.w + X] |= v }
+    }
+    per.forEach((p, k) => { const t = [sums.b, sums.g, sums.d][k]; t[0] += p[0]; t[1] += p[1] })
+    return {
+      ch: c.ch, variant: c.variant, box: [c.cell.x0, c.cell.y0, c.cell.x1, c.cell.y1],
+      iou: per.map((p) => Math.round((p[0] / p[1]) * 10000) / 100),
+      stems: f.stems.map((s) => {
+        const nib = nibFor(f.tools, s.name)
+        return {
+          n: s.n, name: s.name, jamo: jamoOfTag(c.ch, s.tag), closed: s.closed, k: Math.round(s.k * 100) / 100,
+          nib: [r1(nib.w * s.k), r1(nib.h * s.k), nib.ell ? 1 : 0], press: s.press.map((v) => Math.round(v * 100) / 100),
+          line: centerline(s).map((p) => [Math.round(p[0]), Math.round(p[1])]),
+          hulls: strokeHulls(nib, stampsOf(s, f.tools.dyn, nib.w, nib.h), s.k, s.closed).map((h) => h.map((p) => [Math.round(p[0]), Math.round(p[1])])),
+        }
+      }),
+      decos: decos.map((d) => ({ sign: d.sign, area: d.area, at: [Math.round(d.at[0]), Math.round(d.at[1])], stem: f.stems[d.stem].name, jamo: jamoOfTag(c.ch, f.stems[d.stem].tag), part: d.part })),
+    }
+  })
+  const p2 = (t: number[]) => Math.round((t[0] / t[1]) * 10000) / 100
+  writeFileSync(`${outDir}/plate.json`, JSON.stringify({ w: ref.w, h: ref.h, band: BAND, area: AREA, tools: a.tools, total: [p2(sums.b), p2(sums.g), p2(sums.d)], nDeco, cells: cellsOut, ms: Date.now() - t0 }))
+  writeFileSync(`${outDir}/layers.bin`, lay)
+  console.log('판 재료', p2(sums.b), p2(sums.g), p2(sums.d), '장식', nDeco)
+}

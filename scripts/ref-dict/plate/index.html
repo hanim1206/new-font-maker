@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>사전 먼저 분석기 · 실험판</title>
+<meta name="claude:search" content="한글 레터링 그림 한 장을 줄기 사전대로 읽어 납작붓으로 다시 그린 결과를 단계별로 보는 실험판. 단계 단추와 글자 단추를 눌러 사전 줄기, 붓 자국, 결, 장식, 원본과의 겹침을 견준다. 밝은 바탕의 그림 한 장과 표로 이루어진 폰 화면.">
+<style>
+:root{--bg:#f3f4f6;--card:#fff;--ink:#14161a;--sub:#6b7280;--line:#e3e5ea;--blue:#2e6cf0;--red:#e23a3a;--green:#16a05a;--orange:#f09614}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;-webkit-user-select:none;user-select:none}
+main{max-width:860px;margin:0 auto;padding:14px 12px 40px}
+h1{font-size:18px;margin:4px 0 2px}
+.sub{color:var(--sub);font-size:13px}
+.card{background:var(--card);border-radius:14px;padding:12px;margin-top:12px}
+.card h2{font-size:14px;margin:0 0 8px}
+.bars{display:grid;gap:7px}
+.bar{display:grid;grid-template-columns:86px 1fr 58px;align-items:center;gap:8px;font-size:13px}
+.track{position:relative;height:14px;background:#eef0f4;border-radius:7px;overflow:hidden}
+.fill{position:absolute;left:0;top:0;bottom:0;background:var(--blue);border-radius:7px}
+.goal{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--red)}
+.bar b{text-align:right;font-variant-numeric:tabular-nums}
+.note{font-size:12px;color:var(--sub);margin-top:6px}
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:999px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer}
+.chip[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
+.fig{margin-top:10px;background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.fig svg{display:block;width:100%;height:auto;touch-action:pan-y}
+.legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--sub);min-height:20px;margin-top:8px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+table{width:100%;border-collapse:collapse;font-size:12px}
+.card{overflow-x:auto}
+th,td{padding:6px 3px;white-space:nowrap;border-bottom:1px solid var(--line);text-align:left;font-variant-numeric:tabular-nums}
+th{color:var(--sub);font-weight:500;font-size:12px}
+td i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}
+.kv{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;text-align:center}
+.kv div{background:#f6f7f9;border-radius:10px;padding:8px 2px}
+.kv b{display:block;font-size:17px}
+.kv span{font-size:11px;color:var(--sub)}
+mark{background:#fff1a8;padding:0 2px;border-radius:2px}
+</style>
+</head>
+<body>
+<main>
+<h1>사전 먼저 분석기 · 실험판</h1>
+<div class="sub">윤곽에서 도구(붓)를 먼저 읽고, 줄기 사전이 정한 줄기(수 · 이름 · 필순 · 이음)를 그 붓으로 그어 자리를 맞춘다.</div>
+
+<section class="card">
+  <h2>원본과 일치 <span class="sub">(빨간 선 = 목표 99.5%)</span></h2>
+  <div class="bars" id="bars"></div>
+  <div class="note" id="barNote"></div>
+</section>
+
+<section class="card">
+  <div class="chips" id="steps"></div>
+  <div class="chips" id="glyphs" style="margin-top:8px"></div>
+  <div class="fig"><svg id="svg" xmlns="http://www.w3.org/2000/svg"></svg></div>
+  <div class="legend" id="legend"></div>
+</section>
+
+<section class="card">
+  <h2>읽어 낸 붓 <span class="sub">(그림 긴 변을 1,600칸으로 봤을 때)</span></h2>
+  <div class="kv" id="nib"></div>
+  <div class="note" id="kinds"></div>
+</section>
+
+<section class="card">
+  <h2 id="stemTitle">줄기</h2>
+  <table id="stems"></table>
+</section>
+
+<section class="card">
+  <h2 id="decoTitle">장식</h2>
+  <table id="decos"></table>
+</section>
+
+<section class="card">
+  <h2>아직 안 된 것</h2>
+  <div class="sub">이 판은 그림 한 장을 미리 돌린 결과다(한 번에 약 2분). 그림 넣기는 아직 없다. 글자는 사람이 적어 줬다. 다른 그림 · 사파리는 확인하지 않았다.</div>
+</section>
+</main>
+<script src="plate.js"></script>
+</body>
+</html>
