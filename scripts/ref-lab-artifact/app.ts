@@ -18,13 +18,13 @@ const STAGES = [
   { name: '줄기', desc: '꺾임에서 가른 줄기 · 눈금 = 잰 두께' },
   { name: '기준선 · 초중종', desc: '글줄 선 · 음절 칸 · 기둥과 보 · 자소 색(어림)' },
   { name: '엔진 그림', desc: '줄기 값만으로 줄기 엔진이 다시 그림' },
-  { name: '겹침', desc: '원본과 엔진 그림을 포갬' },
+  { name: '견주기', desc: '누르고 있으면 원본, 떼면 엔진 그림' },
 ]
 const TAG_COLOR: Record<string, string> = { CH: '#1f5fe0', JU: '#e8730c', JO: '#1a9a55', '?': '#7a8291' }
 const TAG_NAME: Record<string, string> = { CH: '첫닿자', JU: '홀자', JO: '받침', '?': '안 가름' }
 const KIND_COLOR = { straight: '#1f5fe0', curved: '#a23bd6', ring: '#1a9a55' }
 
-const state: { res: Analysis | null; lay: Layout | null; stage: number; mode: 'mark' | 'tool' | 'trim' | 'grain' | 'full' | 'engine'; src: HTMLCanvasElement | null; ex: number } = { res: null, lay: null, stage: 7, mode: 'mark', src: null, ex: -1 }
+const state: { res: Analysis | null; lay: Layout | null; stage: number; mode: 'mark' | 'tool' | 'trim' | 'grain' | 'full' | 'engine'; src: HTMLCanvasElement | null; ex: number; hold: boolean } = { hold: false, res: null, lay: null, stage: 7, mode: 'mark', src: null, ex: -1 }
 
 function inkPath(ink: MultiPolygon, scale: number): Path2D {
   const p = new Path2D()
@@ -121,13 +121,8 @@ function drawStage(k: number, cv: HTMLCanvasElement, thumb = false) {
     }
   }
   else {
-    const diff = thumb || $<HTMLInputElement>('diff').checked
-    if (diff) maskImage(ctx, W, H, (i) => { const r = a.ref.d[i], o = ours.d[i]; return r && o ? [36, 39, 46, 255] : r ? [43, 127, 255, 255] : o ? [229, 72, 77, 255] : null })
-    else {
-      const mix = +$<HTMLInputElement>('mix').value / 100
-      ctx.globalAlpha = 1 - mix; drawGray(ctx, a, 1)
-      ctx.globalAlpha = mix; ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H); ctx.fillStyle = '#16191f'; ctx.fill(inkPath(ink, a.scale), 'evenodd'); ctx.globalAlpha = 1
-    }
+    if (thumb) maskImage(ctx, W, H, (i) => { const r = a.ref.d[i], o = ours.d[i]; return r && o ? [36, 39, 46, 255] : r ? [43, 127, 255, 255] : o ? [229, 72, 77, 255] : null })
+    else { ctx.fillStyle = '#16191f'; ctx.fill(inkPath(ink, a.scale), 'evenodd') }
   }
 }
 
@@ -137,7 +132,6 @@ function legend(k: number): string {
   if (k === 4) return it(KIND_COLOR.straight, '곧은 줄기') + it(KIND_COLOR.curved, '휜 줄기') + it(KIND_COLOR.ring, '고리') + '<span>○ 열린 끝 ● 붙은 끝</span>'
   if (k === 5) return it(TAG_COLOR.CH, '첫닿자') + it(TAG_COLOR.JU, '홀자') + it(TAG_COLOR.JO, '받침') + it(TAG_COLOR['?'], '안 가름') + it('#d6247a', '기둥 · 보 선')
   if (k === 6 && (state.mode === 'trim' || state.mode === 'mark')) return it('#2b7fff', state.mode === 'mark' ? '자국(더함)' : '덧줄기(더함)') + it('#e5484d', state.mode === 'mark' ? '자국(뺌)' : '깎는 줄기(뺌)')
-  if (k === 7) return it('#24272e', '맞음') + it('#2b7fff', '원본에만') + it('#e5484d', '엔진에만')
   return ''
 }
 
@@ -393,8 +387,15 @@ function init() {
   $('prev').addEventListener('click', () => setStage(state.stage - 1))
   $('next').addEventListener('click', () => setStage(state.stage + 1))
   addEventListener('keydown', (e) => { if ((e.target as HTMLElement).tagName === 'INPUT') return; if (e.key === 'ArrowLeft') setStage(state.stage - 1); if (e.key === 'ArrowRight') setStage(state.stage + 1) })
-  $('mix').addEventListener('input', () => { $<HTMLInputElement>('diff').checked = false; renderMain() })
-  $('diff').addEventListener('change', renderMain)
+  // 그림을 누르고 있는 동안은 원본, 떼면 엔진 그림
+  {
+    const cv = $<HTMLCanvasElement>('main')
+    const hold = (on: boolean) => { if (!state.res || state.hold === on) return; state.hold = on; if (on) stopMotion(); const c = cv.getContext('2d')!; if (on) { cv.width = state.res.ref.w; cv.height = state.res.ref.h; drawGray(c, state.res) } else renderMain() }
+    cv.addEventListener('pointerdown', () => hold(true))
+    for (const ev of ['pointerup', 'pointercancel', 'pointerleave'] as const) cv.addEventListener(ev, () => hold(false))
+    cv.addEventListener('contextmenu', (e) => e.preventDefault())
+    document.addEventListener('dragstart', (e) => e.preventDefault())
+  }
   const setMode = (m: 'mark' | 'tool' | 'trim' | 'grain' | 'full' | 'engine') => {
     state.mode = m
     for (const k of ['mark', 'tool', 'trim', 'full', 'engine'] as const) { $('mode-' + k).classList.toggle('on', m === k); $('mode-' + k).setAttribute('aria-pressed', String(m === k)) }

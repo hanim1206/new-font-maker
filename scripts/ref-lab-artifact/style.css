@@ -211,3 +211,10 @@ html.eink .play { background: #fff; color: #000; border: 2px solid #000; }
   .seg button { height: 34px; }
   .stagebox { height: 250px; }
 }
+
+/* 스크롤할 때 글자 · 그림이 끌려 나오거나 골라지지 않게 */
+body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+input[type=text] { -webkit-user-select: text; user-select: text; }
+img, canvas { -webkit-user-drag: none; user-drag: none; }
+#main { touch-action: pan-y; cursor: pointer; }
+.pop-card { -webkit-user-select: text; user-select: text; }
