@@ -180,3 +180,34 @@ html.eink .seg button.on { box-shadow: inset 0 0 0 2px #000; }
 html.eink .toolbox .cnt .row i { background: #000; } html.eink .toolbox .cnt .row.raw i { background: #888; }
 
 .bar .val small { display: block; font-size: 10px; font-weight: 500; color: var(--muted); line-height: 1; }
+
+.play { height: 30px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--blue); background: var(--blue); color: #fff; font-weight: 700; font-size: 13px; cursor: pointer; flex: 0 0 auto; }
+html.eink .play { background: #fff; color: #000; border: 2px solid #000; }
+#play-note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1 1 0; }
+#ctrl-motion { min-width: 0; max-width: 100%; flex: 1 1 100%; overflow: hidden; }
+
+/* 폰: 스크롤을 줄여 일치율과 그림이 첫 화면에 오게 */
+@media (max-width: 820px) {
+  .top h1 { font-size: 17px; white-space: nowrap; }
+  .top-note { display: none; }
+  .card { padding: 9px; }
+  .input { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 6px 8px; align-items: center; }
+  .pick { height: 40px; }
+  .pick-main { font-size: 14px; }
+  .pick-sub { display: none; }
+  .textrow { grid-template-columns: minmax(0, 1fr); }
+  .textrow label { display: none; }
+  .textrow input { height: 40px; }
+  .examples { grid-column: 1 / -1; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 1px; }
+  .examples::-webkit-scrollbar { display: none; }
+  .ex { flex: 0 0 76px; padding: 3px; }
+  .ex img { height: 26px; }
+  .ex span { font-size: 10.5px; }
+  .score { display: grid; gap: 6px; }
+  .bars { gap: 2px; }
+  .bar { font-size: 12px; grid-template-columns: 84px minmax(0, 1fr) 68px; }
+  .bar .val small { display: inline; margin-left: 4px; }
+  .big-num { font-size: 34px; line-height: 1; }
+  .seg button { height: 34px; }
+  .stagebox { height: 250px; }
+}

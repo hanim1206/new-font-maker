@@ -1,5 +1,6 @@
 // 폰트 레퍼런스 분석기 실험판 화면. 계산은 src-next/refLab(순수 계산) + 줄기 엔진(stemEngine/draw.ts)
 import { analyze } from '../../src-next/refLab/analyze'
+import { nibOutline, pressAt } from '../../src-next/refLab/tool'
 import type { Analysis } from '../../src-next/refLab/analyze'
 import { grayOf } from '../../src-next/refLab/image'
 import { layoutOf, traitsOf } from '../../src-next/refLab/layout'
@@ -140,7 +141,84 @@ function legend(k: number): string {
   return ''
 }
 
+let motionRaf = 0
+function stopMotion() {
+  if (motionRaf) { cancelAnimationFrame(motionRaf); motionRaf = 0 }
+  const b = document.getElementById('play'); if (b) b.textContent = '▶ 붓으로 쓰기'
+}
+/** 읽어 낸 붓 촉을 중심선 따라 밀어 획을 써 나가는 모습. 획 방향마다의 폭이 도구 두께와 같다. 끝 꼴 · 꺾임 다듬기는 다 쓴 뒤의 엔진 그림에서 보인다 */
+function playBrush() {
+  const a = state.res, lay = state.lay
+  if (!a) return
+  stopMotion()
+  const cv = $<HTMLCanvasElement>('main'), W = a.ref.w, H = a.ref.h
+  cv.width = W; cv.height = H
+  const ctx = cv.getContext('2d')!
+  const inkCv = document.createElement('canvas'); inkCv.width = W; inkCv.height = H
+  const ink = inkCv.getContext('2d')!
+  ink.fillStyle = '#16191f'
+  const font = { theta: a.tool.theta, rho: a.tool.rho, shape: a.tool.shape }
+  // 쓰는 차례: 글자 차례(왼쪽 → 오른쪽), 글자 안에서는 읽어 낸 차례. 줄기는 위에서 아래로, 가로는 왼쪽에서 오른쪽으로
+  const order: number[] = []
+  if (lay) for (const sy of lay.syllables) for (const id of sy.stems) if (!order.includes(id)) order.push(id)
+  for (const s of a.toolStems) if (!order.includes(s.id)) order.push(s.id)
+  const strokes = order.map((id) => {
+    const s = a.toolStems.find((x) => x.id === id), st = a.tool.per.get(id), o = a.stems.find((x) => x.id === id)
+    if (!s || !st || !o || s.pts.length < 2) return null
+    let pts = s.pts
+    const p0 = pts[0], p1 = pts[pts.length - 1]
+    const flip = !o.closed && (Math.abs(p1[1] - p0[1]) > Math.abs(p1[0] - p0[0]) ? p1[1] < p0[1] : p1[0] < p0[0])
+    if (flip) pts = [...pts].reverse()
+    const acc = [0]
+    for (let i = 1; i < pts.length; i++) acc.push(acc[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]))
+    return { pts, acc, tot: acc[acc.length - 1] || 1, st, nb: st.nib ?? font, flip }
+  }).filter((x): x is NonNullable<typeof x> => !!x)
+  const total = strokes.reduce((x, s) => x + s.tot, 0)
+  const speed = total / (60 * Math.max(4, Math.min(12, strokes.length * 0.35)))
+  let si = 0, pos = 0
+  $('play').textContent = '■ 멈춤'
+  const stamp = (c: CanvasRenderingContext2D, s: (typeof strokes)[number], d: number, fill: boolean) => {
+    let k = 0
+    while (k < s.pts.length - 2 && s.acc[k + 1] < d) k++
+    const f = Math.max(0, Math.min(1, (d - s.acc[k]) / (s.acc[k + 1] - s.acc[k] || 1)))
+    const x = s.pts[k][0] + (s.pts[k + 1][0] - s.pts[k][0]) * f, y = s.pts[k][1] + (s.pts[k + 1][1] - s.pts[k][1]) * f
+    const t = d / s.tot
+    const o = nibOutline(s.nb, a.tool.L * s.st.k * pressAt(s.st, s.flip ? 1 - t : t))
+    c.beginPath(); o.forEach(([px, py], i) => (i ? c.lineTo(x + px, y + py) : c.moveTo(x + px, y + py))); c.closePath()
+    if (fill) c.fill(); else c.stroke()
+  }
+  const frame = () => {
+    let left = speed
+    while (left > 0 && si < strokes.length) {
+      const s = strokes[si]
+      const step = Math.min(left, s.tot - pos)
+      for (let d = pos; d <= pos + step; d += 1.2) stamp(ink, s, d, true)
+      pos += step; left -= step
+      if (pos >= s.tot - 1e-6) { stamp(ink, s, s.tot, true); si++; pos = 0; break }
+    }
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H)
+    ghost(ctx, a, 232)
+    ctx.drawImage(inkCv, 0, 0)
+    if (si < strokes.length) {
+      const s = strokes[si]
+      // 앞으로 갈 길(중심선)과 지금 붓 촉
+      ctx.strokeStyle = '#e5484d'; ctx.lineWidth = Math.max(1.5, W / 700); ctx.setLineDash([6, 6])
+      ctx.beginPath(); s.pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke(); ctx.setLineDash([])
+      ctx.strokeStyle = '#2b7fff'; ctx.lineWidth = Math.max(2.5, W / 400); ctx.fillStyle = 'rgba(43,127,255,0.35)'
+      stamp(ctx, s, pos, true); stamp(ctx, s, pos, false)
+      $('play-note').textContent = `${si + 1} / ${strokes.length} 줄기 · 붓 ${s.nb.theta}° · 크기 ${s.st.k.toFixed(2)}배${s.st.nib ? ' · 제 붓' : ''}`
+      motionRaf = requestAnimationFrame(frame)
+    } else {
+      motionRaf = 0
+      $('play').textContent = '▶ 다시 쓰기'
+      $('play-note').textContent = '다 썼다 · 끝 꼴 · 꺾임 다듬은 그림은 「도구만」'
+    }
+  }
+  motionRaf = requestAnimationFrame(frame)
+}
+
 function renderMain() {
+  stopMotion()
   if (!state.res) return
   drawStage(state.stage, $<HTMLCanvasElement>('main'))
 }
@@ -164,6 +242,7 @@ function setStage(k: number) {
   $('stage-name').textContent = STAGES[state.stage].name
   $('stage-desc').textContent = STAGES[state.stage].desc
   $('ctrl-overlap').classList.toggle('show', state.stage === 7)
+  $('ctrl-motion').classList.toggle('show', state.stage === 6)
   $('legend').innerHTML = legend(state.stage)
   document.querySelectorAll('.thumb').forEach((t) => t.classList.toggle('on', (t as HTMLElement).dataset.k === String(state.stage)))
   const on = document.querySelector('.thumb.on')
@@ -321,6 +400,7 @@ function init() {
     for (const k of ['mark', 'tool', 'trim', 'full', 'engine'] as const) { $('mode-' + k).classList.toggle('on', m === k); $('mode-' + k).setAttribute('aria-pressed', String(m === k)) }
     if (state.res) { showNumbers(); renderThumbs(); setStage(state.stage) }
   }
+  $('play').addEventListener('click', () => { if (motionRaf) { stopMotion(); renderMain() } else playBrush() })
   $('mode-mark').addEventListener('click', () => setMode('mark'))
   $('mode-tool').addEventListener('click', () => setMode('tool'))
   $('mode-trim').addEventListener('click', () => setMode('trim'))

@@ -275,3 +275,24 @@ export function toolStems(bones: RefStem[], src: RefStem[], tool: Tool, dbg: { w
     return { ...s, pts: s.pts.map((q) => [q[0], q[1]] as Pt), widths, ends }
   })
 }
+
+/** 줄기 길이의 몫 t에서의 압력 배수 */
+export const pressAt = (st: StemTool, t: number) => press(st, t)
+
+/**
+ * 붓 촉의 테두리(px, 가운데가 원점). 이 꼴을 중심선 따라 밀면 획 방향마다의 폭이 도구 두께 식과 같아진다.
+ * size = 긴 변(= tool.L × 줄기 크기 배수 × 압력)
+ */
+export function nibOutline(nb: { theta: number; rho: number; shape: NibShape }, size: number, n = 48): Pt[] {
+  const q = nb.shape <= 1 ? 40 : nb.shape / (nb.shape - 1)
+  const a = dirOf(nb.theta), b: Pt = [-a[1], a[0]]
+  const out: Pt[] = []
+  for (let i = 0; i < n; i++) {
+    const an = (i / n) * Math.PI * 2, c = Math.cos(an), sn = Math.sin(an)
+    const r = 1 / Math.pow(Math.pow(Math.abs(c), q) + Math.pow(Math.abs(sn), q), 1 / q)
+    // 붓 각도 쪽이 긴 변: 그 방향으로 그으면 가늘고(짧은 변만큼), 수직으로 그으면 굵다
+    const x = r * c * (size / 2), y = r * sn * (size / 2) * nb.rho
+    out.push([a[0] * x + b[0] * y, a[1] * x + b[1] * y])
+  }
+  return out
+}
