@@ -45,6 +45,8 @@ export interface FitStem {
    * 납작붓 ㅅ 내림 = 찍고 → 오른쪽으로 살짝 → 내림(하니무스 12-22). [0, 0] = 바로 긋기
    */
   lead: Pt
+  /** 고리: 한 바퀴를 여덟으로 나눈 마디마다 붓 누르는 세기(오른쪽에서 시작해 아래로 돈다). 1 = 그대로 */
+  ring: number[]
   /** 고리: 비낀 자리(모서리)에서 붓을 덜 누르는 몫 */
   soft: number
   /** 사전 자리(자소 묶음을 옮기면 같이 옮겨짐)와 거기서 벗어나도 되는 거리. 줄기가 남의 자리를 차지하지 않게 */
@@ -83,12 +85,12 @@ export function valid(s: FitStem): boolean {
 
 export const stemMid = (s: FitStem): Pt => (s.closed ? s.c : [(s.a[0] + s.b[0]) / 2, (s.a[1] + s.b[1]) / 2])
 
-export const cloneStem = (s: FitStem): FitStem => ({ ...s, a: [s.a[0], s.a[1]], b: [s.b[0], s.b[1]], bend: [s.bend[0], s.bend[1]], lead: [s.lead[0], s.lead[1]], c: [s.c[0], s.c[1]], flare: [s.flare[0], s.flare[1]], press: s.press.slice(), wig: s.wig.slice(), home: [s.home[0], s.home[1]], g: [s.g[0], s.g[1]], rel: { ...s.rel } })
+export const cloneStem = (s: FitStem): FitStem => ({ ...s, a: [s.a[0], s.a[1]], b: [s.b[0], s.b[1]], bend: [s.bend[0], s.bend[1]], lead: [s.lead[0], s.lead[1]], ring: s.ring.slice(), c: [s.c[0], s.c[1]], flare: [s.flare[0], s.flare[1]], press: s.press.slice(), wig: s.wig.slice(), home: [s.home[0], s.home[1]], g: [s.g[0], s.g[1]], rel: { ...s.rel } })
 
 /** 사전 줄기 → 맞출 줄기. map = em 좌표를 그림 좌표로 옮기는 함수 */
 export function fitStemOf(d: DictStem, map: (p: Pt) => Pt): FitStem {
   const P = d.points.map(map)
-  const base: FitStem = { n: d.n, name: d.name, tag: d.tag, closed: d.closed, a: [0, 0], b: [0, 0], bend: [0, 0], c: [0, 0], rx: 0, ry: 0, sq: 2.6, k: 1, flare: [0, 0], press: [1, 1, 1, 1, 1], wig: [0, 0, 0], lead: [0, 0], soft: 0, home: [0, 0], roam: 0, rel: { ...d.rel }, straight: true, dir0: 0, len0: 0, g: [1, 1] }
+  const base: FitStem = { n: d.n, name: d.name, tag: d.tag, closed: d.closed, a: [0, 0], b: [0, 0], bend: [0, 0], c: [0, 0], rx: 0, ry: 0, sq: 2.6, k: 1, flare: [0, 0], press: [1, 1, 1, 1, 1], wig: [0, 0, 0], lead: [0, 0], ring: [1, 1, 1, 1, 1, 1, 1, 1], soft: 0, home: [0, 0], roam: 0, rel: { ...d.rel }, straight: true, dir0: 0, len0: 0, g: [1, 1] }
   if (d.closed) {
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity
     for (const [x, y] of P) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y }
@@ -214,7 +216,13 @@ export interface Dynamics {
 /** 붓 자리 줄: 중심선 표본에 누르는 세기 · 끝 눌림 배수를 얹는다. 눌림이 풀리는 거리 = flareLen × 그 줄기 두께 */
 export function stampsOf(s: FitStem, dyn: Dynamics, nibW: number, nibH: number): Stamp[] {
   const line = centerline(s)
-  if (s.closed) return line.map(([x, y], i) => ({ x, y, m: 1 - s.soft * Math.sin((2 * i / line.length) * 2 * Math.PI) ** 2 }))
+  if (s.closed) {
+    const R = s.ring.length
+    return line.map(([x, y], i) => {
+      const u = (i / line.length) * R, j = Math.floor(u) % R, f = (1 - Math.cos((u - Math.floor(u)) * Math.PI)) / 2
+      return { x, y, m: (1 - s.soft * Math.sin((2 * i / line.length) * 2 * Math.PI) ** 2) * (s.ring[j] + (s.ring[(j + 1) % R] - s.ring[j]) * f) }
+    })
+  }
   const arc = [0]
   for (let i = 1; i < line.length; i++) arc.push(arc[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]))
   const L = arc[arc.length - 1]

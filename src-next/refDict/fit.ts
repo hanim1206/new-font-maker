@@ -19,7 +19,7 @@ export function nibFor(t: Tools, name: string): Nib {
 
 const key = (s: FitStem, t: Tools): string => {
   const r = (v: number) => Math.round(v * 200)
-  return [r(s.a[0]), r(s.a[1]), r(s.b[0]), r(s.b[1]), r(s.bend[0]), r(s.bend[1]), r(s.c[0]), r(s.c[1]), r(s.rx), r(s.ry), r(s.sq * 10), r(s.k * 10), r(s.flare[0] * 10), r(s.flare[1] * 10), s.press.map((v) => r(v * 10)).join('/'), s.wig.map(r).join('/'), r(s.lead[0]), r(s.lead[1]), r(s.soft * 10), s.rel.head, s.rel.tail,
+  return [r(s.a[0]), r(s.a[1]), r(s.b[0]), r(s.b[1]), r(s.bend[0]), r(s.bend[1]), r(s.c[0]), r(s.c[1]), r(s.rx), r(s.ry), r(s.sq * 10), r(s.k * 10), r(s.flare[0] * 10), r(s.flare[1] * 10), s.press.map((v) => r(v * 10)).join('/'), s.wig.map(r).join('/'), r(s.lead[0]), r(s.lead[1]), s.ring.map((v) => r(v * 10)).join('/'), r(s.soft * 10), s.rel.head, s.rel.tail,
     r(t.nib.w), r(t.nib.h), r(t.nib.r), r(t.nib.ang * 50), r(t.dyn.flare * 10), r(t.dyn.flareLen * 10), r(t.dyn.flareJoin * 10), t.ringEll ? 1 : 0, r((t.kinds[s.name]?.[0] ?? 1) * 10), r((t.kinds[s.name]?.[1] ?? 1) * 10)].join(',')
 }
 
@@ -204,6 +204,9 @@ function stemMoves(cell: CellFit, st: Stage): Move[] {
     if (st.k) {
       moves.push((s, d) => { s[i].k = Math.max(0.3, Math.min(2.2, s[i].k * (1 + d * 0.02))) })
       if (!s0.closed && st.wig) for (let q = 0; q < 3; q++) moves.push((s, d) => { s[i].wig[q] = Math.max(-40, Math.min(40, s[i].wig[q] + d / 2)) })
+      if (s0.closed && st.press) for (let q = 0; q < 8; q++) moves.push((s, d) => { s[i].ring[q] = Math.max(0.5, Math.min(1.6, s[i].ring[q] + d * 0.02)) })
+      // 줄기마다 끝 눌림(머리 · 맺음)
+      if (!s0.closed && st.press) for (const q of [0, 1]) moves.push((s, d) => { s[i].flare[q] = Math.max(-0.4, Math.min(0.8, s[i].flare[q] + d * 0.02)) })
       if (!s0.closed && st.press) for (let q = 0; q < 5; q++) moves.push((s, d) => { s[i].press[q] = Math.max(0.3, Math.min(1.8, s[i].press[q] + d * 0.02)) })
     }
   })

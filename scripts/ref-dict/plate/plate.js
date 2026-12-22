@@ -112,8 +112,8 @@ function draw() {
   const item = (col, text) => { const sp = h('span'); const i = h('i'); i.style.background = col; sp.append(i, text); return sp }
   if (s.legend === 'ov') lg.replaceChildren(item('#ceced4', '맞음'), item('#e23a3a', '원본에만'), item('#2e6cf0', '붓 그림에만'))
   else if (s.legend === 'deco') lg.replaceChildren(item('#ceced4', '맞음'), item('#16a05a', '장식 더함'), item('#f09614', '장식 뺌'), item('#e23a3a', '남은 어긋남'))
-  else if (s.legend === 'stems') lg.replaceChildren(h('span', '번호 = 필순. 뼈대는 기준선만 둔다. 흰 점선 = 붓이 들어가는 길(찍고 옆으로 옮긴 뒤 긋기, 붓 쪽 값).'))
-  else if (s.legend === 'play') lg.replaceChildren(h('span', '사전 필순대로, 읽어 낸 붓 하나로 긋는다(결 · 장식 없이 붓만). 단추를 다시 누르면 처음부터.'))
+  else if (s.legend === 'stems') lg.replaceChildren(h('span', '번호 = 필순(첫닿자 → 홀자 → 받침, 자소 안은 줄기 사전 차례). 뼈대는 기준선만 둔다. 흰 점선 = 붓이 들어가는 길(찍고 옆으로 옮긴 뒤 긋기, 붓 쪽 값).'))
+  else if (s.legend === 'play') lg.replaceChildren(h('span', '첫닿자 → 홀자 → 받침, 자소 안은 줄기 사전 필순대로, 읽어 낸 붓 하나로 긋는다(결 · 장식 없이 붓만). 단추를 다시 누르면 처음부터.'))
   else if (s.legend === 'stems' && false) lg.replaceChildren()
   else if (s.legend === 'tool') lg.replaceChildren(h('span', `뼈대를 잡기 전에 윤곽의 굵기만으로 읽은 붓(${z0()}배로 키워 그림). 점선 = 글자 칸. 이 붓으로 사전 줄기를 그어 가며 자리를 맞춘다.`))
   else lg.replaceChildren()
@@ -137,6 +137,13 @@ function draw() {
 }
 
 fetch('plate.json').then((r) => r.json()).then((p) => {
+  // 필순: 첫닿자 → 홀자 → 받침, 자소 안은 줄기 사전 차례(n). 꾸러미는 첫닿자 · 받침 · 홀자 차례로 들어 있어 여기서 다시 세운다
+  for (const c of p.cells) c.stems.sort((a, b) => a.n - b.n)
+  // 고리는 꼭대기에서 시작해 왼쪽으로 돈다(붓글씨 ㅇ). 꾸러미는 오른쪽에서 시작해 아래로 도는 차례라 돌려 놓는다
+  for (const c of p.cells) for (const st of c.stems) if (st.closed) {
+    const turn = (arr, shift) => { const n = arr.length, s0 = Math.round((n * 3) / 4); return arr.map((_, j) => arr[(((s0 - j - shift) % n) + n) % n]) }
+    st.stamps = turn(st.stamps, 0); st.hulls = turn(st.hulls, 1); st.line = turn(st.line, 0)
+  }
   P = p
   const rows = [['붓만', p.total[0]], ['+ 결', p.total[1]], [`+ 장식 ${p.nDeco}개`, p.total[2]]]
   const lo = 90
