@@ -53,6 +53,10 @@ export interface FitStem {
   home: Pt
   roam: number
   rel: { head: number | null; tail: number | null }
+  /** 끌 날 각도(라디안, 그림 좌표): 머리 · 맺음. 그림의 끝선에서 읽는다. 한쪽만 읽혔으면 획 방향에 견준 각도를 그대로 쓴다. 없으면 붓(둥근 네모)으로 긋는다 */
+  blade?: [number | null, number | null]
+  /** 끌: 날 가운데가 멈춘 자리까지 머리 · 맺음을 획 방향으로 더 내민 길이(사전 줄기 끝에서) */
+  bladeExt?: [number, number]
   /** 사전에서 곧은 줄기였나(휨을 늦게 푼다) */
   straight: boolean
   /** 사전 방향(머리 → 맺음 각도). 맞추는 동안 이 방향에서 크게 못 벗어난다 */
@@ -215,6 +219,32 @@ export interface Dynamics {
 
 /** 붓 자리 줄: 중심선 표본에 누르는 세기 · 끝 눌림 배수를 얹는다. 눌림이 풀리는 거리 = flareLen × 그 줄기 두께 */
 export function stampsOf(s: FitStem, dyn: Dynamics, nibW: number, nibH: number): Stamp[] {
+  const st = stampsRaw(s, dyn).map((q) => ({ ...q }))
+  if (s.closed || !s.blade || (s.blade[0] === null && s.blade[1] === null) || st.length < 2) return st
+  if (s.bladeExt) {
+    const m = st.length
+    const ex = (i: number, j: number, d: number) => { const l = Math.hypot(st[i].x - st[j].x, st[i].y - st[j].y) || 1; st[i] = { ...st[i], x: st[i].x + ((st[i].x - st[j].x) / l) * d, y: st[i].y + ((st[i].y - st[j].y) / l) * d } }
+    if (s.bladeExt[0]) ex(0, 1, s.bladeExt[0])
+    if (s.bladeExt[1]) ex(m - 1, m - 2, s.bladeExt[1])
+  }
+  // 끌: 날 각도는 획 방향에 견준 각도로 머리에서 맺음까지 잇는다. 날 길이 = 그 자리 획 두께 / sin(견준 각도)
+  const n = st.length
+  const dir = (i: number) => { const a = st[Math.max(0, i - 1)], b = st[Math.min(n - 1, i + 1)]; return Math.atan2(b.y - a.y, b.x - a.x) }
+  const wrap = (d: number) => { d %= Math.PI; if (d > Math.PI / 2) d -= Math.PI; if (d <= -Math.PI / 2) d += Math.PI; return d }
+  const r0 = s.blade[0] !== null ? wrap(s.blade[0] - dir(0)) : null, r1 = s.blade[1] !== null ? wrap(s.blade[1] - dir(n - 1)) : null
+  const arc = [0]
+  for (let i = 1; i < n; i++) arc.push(arc[i - 1] + Math.hypot(st[i].x - st[i - 1].x, st[i].y - st[i - 1].y))
+  const L = arc[n - 1] || 1
+  return st.map((q, i) => {
+    const d = dir(i)
+    let r: number
+    if (r0 !== null && r1 !== null) { let dd = r1 - r0; if (dd > Math.PI / 2) dd -= Math.PI; if (dd < -Math.PI / 2) dd += Math.PI; r = r0 + dd * (arc[i] / L) } else r = (r0 ?? r1) as number
+    const W = Math.abs(nibW * Math.sin(d)) + Math.abs(nibH * Math.cos(d))
+    return { ...q, blade: [d + r, W / Math.max(0.35, Math.abs(Math.sin(r)))] as [number, number] }
+  })
+}
+
+function stampsRaw(s: FitStem, dyn: Dynamics): Stamp[] {
   const line = centerline(s)
   if (s.closed) {
     const R = s.ring.length
@@ -228,7 +258,6 @@ export function stampsOf(s: FitStem, dyn: Dynamics, nibW: number, nibH: number):
   const L = arc[arc.length - 1]
   const fh = (s.rel.head === null ? dyn.flare : dyn.flareJoin) + s.flare[0]
   const ft = (s.rel.tail === null ? dyn.flare : dyn.flareJoin) + s.flare[1]
-  void nibW; void nibH
   const d = Math.min(1, dyn.flareLen) * L / 2
   const flat = s.press.every((v) => v === s.press[0])
   const press = (v: number) => {

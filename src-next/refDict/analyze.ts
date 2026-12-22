@@ -13,6 +13,8 @@ import type { FitStem } from './model'
 import { cloneStem, fitStemOf } from './model'
 import type { Stage, Tools } from './fit'
 import { CellFit, descend, reseed, scanGroups, tuneTools } from './fit'
+import { readBlades } from './blade'
+import type { BladeRead } from './blade'
 
 export interface Prepared { ref: Mask; scale: number; ox: number; oy: number }
 
@@ -97,7 +99,7 @@ export function variantsOf(stems: FitStem[]): { name: string; stems: FitStem[] }
   out.push({ name: '꼭지 다시 찾기', stems: alt })
   return out
 }
-export interface Analysis { prep: Prepared; cells: CellResult[]; tools: Tools; log: string[] }
+export interface Analysis { prep: Prepared; cells: CellResult[]; tools: Tools; blade: BladeRead; log: string[] }
 
 /**
  * text: 글자들. 한 칸에 후보가 여럿이면 `서|시|셔`처럼 적는다(칸 사이는 띄어쓰기) → 사전 줄기로 맞춰 보고 가장 잘 맞는 글자를 고른다.
@@ -147,7 +149,7 @@ export function analyzeText(g: Gray, dict: Dict, text: string, opt: { long?: num
     results.push({ cell: c, ch: chars[i], fit: best!.fit, log: best!.log, variant: best!.variant })
     return best!.fit
   })
-  if (opt.stop) return { prep, cells: results, tools, log: [] }
+  if (opt.stop) return { prep, cells: results, tools, blade: { kind: '둥근 붓', straight: 0, of: 0, ends: [] }, log: [] }
   for (let it = 0; it < 2; it++) {
     tools = tuneTools(cfits, tools, [6, 3, 1.5])
     cfits.forEach((fit, i) => { descend(fit, { groups: true, stems: true, bend: true, steps: [6, 3] }); results[i].log.push([`붓 ${it + 1}`, fit.iou()]) })
@@ -210,7 +212,14 @@ export function analyzeText(g: Gray, dict: Dict, text: string, opt: { long?: num
     })
   }
   stage('길 흔들림', { stems: true, bend: true, bendAll: true, k: true, press: true, wig: true, lead: leadNames, steps: [2, 1, 0.5] })
-  return { prep, cells: results, tools, log: [] }
+  // 도구 읽기 · 끌: 맞춘 줄기의 열린 끝에서 끝선 각도를 그림에서 직접 읽는다. 끌이면 그 날 각도로 줄기를 다시 긋고 자리를 한 번 더 고른다
+  const blade = readBlades(ffits)
+  say(`도구 종류 ${blade.kind} · 곧게 잘린 끝 ${blade.straight} / 열린 끝 ${blade.of}`)
+  if (blade.kind === '끌') {
+    ffits.forEach((_, i) => results[i].log.push(['끌 날', ffits[i].iou()]))
+    stage('끌 날 뒤 고르기', { stems: true, bend: true, bendAll: true, k: true, press: true, wig: true, lead: leadNames, steps: [2, 1, 0.5] })
+  }
+  return { prep, cells: results, tools, blade, log: [] }
 }
 
 /**

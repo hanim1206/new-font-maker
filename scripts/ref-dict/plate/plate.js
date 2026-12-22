@@ -46,8 +46,12 @@ function play(svg, cells) {
   svg.append(done, cur, nib)
   let k = 0, t0 = performance.now(), doneD = ''
   const corners = (x, y, w, hh) => [[x - w / 2, y - hh / 2], [x + w / 2, y - hh / 2], [x + w / 2, y + hh / 2], [x - w / 2, y + hh / 2]]
+  // 끌: 붓 자리에 날 각도 · 날 길이가 있으면 얇은 날을 놓는다
+  const bladeAt = (x, y, ang, len, t) => { const c = Math.cos(ang) * len / 2, s2 = Math.sin(ang) * len / 2, nx = -Math.sin(ang) * t, ny = Math.cos(ang) * t; return [[x + c + nx, y + s2 + ny], [x + c - nx, y + s2 - ny], [x - c - nx, y - s2 - ny], [x - c + nx, y - s2 + ny]] }
+  const bladeEl = el('polygon', { fill: '#2e6cf0', stroke: '#fff', 'stroke-width': 2, opacity: 0 })
+  svg.append(bladeEl)
   const tick = (now) => {
-    if (k >= seq.length) { nib.setAttribute('opacity', 0); return }
+    if (k >= seq.length) { nib.setAttribute('opacity', 0); bladeEl.setAttribute('opacity', 0); return }
     const q = seq[k], st = q.st, n = st.stamps.length
     const dist = Math.max(0, ((now - t0) / 1000) * SPEED)
     if (dist >= q.total) {
@@ -58,7 +62,14 @@ function play(svg, cells) {
     while (i < q.len.length - 1 && q.len[i] < dist) i++
     const a = st.stamps[i], b = st.stamps[(i + 1) % n], l0 = i ? q.len[i - 1] : 0, f = (dist - l0) / Math.max(1e-6, q.len[i] - l0)
     const x = a[0] + (b[0] - a[0]) * f, y = a[1] + (b[1] - a[1]) * f, m = a[2] + (b[2] - a[2]) * f
-    const part = hullOf(corners(a[0], a[1], q.w * a[2], q.hh * a[2]).concat(corners(x, y, q.w * m, q.hh * m)))
+    const isBlade = a.length > 3 && b.length > 3
+    let dA = isBlade ? b[3] - a[3] : 0
+    while (dA > Math.PI / 2) dA -= Math.PI
+    while (dA < -Math.PI / 2) dA += Math.PI
+    const ang = isBlade ? a[3] + dA * f : 0, bl = isBlade ? (a[4] + (b[4] - a[4]) * f) * m : 0
+    const part = isBlade ? hullOf(bladeAt(a[0], a[1], a[3], a[4] * a[2], 0.6).concat(bladeAt(x, y, ang, bl, 0.6))) : hullOf(corners(a[0], a[1], q.w * a[2], q.hh * a[2]).concat(corners(x, y, q.w * m, q.hh * m)))
+    bladeEl.setAttribute('opacity', isBlade ? 1 : 0); nib.setAttribute('opacity', isBlade ? 0 : 1)
+    if (isBlade) bladeEl.setAttribute('points', bladeAt(x, y, ang, bl, 4).map((p) => p.join(',')).join(' '))
     cur.setAttribute('d', dOf(st.hulls.slice(0, i)) + dOf([part]))
     const w = q.w * m, hh = q.hh * m
     for (const [key, v] of [['x', x - w / 2], ['y', y - hh / 2], ['width', w], ['height', hh], ['rx', st.nib[2] ? Math.min(w, hh) / 2 : P.tools.nib.r * m]]) nib.setAttribute(key, v)
@@ -97,11 +108,20 @@ function draw() {
       svg.append(el('text', { x: a[0], y: a[1] + fs * 0.34, 'text-anchor': 'middle', 'font-size': fs, 'font-weight': 700, fill: col }, String(i + 1)))
     }
   })
+  if (s.tool && P.blade) {
+    // 잰 끝 단면: 파랑 = 곧게 잘린 끝(선 = 읽은 날 각도), 주황 = 곧지 않은 끝
+    for (const e of P.blade.ends) {
+      if (glyph >= 0 && P.cells[glyph].ch !== e.ch) continue
+      const th = (e.deg * Math.PI) / 180, dx = Math.cos(th) * 46, dy = -Math.sin(th) * 46
+      if (e.straight) svg.append(el('path', { d: `M${e.at[0] - dx} ${e.at[1] - dy}L${e.at[0] + dx} ${e.at[1] + dy}`, stroke: '#1f5fe0', 'stroke-width': 7, 'stroke-linecap': 'butt', fill: 'none' }))
+      svg.append(el('circle', { cx: e.at[0], cy: e.at[1], r: 9, fill: e.straight ? '#fff' : '#e8730c', stroke: e.straight ? '#1f5fe0' : '#fff', 'stroke-width': 3 }))
+    }
+  }
   if (s.tool) {
     // 뼈대를 잡기 전에 윤곽의 굵기에서 읽은 붓(가로로 긴 잉크의 세로 폭 · 세로로 긴 잉크의 가로 폭의 가운데값)
     const n = P.nib0, z = glyph < 0 ? 2.2 : 1.2, cx = vb[0] + vb[2] / 2, cy = vb[1] + vb[3] / 2
-    svg.append(el('rect', { x: cx - (n.w * z) / 2, y: cy - (n.h * z) / 2, width: n.w * z, height: n.h * z, rx: n.r * z, fill: '#2e6cf0', 'fill-opacity': 0.85, stroke: '#fff', 'stroke-width': 4 }))
-    svg.append(el('text', { x: cx, y: cy + (n.h * z) / 2 + 46, 'text-anchor': 'middle', 'font-size': 34, 'font-weight': 700, fill: '#2e6cf0', stroke: '#fff', 'stroke-width': 6, 'paint-order': 'stroke' }, `납작붓 가로 ${n.w} · 세로 ${n.h} · 굴림 ${n.r}`))
+    svg.append(el('rect', { x: cx - (n.w * z) / 2, y: cy - (n.h * z) / 2, width: n.w * z, height: n.h * z, rx: P.blade && P.blade.kind === '끌' ? 0 : n.r * z, fill: '#2e6cf0', 'fill-opacity': 0.85, stroke: '#fff', 'stroke-width': 4 }))
+    svg.append(el('text', { x: cx, y: cy + (n.h * z) / 2 + 46, 'text-anchor': 'middle', 'font-size': 34, 'font-weight': 700, fill: '#2e6cf0', stroke: '#fff', 'stroke-width': 6, 'paint-order': 'stroke' }, P.blade && P.blade.kind === '끌' ? `끌 · 세로줄기 굵기 ${n.w} · 가로줄기 굵기 ${n.h} · 날 각도는 끝마다` : `둥근 붓 가로 ${n.w} · 세로 ${n.h} · 굴림 ${n.r}`))
     for (const c of cells) { const b = c.box; svg.append(el('rect', { x: b[0], y: b[1], width: b[2] - b[0], height: b[3] - b[1], fill: 'none', stroke: '#9aa1ad', 'stroke-width': 2, 'stroke-dasharray': '10 8' })) }
   }
   if (s.marks) for (const c of cells) for (const d of c.decos) svg.append(el('circle', { cx: d.at[0], cy: d.at[1], r: Math.max(26, Math.sqrt(d.area) * 2.2), fill: 'none', stroke: d.sign > 0 ? '#16a05a' : '#f09614', 'stroke-width': 4 }))
@@ -115,7 +135,7 @@ function draw() {
   else if (s.legend === 'stems') lg.replaceChildren(h('span', '번호 = 필순(첫닿자 → 홀자 → 받침, 자소 안은 줄기 사전 차례). 뼈대는 기준선만 둔다. 흰 점선 = 붓이 들어가는 길(찍고 옆으로 옮긴 뒤 긋기, 붓 쪽 값).'))
   else if (s.legend === 'play') lg.replaceChildren(h('span', '첫닿자 → 홀자 → 받침, 자소 안은 줄기 사전 필순대로, 읽어 낸 붓 하나로 긋는다(결 · 장식 없이 붓만). 단추를 다시 누르면 처음부터.'))
   else if (s.legend === 'stems' && false) lg.replaceChildren()
-  else if (s.legend === 'tool') lg.replaceChildren(h('span', `뼈대를 잡기 전에 윤곽의 굵기만으로 읽은 붓(${z0()}배로 키워 그림). 점선 = 글자 칸. 이 붓으로 사전 줄기를 그어 가며 자리를 맞춘다.`))
+  else if (s.legend === 'tool') lg.replaceChildren(h('span', (P.blade ? `도구 종류 = ${P.blade.kind}: 열린 끝 ${P.blade.of}곳의 단면(끝선)을 재니 ${P.blade.straight}곳이 곧게 잘려 있다(절반 넘으면 끌). 파란 선 = 그 끝에서 읽은 날 각도, 주황 점 = 곧지 않은 끝. ` : '') + `굵기는 윤곽에서 먼저 읽는다(붓 그림은 ${z0()}배). 점선 = 글자 칸.`))
   else lg.replaceChildren()
 
   document.getElementById('stemTitle').textContent = glyph < 0 ? '줄기 (글자를 고르면 그 글자만)' : `「${P.cells[glyph].ch}」 줄기 ${P.cells[glyph].stems.length}개` + (P.cells[glyph].variant ? ` · 다른 꼴: ${P.cells[glyph].variant}` : '')
@@ -155,6 +175,6 @@ fetch('plate.json').then((r) => r.json()).then((p) => {
   document.getElementById('barNote').textContent = `막대는 90%에서 시작. 결 = 붓 윤곽 ±${p.band}칸(원본 그림 한 칸쯤) 안에서 가장자리 맞춤.`
   const n = p.tools.nib
   document.getElementById('nib').replaceChildren(...[['가로', n.w], ['세로', n.h], ['모서리 굴림', n.r], ['각도°', n.ang]].map(([k, v]) => { const d = h('div'); d.append(h('b', String(v)), h('span', k)); return d }))
-  document.getElementById('kinds').textContent = `뼈대 전 첫 읽기 ${p.nib0.w} × ${p.nib0.h} · 굴림 ${p.nib0.r} → 줄기를 맞춘 뒤 위 값. ` + '줄기 종류별 붓 배수(가로 · 세로): ' + Object.entries(p.tools.kinds).map(([k, v]) => `${k} ${v[0].toFixed(2)} · ${v[1].toFixed(2)}`).join(' / ') + (p.tools.ringEll ? ' / 고리는 둥근 붓' : '')
+  document.getElementById('kinds').textContent = (p.blade ? `도구 종류: ${p.blade.kind}(곧게 잘린 끝 ${p.blade.straight} / 열린 끝 ${p.blade.of}, 날 각도는 끝마다 읽음). ` : '') + `뼈대 전 첫 읽기 ${p.nib0.w} × ${p.nib0.h} · 굴림 ${p.nib0.r} → 줄기를 맞춘 뒤 위 값. ` + '줄기 종류별 붓 배수(가로 · 세로): ' + Object.entries(p.tools.kinds).map(([k, v]) => `${k} ${v[0].toFixed(2)} · ${v[1].toFixed(2)}`).join(' / ') + (p.tools.ringEll ? ' / 고리는 둥근 붓' : '')
   draw()
 })
