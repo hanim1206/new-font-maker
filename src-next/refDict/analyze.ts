@@ -217,7 +217,7 @@ export function analyzeText(g: Gray, dict: Dict, text: string, opt: { long?: num
   say(`도구 종류 ${blade.kind} · 곧게 잘린 끝 ${blade.straight} / 열린 끝 ${blade.of}`)
   if (blade.kind === '끌') {
     ffits.forEach((_, i) => results[i].log.push(['끌 날', ffits[i].iou()]))
-    stage('끌 날 뒤 고르기', { stems: true, bend: true, bendAll: true, k: true, press: true, steps: [4, 2, 1, 0.5] })
+    stage('곡선으로 긋기', { stems: true, bend: true, bendAll: true, k: true, press: true, wig: true, turn: true, steps: [8, 4, 2, 1, 0.5] })
     // 그림의 획 따라가기: 사전의 획 나눔을 고집하지 않는다
     ffits.forEach((fit, i) => { const notes = followStrokes(fit); for (const n of notes) say(`${results[i].ch}: ${n}`); results[i].log.push(['그림의 획 따라가기', fit.iou()]) })
   }

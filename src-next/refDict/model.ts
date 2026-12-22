@@ -59,6 +59,12 @@ export interface FitStem {
   bladeExt?: [number, number]
   /** 그림의 획을 따라 사전과 다르게 그은 획: 무엇이 다른지(예: 「사전 두 획 → 한 획」). 그 서체만의 획 버릇 */
   own?: string
+  /** 끌 돌리기: 머리 · 허리 · 맺음에서 날을 더 돌린 각도(라디안). 날 길이는 그대로 두고 굵기를 날 각도로 만든다(하니무스 12-22) */
+  turn?: [number, number, number]
+  /** 끌 날 길이(고정). 있으면 획 굵기 = 날 길이 × sin(날과 획 방향 사이 각도) */
+  bladeLen?: number
+  /** 곡선으로 긋기: 사전의 방향 · 길이 · 곧음 · 자리에 묶지 않고 그림을 따라간다(개성 서체, 하니무스 12-22) */
+  free?: boolean
   /** 사전에서 곧은 줄기였나(휨을 늦게 푼다) */
   straight: boolean
   /** 사전 방향(머리 → 맺음 각도). 맞추는 동안 이 방향에서 크게 못 벗어난다 */
@@ -76,6 +82,7 @@ export interface FitStem {
 /** 사전이 정한 꼴을 지키나: 방향은 사전에서 곧은 줄기 20도 · 휜 줄기 35도 안, 휨은 길이의 6% · 40% 안 */
 export function valid(s: FitStem): boolean {
   if (s.g[0] < 0.33 || s.g[0] > 2.5 || s.g[1] < 0.33 || s.g[1] > 2.5) return false
+  if (s.free && !s.closed) return Math.hypot(s.bend[0], s.bend[1]) <= 0.6 * Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]) + 0.5
   if (s.roam > 0) { const m = stemMid(s); if (Math.hypot(m[0] - s.home[0], m[1] - s.home[1]) > s.roam) return false }
   if (s.closed) return s.rx > 2 && s.ry > 2
   const dx = s.b[0] - s.a[0], dy = s.b[1] - s.a[1]
@@ -246,9 +253,11 @@ export function stampsOf(s: FitStem, dyn: Dynamics, nibW: number, nibH: number):
     const W = Math.abs(nibW * Math.sin(d)) + Math.abs(nibH * Math.cos(d))
     let r: number
     // 두 끝의 날 각도가 같으면(한쪽만 읽힘) 펜 각도를 그대로 둔 채 긋는다
-    if (s.blade![0] !== null && s.blade![0] === s.blade![1]) { const rr = wrap((s.blade![0] as number) - d); return { ...q, blade: [s.blade![0] as number, W / Math.max(0.35, Math.abs(Math.sin(rr)))] as [number, number] } }
+    const f = arc[i] / L, tn = s.turn ? (f < 0.5 ? s.turn[0] + (s.turn[1] - s.turn[0]) * f * 2 : s.turn[1] + (s.turn[2] - s.turn[1]) * (f - 0.5) * 2) : 0
+    const len = (rr: number) => s.bladeLen ?? W / Math.max(0.35, Math.abs(Math.sin(rr)))
+    if (s.blade![0] !== null && s.blade![0] === s.blade![1]) { const rr = wrap((s.blade![0] as number) + tn - d); return { ...q, blade: [d + rr, len(rr)] as [number, number] } }
     if (r0 !== null && r1 !== null) { let dd = r1 - r0; if (dd > Math.PI / 2) dd -= Math.PI; if (dd < -Math.PI / 2) dd += Math.PI; r = r0 + dd * (arc[i] / L) } else r = (r0 ?? r1) as number
-    return { ...q, blade: [d + r, W / Math.max(0.35, Math.abs(Math.sin(r)))] as [number, number] }
+    return { ...q, blade: [d + r + tn, len(r + tn)] as [number, number] }
   })
 }
 

@@ -122,7 +122,7 @@ function draw() {
     const n = P.nib0, z = glyph < 0 ? 2.2 : 1.2, cx = vb[0] + vb[2] / 2, cy = vb[1] + vb[3] / 2
     const chisel = P.blade && P.blade.kind === '끌', bh = chisel ? 12 : n.h * z
     svg.append(el('rect', { x: cx - (n.w * z) / 2, y: cy - bh / 2, width: n.w * z, height: bh, rx: chisel ? 0 : n.r * z, fill: '#2e6cf0', 'fill-opacity': 0.85, stroke: '#fff', 'stroke-width': 4 }))
-    svg.append(el('text', { x: cx, y: cy + (n.h * z) / 2 + 46, 'text-anchor': 'middle', 'font-size': 34, 'font-weight': 700, fill: '#2e6cf0', stroke: '#fff', 'stroke-width': 6, 'paint-order': 'stroke' }, chisel ? `끌(납작한 날) · 날 길이 ${n.w} · 귀 각짐 · 날 각도는 획마다` : `${P.blade ? P.blade.kind : '붓'} 가로 ${n.w} · 세로 ${n.h} · 귀 굴림 ${P.blade && P.blade.round ? '약 ' + P.blade.round : n.r}`))
+    svg.append(el('text', { x: cx, y: cy + (n.h * z) / 2 + 46, 'text-anchor': 'middle', 'font-size': 34, 'font-weight': 700, fill: '#2e6cf0', stroke: '#fff', 'stroke-width': 6, 'paint-order': 'stroke' }, chisel ? `끌(납작한 날) · 날 길이 ${Math.max(n.w, n.h)} 고정 · 굵기는 날을 돌려 만듦` : `${P.blade ? P.blade.kind : '붓'} 가로 ${n.w} · 세로 ${n.h} · 귀 굴림 ${P.blade && P.blade.round ? '약 ' + P.blade.round : n.r}`))
     for (const c of cells) { const b = c.box; svg.append(el('rect', { x: b[0], y: b[1], width: b[2] - b[0], height: b[3] - b[1], fill: 'none', stroke: '#9aa1ad', 'stroke-width': 2, 'stroke-dasharray': '10 8' })) }
   }
   if (s.marks) for (const c of cells) for (const d of c.decos) svg.append(el('circle', { cx: d.at[0], cy: d.at[1], r: Math.max(26, Math.sqrt(d.area) * 2.2), fill: 'none', stroke: d.sign > 0 ? '#16a05a' : '#f09614', 'stroke-width': 4 }))

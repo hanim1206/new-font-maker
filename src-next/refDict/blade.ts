@@ -4,7 +4,7 @@
  * 아니면 둥근 붓(모서리 굴림 r). 끌이면 줄기를 날로 긋고, 줄기 끝(뼈대 끝)은 날 가운데가 멈춘 자리로 옮긴다.
  */
 import { CellFit, nibFor, descend } from './fit'
-import { centerline, cloneStem } from './model'
+import { centerline, cloneStem, valid } from './model'
 import type { FitStem } from './model'
 
 export interface EndRead { cell: number; stem: number; end: 0 | 1; name: string; /** 끝선이 곧은가 */ straight: boolean; /** 날 각도(라디안, 그림 좌표) */ ang: number; /** 가로에서 잰 각도(°, 0~180, 위로 도는 쪽이 +) */ deg: number; /** 끝점을 획 방향으로 옮길 거리 */ shift: number; at: [number, number]; /** 두 귀에서 잰 「끝선보다 짧은 길이」(칸). 각진 귀 = 0 */ short: number[] }
@@ -94,7 +94,7 @@ export function readBlades(fits: CellFit[]): BladeRead {
       if (s.closed) return
       // 끌은 「찍고 옆으로 옮기기」 · 길 흔들림 없이 곧게 긋는다. 머리 꼴은 날 각도가 만든다
       if (s.lead[0] !== 0 || s.lead[1] !== 0) { s.a = [s.a[0] + s.lead[0], s.a[1] + s.lead[1]]; s.lead = [0, 0] }
-      s.wig = [0, 0, 0]
+      s.wig = [0, 0, 0]; s.free = true
       const mine = ends.filter((x) => x.cell === ci && x.stem === si)
       const ln = centerline(s), nb = nibFor(fit.tools, s.name)
       if (ln.length < 2) return
@@ -108,6 +108,12 @@ export function readBlades(fits: CellFit[]): BladeRead {
         s.bladeExt[e] = led ? 0 : ((Math.abs(nb.w * Math.cos(d)) + Math.abs(nb.h * Math.sin(d))) * s.k) / 2
         s.blade[e] = s.blade[1 - e] !== null ? s.blade[1 - e] : d + Math.PI / 2
       }
+      // 날 길이를 도구 값 하나로 고정하고(붓 긴 변), 지금 굵기가 그대로 나오게 줄기 세기를 맞춘다. 그 뒤 굵기는 날을 돌려 만든다
+      const Lc = Math.max(fit.tools.nib.w, fit.tools.nib.h)
+      const d0 = Math.atan2(s.b[1] - s.a[1], s.b[0] - s.a[0]), W = Math.abs(nb.w * Math.sin(d0)) + Math.abs(nb.h * Math.cos(d0))
+      const rs = [0, 1].map((e) => Math.abs(Math.sin((s.blade![e] as number) - d0)))
+      s.k = Math.max(0.15, Math.min(2.2, (s.k * W) / (Lc * Math.max(0.35, (rs[0] + rs[1]) / 2))))
+      s.bladeLen = Lc; s.turn = [0, 0, 0]
     })
     fit.set(t, fit.tools)
     // 고리도 납작한 날로: 날을 눕힌 각도를 -40° ~ 40°에서 그림에 가장 잘 맞는 것으로 고른다(타원 붓으로 되돌리지 않는다)
@@ -146,7 +152,7 @@ export function followStrokes(fit: CellFit): string[] {
     if (t[i].bladeExt) t[i].bladeExt = e === 'head' ? [0, t[i].bladeExt![1]] : [t[i].bladeExt![0], 0]
     t[i].own = `사전은 ${other?.name ?? '다른 줄기'}에 붙여 ${e === 'head' ? '시작' : '맺음'}, 그림은 떨어진 자리에서 따로 그음`
     fit.set(t, fit.tools)
-    descend(fit, { stems: true, bend: true, bendAll: true, k: true, press: true, steps: [4, 2, 1, 0.5] })
+    descend(fit, { stems: true, bend: true, bendAll: true, k: true, press: true, wig: true, turn: true, steps: [4, 2, 1, 0.5] })
     if ((globalThis as Record<string, unknown>).__bladeDbg) console.log('풀기 시험', p.name, e, before, fit.err)
     if (fit.err < before * 0.97) notes.push(`${p.name}: ${t[i].own}`); else fit.set(keep, fit.tools)
   }
@@ -167,7 +173,7 @@ export function followStrokes(fit: CellFit): string[] {
       const c = [(p.b[0] + q.a[0]) / 2, (p.b[1] + q.a[1]) / 2]
       m.b = [q.b[0], q.b[1]]
       const mid = [(m.a[0] + m.b[0]) / 2, (m.a[1] + m.b[1]) / 2]
-      m.bend = [(c[0] - mid[0]) / 2, (c[1] - mid[1]) / 2]
+      m.bend = [(c[0] - mid[0]) * 0.7, (c[1] - mid[1]) * 0.7]; m.free = true
       m.k = (p.k + q.k) / 2; m.press = [1, 1, 1, 1, 1]; m.wig = [0, 0, 0]; m.lead = [0, 0]; m.flare = [p.flare[0], q.flare[1]]
       m.straight = false; m.dir0 = Math.atan2(m.b[1] - m.a[1], m.b[0] - m.a[0]); m.len0 = 0; m.roam = 0
       m.rel = { head: p.rel.head, tail: q.rel.tail }
@@ -176,8 +182,8 @@ export function followStrokes(fit: CellFit): string[] {
       z.a = [c[0], c[1]]; z.b = [c[0], c[1]]; z.bend = [0, 0]; z.k = 0.02; z.parked = true; z.len0 = 0; z.roam = 0; z.blade = undefined; z.bladeExt = undefined; z.lead = [0, 0]; z.wig = [0, 0, 0]
       for (const o of t) { if (o.rel.head === q.n) o.rel.head = o === m ? null : p.n; if (o.rel.tail === q.n) o.rel.tail = o === m ? null : p.n }
       fit.set(t, fit.tools)
-      if ((globalThis as Record<string, unknown>).__bladeDbg) console.log('잇기 처음', fit.err, JSON.stringify([m.a, m.b, m.bend, m.k, m.blade, m.bladeExt]))
-      descend(fit, { stems: true, bend: true, bendAll: true, k: true, press: true, steps: [4, 2, 1, 0.5] })
+      if ((globalThis as Record<string, unknown>).__bladeDbg) console.log('잇기 처음', fit.err, t.map(valid).join(''), JSON.stringify([m.a, m.b, m.bend, m.k, m.blade, m.bladeExt]))
+      descend(fit, { stems: true, bend: true, bendAll: true, k: true, press: true, wig: true, turn: true, steps: [4, 2, 1, 0.5] })
       if ((globalThis as Record<string, unknown>).__bladeDbg) console.log('잇기 시험', p.name, q.name, before, fit.err)
       if (fit.err < before) { notes.push(m.own); done = true } else fit.set(keep, fit.tools)
     }

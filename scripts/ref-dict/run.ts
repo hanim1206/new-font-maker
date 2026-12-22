@@ -111,7 +111,7 @@ import { jamoOfTag } from '../../src-next/refDict/dict'
       stems: f.stems.filter((s) => !s.parked).map((s) => {
         const nib = nibFor(f.tools, s.name)
         return {
-          n: s.n, own: s.own ?? null, name: s.name, jamo: jamoOfTag(c.ch, s.tag), closed: s.closed, lead: s.lead.map(Math.round), k: Math.round(s.k * 100) / 100,
+          n: s.n, own: s.own ?? null, turn: s.turn ? s.turn.map((v) => Math.round((v * 180) / Math.PI)) : null, name: s.name, jamo: jamoOfTag(c.ch, s.tag), closed: s.closed, lead: s.lead.map(Math.round), k: Math.round(s.k * 100) / 100,
           nib: [r1(nib.w * s.k), r1(nib.h * s.k), nib.ell ? 1 : 0], press: s.press.map((v) => Math.round(v * 100) / 100),
           line: centerline(s).map((p) => [Math.round(p[0]), Math.round(p[1])]),
           stamps: stampsOf(s, f.tools.dyn, nib.w, nib.h).map((q) => [Math.round(q.x), Math.round(q.y), Math.round(q.m * s.k * 100) / 100, ...(q.blade ? [Math.round(q.blade[0] * 1000) / 1000, r1(q.blade[1]), ...(q.blade[2] ? [r1(q.blade[2])] : [])] : [])]),
