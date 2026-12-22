@@ -57,6 +57,8 @@ export interface FitStem {
   blade?: [number | null, number | null]
   /** 끌: 날 가운데가 멈춘 자리까지 머리 · 맺음을 획 방향으로 더 내민 길이(사전 줄기 끝에서) */
   bladeExt?: [number, number]
+  /** 그림의 획을 따라 사전과 다르게 그은 획: 무엇이 다른지(예: 「사전 두 획 → 한 획」). 그 서체만의 획 버릇 */
+  own?: string
   /** 사전에서 곧은 줄기였나(휨을 늦게 푼다) */
   straight: boolean
   /** 사전 방향(머리 → 맺음 각도). 맞추는 동안 이 방향에서 크게 못 벗어난다 */
@@ -220,16 +222,20 @@ export interface Dynamics {
 /** 붓 자리 줄: 중심선 표본에 누르는 세기 · 끝 눌림 배수를 얹는다. 눌림이 풀리는 거리 = flareLen × 그 줄기 두께 */
 export function stampsOf(s: FitStem, dyn: Dynamics, nibW: number, nibH: number): Stamp[] {
   const st = stampsRaw(s, dyn).map((q) => ({ ...q }))
+  // 고리 · 끌: 납작한 날(길이 = 붓 가로, 두께 = 붓 세로, 모서리 각짐)을 읽은 각도로 눕혀 한 바퀴 돈다
+  if (s.closed && s.blade && s.blade[0] !== null) return st.map((q) => ({ ...q, blade: [s.blade![0] as number, nibW, nibH] as [number, number, number] }))
   if (s.closed || !s.blade || (s.blade[0] === null && s.blade[1] === null) || st.length < 2) return st
   if (s.bladeExt) {
     const m = st.length
     const ex = (i: number, j: number, d: number) => { const l = Math.hypot(st[i].x - st[j].x, st[i].y - st[j].y) || 1; st[i] = { ...st[i], x: st[i].x + ((st[i].x - st[j].x) / l) * d, y: st[i].y + ((st[i].y - st[j].y) / l) * d } }
-    if (s.bladeExt[0]) ex(0, 1, s.bladeExt[0])
+    if (s.bladeExt[0] && !(s.lead[0] !== 0 || s.lead[1] !== 0)) ex(0, 1, s.bladeExt[0])
     if (s.bladeExt[1]) ex(m - 1, m - 2, s.bladeExt[1])
   }
   // 끌: 날 각도는 획 방향에 견준 각도로 머리에서 맺음까지 잇는다. 날 길이 = 그 자리 획 두께 / sin(견준 각도)
   const n = st.length
-  const dir = (i: number) => { const a = st[Math.max(0, i - 1)], b = st[Math.min(n - 1, i + 1)]; return Math.atan2(b.y - a.y, b.x - a.x) }
+  // 획 방향: 들어가는 길(찍고 옆으로 옮기는 첫 토막)은 획이 아니므로 그 토막에서는 다음 토막의 방향을 쓴다
+  const led = (s.lead[0] !== 0 || s.lead[1] !== 0) && n > 2
+  const dir = (i: number) => { const lo = led ? 1 : 0; const a = st[Math.max(lo, Math.min(n - 2, i - 1))], b = st[Math.max(lo + 1, Math.min(n - 1, i + 1))]; return Math.atan2(b.y - a.y, b.x - a.x) }
   const wrap = (d: number) => { d %= Math.PI; if (d > Math.PI / 2) d -= Math.PI; if (d <= -Math.PI / 2) d += Math.PI; return d }
   const r0 = s.blade[0] !== null ? wrap(s.blade[0] - dir(0)) : null, r1 = s.blade[1] !== null ? wrap(s.blade[1] - dir(n - 1)) : null
   const arc = [0]
@@ -237,9 +243,11 @@ export function stampsOf(s: FitStem, dyn: Dynamics, nibW: number, nibH: number):
   const L = arc[n - 1] || 1
   return st.map((q, i) => {
     const d = dir(i)
-    let r: number
-    if (r0 !== null && r1 !== null) { let dd = r1 - r0; if (dd > Math.PI / 2) dd -= Math.PI; if (dd < -Math.PI / 2) dd += Math.PI; r = r0 + dd * (arc[i] / L) } else r = (r0 ?? r1) as number
     const W = Math.abs(nibW * Math.sin(d)) + Math.abs(nibH * Math.cos(d))
+    let r: number
+    // 두 끝의 날 각도가 같으면(한쪽만 읽힘) 펜 각도를 그대로 둔 채 긋는다
+    if (s.blade![0] !== null && s.blade![0] === s.blade![1]) { const rr = wrap((s.blade![0] as number) - d); return { ...q, blade: [s.blade![0] as number, W / Math.max(0.35, Math.abs(Math.sin(rr)))] as [number, number] } }
+    if (r0 !== null && r1 !== null) { let dd = r1 - r0; if (dd > Math.PI / 2) dd -= Math.PI; if (dd < -Math.PI / 2) dd += Math.PI; r = r0 + dd * (arc[i] / L) } else r = (r0 ?? r1) as number
     return { ...q, blade: [d + r, W / Math.max(0.35, Math.abs(Math.sin(r)))] as [number, number] }
   })
 }

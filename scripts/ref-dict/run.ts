@@ -108,13 +108,13 @@ import { jamoOfTag } from '../../src-next/refDict/dict'
     return {
       ch: c.ch, variant: c.variant, box: [c.cell.x0, c.cell.y0, c.cell.x1, c.cell.y1],
       iou: per.map((p) => Math.round((p[0] / p[1]) * 10000) / 100),
-      stems: f.stems.map((s) => {
+      stems: f.stems.filter((s) => !s.parked).map((s) => {
         const nib = nibFor(f.tools, s.name)
         return {
-          n: s.n, name: s.name, jamo: jamoOfTag(c.ch, s.tag), closed: s.closed, lead: s.lead.map(Math.round), k: Math.round(s.k * 100) / 100,
+          n: s.n, own: s.own ?? null, name: s.name, jamo: jamoOfTag(c.ch, s.tag), closed: s.closed, lead: s.lead.map(Math.round), k: Math.round(s.k * 100) / 100,
           nib: [r1(nib.w * s.k), r1(nib.h * s.k), nib.ell ? 1 : 0], press: s.press.map((v) => Math.round(v * 100) / 100),
           line: centerline(s).map((p) => [Math.round(p[0]), Math.round(p[1])]),
-          stamps: stampsOf(s, f.tools.dyn, nib.w, nib.h).map((q) => [Math.round(q.x), Math.round(q.y), Math.round(q.m * s.k * 100) / 100, ...(q.blade ? [Math.round(q.blade[0] * 1000) / 1000, r1(q.blade[1])] : [])]),
+          stamps: stampsOf(s, f.tools.dyn, nib.w, nib.h).map((q) => [Math.round(q.x), Math.round(q.y), Math.round(q.m * s.k * 100) / 100, ...(q.blade ? [Math.round(q.blade[0] * 1000) / 1000, r1(q.blade[1]), ...(q.blade[2] ? [r1(q.blade[2])] : [])] : [])]),
           blade: s.blade ? s.blade.map((b) => (b === null ? null : Math.round((((Math.atan2(-Math.sin(b), Math.cos(b)) * 180) / Math.PI) % 180 + 180) % 180))) : null,
           hulls: strokeHulls(nib, stampsOf(s, f.tools.dyn, nib.w, nib.h), s.k, s.closed).map((h) => h.map((p) => [Math.round(p[0]), Math.round(p[1])])),
         }
@@ -123,7 +123,7 @@ import { jamoOfTag } from '../../src-next/refDict/dict'
     }
   })
   const p2 = (t: number[]) => Math.round((t[0] / t[1]) * 10000) / 100
-  writeFileSync(`${outDir}/plate.json`, JSON.stringify({ blade: { kind: a.blade.kind, straight: a.blade.straight, of: a.blade.of, ends: a.blade.ends.map((e) => ({ ch: a.cells[e.cell].ch, name: e.name, end: e.end, straight: e.straight, deg: Math.round(e.deg), at: e.at.map(Math.round) })) }, w: ref.w, h: ref.h, band: BAND, area: AREA, tools: a.tools, total: [p2(sums.b), p2(sums.g), p2(sums.d)], nDeco, cells: cellsOut, ms: Date.now() - t0 }))
+  writeFileSync(`${outDir}/plate.json`, JSON.stringify({ blade: { kind: a.blade.kind, short: r1(a.blade.short), round: r1(a.blade.round), straight: a.blade.straight, of: a.blade.of, ends: a.blade.ends.map((e) => ({ ch: a.cells[e.cell].ch, name: e.name, end: e.end, straight: e.straight, deg: Math.round(e.deg), at: e.at.map(Math.round) })) }, w: ref.w, h: ref.h, band: BAND, area: AREA, tools: a.tools, total: [p2(sums.b), p2(sums.g), p2(sums.d)], nDeco, cells: cellsOut, ms: Date.now() - t0 }))
   writeFileSync(`${outDir}/layers.bin`, lay)
   console.log('판 재료', p2(sums.b), p2(sums.g), p2(sums.d), '장식', nDeco)
 }

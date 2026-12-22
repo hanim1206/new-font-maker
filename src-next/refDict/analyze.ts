@@ -13,7 +13,7 @@ import type { FitStem } from './model'
 import { cloneStem, fitStemOf } from './model'
 import type { Stage, Tools } from './fit'
 import { CellFit, descend, reseed, scanGroups, tuneTools } from './fit'
-import { readBlades } from './blade'
+import { followStrokes, readBlades } from './blade'
 import type { BladeRead } from './blade'
 
 export interface Prepared { ref: Mask; scale: number; ox: number; oy: number }
@@ -149,7 +149,7 @@ export function analyzeText(g: Gray, dict: Dict, text: string, opt: { long?: num
     results.push({ cell: c, ch: chars[i], fit: best!.fit, log: best!.log, variant: best!.variant })
     return best!.fit
   })
-  if (opt.stop) return { prep, cells: results, tools, blade: { kind: '둥근 붓', straight: 0, of: 0, ends: [] }, log: [] }
+  if (opt.stop) return { prep, cells: results, tools, blade: { kind: '둥근 붓', straight: 0, of: 0, ends: [], short: 0, round: 0 }, log: [] }
   for (let it = 0; it < 2; it++) {
     tools = tuneTools(cfits, tools, [6, 3, 1.5])
     cfits.forEach((fit, i) => { descend(fit, { groups: true, stems: true, bend: true, steps: [6, 3] }); results[i].log.push([`붓 ${it + 1}`, fit.iou()]) })
@@ -217,7 +217,9 @@ export function analyzeText(g: Gray, dict: Dict, text: string, opt: { long?: num
   say(`도구 종류 ${blade.kind} · 곧게 잘린 끝 ${blade.straight} / 열린 끝 ${blade.of}`)
   if (blade.kind === '끌') {
     ffits.forEach((_, i) => results[i].log.push(['끌 날', ffits[i].iou()]))
-    stage('끌 날 뒤 고르기', { stems: true, bend: true, bendAll: true, k: true, press: true, wig: true, lead: leadNames, steps: [2, 1, 0.5] })
+    stage('끌 날 뒤 고르기', { stems: true, bend: true, bendAll: true, k: true, press: true, steps: [4, 2, 1, 0.5] })
+    // 그림의 획 따라가기: 사전의 획 나눔을 고집하지 않는다
+    ffits.forEach((fit, i) => { const notes = followStrokes(fit); for (const n of notes) say(`${results[i].ch}: ${n}`); results[i].log.push(['그림의 획 따라가기', fit.iou()]) })
   }
   return { prep, cells: results, tools, blade, log: [] }
 }

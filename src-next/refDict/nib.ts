@@ -20,15 +20,15 @@ export interface Nib {
 }
 
 /** 붓 자리 하나: 가운데 · 크기 배수 */
-/** blade = 끌 날: [날 각도(라디안, 그림 좌표), 날 길이]. 있으면 붓 대신 얇고 곧은 날(모서리 각짐)을 놓는다 */
-export interface Stamp { x: number; y: number; m: number; blade?: [number, number] }
+/** blade = 끌 날: [날 각도(라디안, 그림 좌표), 날 길이, 날 두께(없으면 아주 얇게)]. 있으면 붓 대신 얇고 곧은 날(모서리 각짐)을 놓는다 */
+export interface Stamp { x: number; y: number; m: number; blade?: [number, number, number?] }
 
 const ARC = 4
 
 /** 붓 테두리 점(둥근 모서리는 ARC 토막) */
 function nibOutline(nib: Nib, s: Stamp, k: number, out: number[]): void {
   if (s.blade) {
-    const hl = (s.blade[1] * s.m * k) / 2, ca = Math.cos(s.blade[0]), sa = Math.sin(s.blade[0]), t = 0.6
+    const hl = (s.blade[1] * s.m * k) / 2, ca = Math.cos(s.blade[0]), sa = Math.sin(s.blade[0]), t = s.blade[2] ? Math.max(0.6, (s.blade[2] * s.m * k) / 2) : 0.6
     out.push(s.x + ca * hl - sa * t, s.y + sa * hl + ca * t, s.x + ca * hl + sa * t, s.y + sa * hl - ca * t, s.x - ca * hl + sa * t, s.y - sa * hl - ca * t, s.x - ca * hl - sa * t, s.y - sa * hl + ca * t)
     return
   }
