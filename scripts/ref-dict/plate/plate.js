@@ -5,9 +5,9 @@ const STEPS = [
   { id: 'tool', name: '2 도구 읽기', img: 'ref.png', fade: 0.3, tool: true, legend: 'tool' },
   { id: 'dict', name: '3 뼈대(사전 줄기)', img: 'ref.png', fade: 0.18, lines: true, legend: 'stems' },
   { id: 'nib', name: '4 붓 자국', img: 'ref.png', fade: 0.12, hulls: true, legend: 'stems' },
-  { id: 'brush', name: '5 붓만', img: 'ov_brush.png', legend: 'ov' },
-  { id: 'grain', name: '6 + 결', img: 'ov_grain.png', legend: 'ov' },
-  { id: 'deco', name: '7 + 장식', img: 'ov_fin.png', marks: true, legend: 'deco' },
+  { id: 'brush', name: '5 붓만', img: 'brush.png', legend: 'hold' },
+  { id: 'grain', name: '6 + 결', img: 'grain.png', legend: 'hold' },
+  { id: 'deco', name: '7 + 남은 조각', img: 'fin.png', marks: true, legend: 'deco' },
   { id: 'fin', name: '8 다시 그린 그림', img: 'fin.png', legend: [] },
   { id: 'play', name: '▶ 붓으로 쓰기', img: 'ref.png', fade: 0.12, play: true, legend: 'play' },
 ]
@@ -135,6 +135,7 @@ function draw() {
   else if (s.legend === 'stems') lg.replaceChildren(h('span', '번호 = 필순(첫닿자 → 홀자 → 받침, 자소 안은 줄기 사전 차례). 뼈대는 기준선만 둔다. 흰 점선 = 붓이 들어가는 길(찍고 옆으로 옮긴 뒤 긋기, 붓 쪽 값).'))
   else if (s.legend === 'play') lg.replaceChildren(h('span', '첫닿자 → 홀자 → 받침, 자소 안은 줄기 사전 필순대로, 읽어 낸 붓 하나로 긋는다(결 · 장식 없이 붓만). 단추를 다시 누르면 처음부터.'))
   else if (s.legend === 'stems' && false) lg.replaceChildren()
+  else if (s.legend === 'hold') lg.replaceChildren(h('span', '그림을 누르고 있는 동안 원본이 보인다. 떼면 다시 그린 그림.'))
   else if (s.legend === 'tool') lg.replaceChildren(h('span', (P.blade ? `도구 종류 = ${P.blade.kind}: 열린 끝 ${P.blade.of}곳의 단면(끝선)을 재니 ${P.blade.straight}곳이 곧게 잘려 있다(절반 넘으면 끌). 파란 선 = 그 끝에서 읽은 날 각도, 주황 점 = 곧지 않은 끝. ` : '') + `굵기는 윤곽에서 먼저 읽는다(붓 그림은 ${z0()}배). 점선 = 글자 칸.`))
   else lg.replaceChildren()
 
@@ -165,7 +166,7 @@ fetch('plate.json').then((r) => r.json()).then((p) => {
     st.stamps = turn(st.stamps, 0); st.hulls = turn(st.hulls, 1); st.line = turn(st.line, 0)
   }
   P = p
-  const rows = [['붓만', p.total[0]], ['+ 결', p.total[1]], [`+ 장식 ${p.nDeco}개`, p.total[2]]]
+  const rows = [['붓만', p.total[0]], ['+ 결', p.total[1]], [`+ 남은 조각 ${p.nDeco}개(믿을 값 아님)`, p.total[2]]]
   const lo = 90
   document.getElementById('bars').replaceChildren(...rows.map(([name, v]) => {
     const row = h('div', null, { class: 'bar' }), tr = h('div', null, { class: 'track' }), f = h('div', null, { class: 'fill' }), g = h('div', null, { class: 'goal' })
@@ -178,3 +179,20 @@ fetch('plate.json').then((r) => r.json()).then((p) => {
   document.getElementById('kinds').textContent = (p.blade ? `도구 종류: ${p.blade.kind}(곧게 잘린 끝 ${p.blade.straight} / 열린 끝 ${p.blade.of}, 날 각도는 끝마다 읽음). ` : '') + `뼈대 전 첫 읽기 ${p.nib0.w} × ${p.nib0.h} · 굴림 ${p.nib0.r} → 줄기를 맞춘 뒤 위 값. ` + '줄기 종류별 붓 배수(가로 · 세로): ' + Object.entries(p.tools.kinds).map(([k, v]) => `${k} ${v[0].toFixed(2)} · ${v[1].toFixed(2)}`).join(' / ') + (p.tools.ringEll ? ' / 고리는 둥근 붓' : '')
   draw()
 })
+
+// 그림을 누르고 있는 동안만 원본(하니무스 12-22: 슬라이더 · 차이 색 대신)
+{
+  const fig = document.querySelector('.fig'), svgEl = document.getElementById('svg')
+  let holdEl = null
+  const off = () => { if (holdEl) { holdEl.remove(); holdEl = null } }
+  fig.addEventListener('pointerdown', () => {
+    if (!P || holdEl) return
+    holdEl = document.createElementNS('http://www.w3.org/2000/svg', 'g')
+    const vb = svgEl.viewBox.baseVal
+    const r = document.createElementNS('http://www.w3.org/2000/svg', 'rect'); r.setAttribute('x', vb.x); r.setAttribute('y', vb.y); r.setAttribute('width', vb.width); r.setAttribute('height', vb.height); r.setAttribute('fill', '#fff')
+    const im = document.createElementNS('http://www.w3.org/2000/svg', 'image'); im.setAttribute('href', (typeof BASE === 'string' ? BASE : '') + 'ref.png'); im.setAttribute('x', 0); im.setAttribute('y', 0); im.setAttribute('width', P.w); im.setAttribute('height', P.h)
+    holdEl.append(r, im); svgEl.append(holdEl)
+  })
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) fig.addEventListener(ev, off)
+  document.addEventListener('dragstart', (e) => e.preventDefault())
+}
