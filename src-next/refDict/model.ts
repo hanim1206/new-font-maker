@@ -40,6 +40,11 @@ export interface FitStem {
   press: number[]
   /** 중심선 잔휨: 길이 1/4 · 2/4 · 3/4 자리에서 옆으로 벗어난 양(붓이 지나간 길의 흔들림) */
   wig: number[]
+  /**
+   * 들어가는 길(기필): 붓을 머리 a에 대고, lead만큼 옮긴 뒤에 맺음 쪽으로 긋는다.
+   * 납작붓 ㅅ 내림 = 찍고 → 오른쪽으로 살짝 → 내림(하니무스 12-22). [0, 0] = 바로 긋기
+   */
+  lead: Pt
   /** 고리: 비낀 자리(모서리)에서 붓을 덜 누르는 몫 */
   soft: number
   /** 사전 자리(자소 묶음을 옮기면 같이 옮겨짐)와 거기서 벗어나도 되는 거리. 줄기가 남의 자리를 차지하지 않게 */
@@ -78,12 +83,12 @@ export function valid(s: FitStem): boolean {
 
 export const stemMid = (s: FitStem): Pt => (s.closed ? s.c : [(s.a[0] + s.b[0]) / 2, (s.a[1] + s.b[1]) / 2])
 
-export const cloneStem = (s: FitStem): FitStem => ({ ...s, a: [s.a[0], s.a[1]], b: [s.b[0], s.b[1]], bend: [s.bend[0], s.bend[1]], c: [s.c[0], s.c[1]], flare: [s.flare[0], s.flare[1]], press: s.press.slice(), wig: s.wig.slice(), home: [s.home[0], s.home[1]], g: [s.g[0], s.g[1]], rel: { ...s.rel } })
+export const cloneStem = (s: FitStem): FitStem => ({ ...s, a: [s.a[0], s.a[1]], b: [s.b[0], s.b[1]], bend: [s.bend[0], s.bend[1]], lead: [s.lead[0], s.lead[1]], c: [s.c[0], s.c[1]], flare: [s.flare[0], s.flare[1]], press: s.press.slice(), wig: s.wig.slice(), home: [s.home[0], s.home[1]], g: [s.g[0], s.g[1]], rel: { ...s.rel } })
 
 /** 사전 줄기 → 맞출 줄기. map = em 좌표를 그림 좌표로 옮기는 함수 */
 export function fitStemOf(d: DictStem, map: (p: Pt) => Pt): FitStem {
   const P = d.points.map(map)
-  const base: FitStem = { n: d.n, name: d.name, tag: d.tag, closed: d.closed, a: [0, 0], b: [0, 0], bend: [0, 0], c: [0, 0], rx: 0, ry: 0, sq: 2.6, k: 1, flare: [0, 0], press: [1, 1, 1, 1, 1], wig: [0, 0, 0], soft: 0, home: [0, 0], roam: 0, rel: { ...d.rel }, straight: true, dir0: 0, len0: 0, g: [1, 1] }
+  const base: FitStem = { n: d.n, name: d.name, tag: d.tag, closed: d.closed, a: [0, 0], b: [0, 0], bend: [0, 0], c: [0, 0], rx: 0, ry: 0, sq: 2.6, k: 1, flare: [0, 0], press: [1, 1, 1, 1, 1], wig: [0, 0, 0], lead: [0, 0], soft: 0, home: [0, 0], roam: 0, rel: { ...d.rel }, straight: true, dir0: 0, len0: 0, g: [1, 1] }
   if (d.closed) {
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity
     for (const [x, y] of P) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y }
@@ -119,16 +124,19 @@ export function centerline(s: FitStem): Pt[] {
     }
     return out
   }
+  const led = s.lead[0] !== 0 || s.lead[1] !== 0
+  // 들어가는 길이 있으면 곡선은 옮긴 자리(a + lead)에서 시작한다
+  const a: Pt = led ? [s.a[0] + s.lead[0], s.a[1] + s.lead[1]] : s.a
   const wiggly = s.wig.some((v) => v !== 0)
-  if (!s.bend[0] && !s.bend[1] && !wiggly) return [s.a, s.b]
-  const cx = (s.a[0] + s.b[0]) / 2 + 2 * s.bend[0], cy = (s.a[1] + s.b[1]) / 2 + 2 * s.bend[1]
+  if (!s.bend[0] && !s.bend[1] && !wiggly) return led ? [s.a, a, s.b] : [s.a, s.b]
+  const cx = (a[0] + s.b[0]) / 2 + 2 * s.bend[0], cy = (a[1] + s.b[1]) / 2 + 2 * s.bend[1]
   const out: Pt[] = []
   for (let i = 0; i <= CURVE_N; i++) {
     const t = i / CURVE_N, u = 1 - t
-    out.push([u * u * s.a[0] + 2 * u * t * cx + t * t * s.b[0], u * u * s.a[1] + 2 * u * t * cy + t * t * s.b[1]])
+    out.push([u * u * a[0] + 2 * u * t * cx + t * t * s.b[0], u * u * a[1] + 2 * u * t * cy + t * t * s.b[1]])
   }
   if (wiggly) {
-    const dx = s.b[0] - s.a[0], dy = s.b[1] - s.a[1], L = Math.hypot(dx, dy) || 1
+    const dx = s.b[0] - a[0], dy = s.b[1] - a[1], L = Math.hypot(dx, dy) || 1
     const nx = -dy / L, ny = dx / L
     const w = [0, s.wig[0], s.wig[1], s.wig[2], 0]
     for (let i = 0; i <= CURVE_N; i++) {
@@ -138,6 +146,7 @@ export function centerline(s: FitStem): Pt[] {
       out[i] = [out[i][0] + nx * o, out[i][1] + ny * o]
     }
   }
+  if (led) out.unshift(s.a)
   return out
 }
 

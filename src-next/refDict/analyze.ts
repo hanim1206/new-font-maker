@@ -184,7 +184,32 @@ export function analyzeText(g: Gray, dict: Dict, text: string, opt: { long?: num
   }
   stage('줄기별 세기', { stems: true, bend: true, bendAll: true, k: true, steps: [2, 1, 0.5] })
   stage('세기 변화', { stems: true, bend: true, bendAll: true, k: true, press: true, steps: [2, 1, 0.5] })
-  stage('길 흔들림', { stems: true, bend: true, bendAll: true, k: true, press: true, wig: true, steps: [2, 1, 0.5] })
+  // 들어가는 길(기필): 붓을 대고 옆으로 살짝 옮긴 뒤 긋는 줄기. 제자리에서 조금씩 늘여서는 못 찾으므로(휨이 어깨를 흉내 내고 있다)
+  // 「붓 가로의 0.3 · 0.6 · 0.9배만큼 옆으로 옮기고 곧게 내림」에서 다시 맞춰 보고 나아지면 받는다
+  const LEAD = (typeof process !== 'undefined' && process.env?.LEAD) || '내림'
+  const leadNames = LEAD === '0' ? undefined : LEAD === 'all' ? ['내림', '삐침', '꼭지', '가로줄기', '세로줄기', '기둥', '보', '곁줄기', '짧은기둥', '걸침', '덧줄기'] : LEAD.split(',')
+  if (leadNames) {
+    const st: Stage = { stems: true, bend: true, bendAll: true, k: true, press: true, lead: leadNames, steps: [12, 6, 3, 1.5] }
+    ffits.forEach((fit, ci) => {
+      fit.stems.forEach((s0, si) => {
+        if (s0.closed || !leadNames.includes(s0.name)) return
+        let bestScore = fit.score(), best = fit.stems.map(cloneStem)
+        const start = best.map(cloneStem)
+        for (const f of [0.3, 0.6, 0.9]) for (const sign of [1, -1]) {
+          const horiz = Math.abs(Math.sin(s0.dir0)) > 0.5
+          const t = start.map(cloneStem)
+          t[si].lead = horiz ? [sign * f * tools.nib.w, 0] : [0, sign * f * tools.nib.h * 2]
+          t[si].bend = [0, 0]; t[si].wig = [0, 0, 0]
+          fit.set(t, fit.tools)
+          descend(fit, st)
+          if (fit.score() < bestScore * 0.995) { bestScore = fit.score(); best = fit.stems.map(cloneStem) }
+        }
+        fit.set(best, fit.tools)
+      })
+      results[ci].log.push(['들어가는 길', fit.iou()])
+    })
+  }
+  stage('길 흔들림', { stems: true, bend: true, bendAll: true, k: true, press: true, wig: true, lead: leadNames, steps: [2, 1, 0.5] })
   return { prep, cells: results, tools, log: [] }
 }
 

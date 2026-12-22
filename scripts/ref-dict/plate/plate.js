@@ -3,17 +3,69 @@ const COLORS = ['#e23a3a', '#2e6cf0', '#16a05a', '#f09614', '#8b3fd9', '#0aa5b5'
 const STEPS = [
   { id: 'ref', name: '1 원본', img: 'ref.png', legend: [] },
   { id: 'tool', name: '2 도구 읽기', img: 'ref.png', fade: 0.3, tool: true, legend: 'tool' },
-  { id: 'dict', name: '3 사전 줄기', img: 'ref.png', fade: 0.18, lines: true, legend: 'stems' },
+  { id: 'dict', name: '3 뼈대(사전 줄기)', img: 'ref.png', fade: 0.18, lines: true, legend: 'stems' },
   { id: 'nib', name: '4 붓 자국', img: 'ref.png', fade: 0.12, hulls: true, legend: 'stems' },
   { id: 'brush', name: '5 붓만', img: 'ov_brush.png', legend: 'ov' },
   { id: 'grain', name: '6 + 결', img: 'ov_grain.png', legend: 'ov' },
   { id: 'deco', name: '7 + 장식', img: 'ov_fin.png', marks: true, legend: 'deco' },
   { id: 'fin', name: '8 다시 그린 그림', img: 'fin.png', legend: [] },
+  { id: 'play', name: '▶ 붓으로 쓰기', img: 'ref.png', fade: 0.12, play: true, legend: 'play' },
 ]
 const NS = 'http://www.w3.org/2000/svg'
 const el = (tag, attrs = {}, text) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; return e }
 const h = (tag, text, attrs = {}) => { const e = document.createElement(tag); if (text != null) e.textContent = text; for (const k in attrs) e.setAttribute(k, attrs[k]); return e }
-let P, step = 3, glyph = -1
+let P, step = 8, glyph = -1, raf = 0
+// 뼈대 = 기준선만. 들어가는 길(찍고 옆으로 옮기기)은 붓 쪽 값이라 뼈대에서 뺀다
+const led = (st) => st.lead && (st.lead[0] || st.lead[1])
+const bone = (st) => (led(st) ? st.line.slice(1) : st.line)
+
+// 볼록 껍질(점 몇 개짜리)
+function hullOf(pts) {
+  const p = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1])
+  const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+  const lo = [], up = []
+  for (const q of p) { while (lo.length > 1 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q) }
+  for (const q of p.reverse()) { while (up.length > 1 && cr(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop(); up.push(q) }
+  return lo.slice(0, -1).concat(up.slice(0, -1))
+}
+const dOf = (polys) => polys.map((p) => 'M' + p.map((q) => q.join(' ')).join('L') + 'Z').join('')
+
+// 붓이 필순대로 그려 가는 움직임: 줄기마다 붓 자리(stamps)를 따라 붓 자국을 차례로 채운다
+function play(svg, cells) {
+  const SPEED = 1500, REST = 140 // 1초에 가는 칸 수 · 줄기 사이 쉼(ms)
+  const seq = []
+  for (const c of cells) for (const st of c.stems) {
+    const n = st.stamps.length, loop = st.closed ? n : n - 1
+    const len = []
+    let acc = 0
+    for (let i = 0; i < loop; i++) { const a = st.stamps[i], b = st.stamps[(i + 1) % n]; acc += Math.hypot(b[0] - a[0], b[1] - a[1]); len.push(acc) }
+    seq.push({ st, len, total: acc, w: st.nib[0] / st.k, hh: st.nib[1] / st.k })
+  }
+  const done = el('path', { fill: '#14161a' }), cur = el('path', { fill: '#14161a' })
+  const nib = el('rect', { fill: '#2e6cf0', 'fill-opacity': 0.9, stroke: '#fff', 'stroke-width': 3 })
+  svg.append(done, cur, nib)
+  let k = 0, t0 = performance.now(), doneD = ''
+  const corners = (x, y, w, hh) => [[x - w / 2, y - hh / 2], [x + w / 2, y - hh / 2], [x + w / 2, y + hh / 2], [x - w / 2, y + hh / 2]]
+  const tick = (now) => {
+    if (k >= seq.length) { nib.setAttribute('opacity', 0); return }
+    const q = seq[k], st = q.st, n = st.stamps.length
+    const dist = Math.max(0, ((now - t0) / 1000) * SPEED)
+    if (dist >= q.total) {
+      doneD += dOf(st.hulls); done.setAttribute('d', doneD); cur.setAttribute('d', '')
+      k++; t0 = now + REST; raf = requestAnimationFrame(tick); return
+    }
+    let i = 0
+    while (i < q.len.length - 1 && q.len[i] < dist) i++
+    const a = st.stamps[i], b = st.stamps[(i + 1) % n], l0 = i ? q.len[i - 1] : 0, f = (dist - l0) / Math.max(1e-6, q.len[i] - l0)
+    const x = a[0] + (b[0] - a[0]) * f, y = a[1] + (b[1] - a[1]) * f, m = a[2] + (b[2] - a[2]) * f
+    const part = hullOf(corners(a[0], a[1], q.w * a[2], q.hh * a[2]).concat(corners(x, y, q.w * m, q.hh * m)))
+    cur.setAttribute('d', dOf(st.hulls.slice(0, i)) + dOf([part]))
+    const w = q.w * m, hh = q.hh * m
+    for (const [key, v] of [['x', x - w / 2], ['y', y - hh / 2], ['width', w], ['height', hh], ['rx', st.nib[2] ? Math.min(w, hh) / 2 : P.tools.nib.r * m]]) nib.setAttribute(key, v)
+    raf = requestAnimationFrame(tick)
+  }
+  raf = requestAnimationFrame(tick)
+}
 
 const z0 = () => (glyph < 0 ? 2.2 : 1.2)
 
@@ -22,6 +74,7 @@ function chips(box, items, cur, pick) {
 }
 
 function draw() {
+  cancelAnimationFrame(raf)
   const s = STEPS[step], svg = document.getElementById('svg')
   chips(document.getElementById('steps'), STEPS.map((t, i) => ({ name: t.name, v: i })), step, (v) => { step = v; draw() })
   chips(document.getElementById('glyphs'), [{ name: '전체', v: -1 }, ...P.cells.map((c, i) => ({ name: c.ch, v: i }))], glyph, (v) => { glyph = v; draw() })
@@ -36,8 +89,10 @@ function draw() {
     const col = COLORS[i % COLORS.length]
     if (s.hulls) svg.append(el('path', { d: st.hulls.map((p) => 'M' + p.map((q) => q.join(' ')).join('L') + 'Z').join(''), fill: col, 'fill-opacity': 0.55, stroke: col, 'stroke-width': 1.5, 'stroke-opacity': 0.9 }))
     if (s.lines || s.hulls) {
-      svg.append(el('path', { d: 'M' + st.line.map((q) => q.join(' ')).join('L') + (st.closed ? 'Z' : ''), fill: 'none', stroke: s.hulls ? '#14161a' : col, 'stroke-width': s.hulls ? 2.5 : 7, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }))
-      const a = st.line[0]
+      const bl = bone(st)
+      if (s.hulls && led(st)) svg.append(el('path', { d: `M${st.line[0].join(' ')}L${st.line[1].join(' ')}`, fill: 'none', stroke: '#fff', 'stroke-width': 5, 'stroke-dasharray': '6 7', 'stroke-linecap': 'round' }))
+      svg.append(el('path', { d: 'M' + bl.map((q) => q.join(' ')).join('L') + (st.closed ? 'Z' : ''), fill: 'none', stroke: s.hulls ? '#14161a' : col, 'stroke-width': s.hulls ? 2.5 : 7, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }))
+      const a = bl[0]
       svg.append(el('circle', { cx: a[0], cy: a[1], r: fs * 0.62, fill: '#fff', stroke: col, 'stroke-width': 3 }))
       svg.append(el('text', { x: a[0], y: a[1] + fs * 0.34, 'text-anchor': 'middle', 'font-size': fs, 'font-weight': 700, fill: col }, String(i + 1)))
     }
@@ -51,11 +106,15 @@ function draw() {
   }
   if (s.marks) for (const c of cells) for (const d of c.decos) svg.append(el('circle', { cx: d.at[0], cy: d.at[1], r: Math.max(26, Math.sqrt(d.area) * 2.2), fill: 'none', stroke: d.sign > 0 ? '#16a05a' : '#f09614', 'stroke-width': 4 }))
 
+  if (s.play) play(svg, cells)
+
   const lg = document.getElementById('legend')
   const item = (col, text) => { const sp = h('span'); const i = h('i'); i.style.background = col; sp.append(i, text); return sp }
   if (s.legend === 'ov') lg.replaceChildren(item('#ceced4', '맞음'), item('#e23a3a', '원본에만'), item('#2e6cf0', '붓 그림에만'))
   else if (s.legend === 'deco') lg.replaceChildren(item('#ceced4', '맞음'), item('#16a05a', '장식 더함'), item('#f09614', '장식 뺌'), item('#e23a3a', '남은 어긋남'))
-  else if (s.legend === 'stems') lg.replaceChildren(h('span', '번호 = 필순(줄기 머리 자리). 아래 줄기 표와 같은 색 · 번호.'))
+  else if (s.legend === 'stems') lg.replaceChildren(h('span', '번호 = 필순. 뼈대는 기준선만 둔다. 흰 점선 = 붓이 들어가는 길(찍고 옆으로 옮긴 뒤 긋기, 붓 쪽 값).'))
+  else if (s.legend === 'play') lg.replaceChildren(h('span', '사전 필순대로, 읽어 낸 붓 하나로 긋는다(결 · 장식 없이 붓만). 단추를 다시 누르면 처음부터.'))
+  else if (s.legend === 'stems' && false) lg.replaceChildren()
   else if (s.legend === 'tool') lg.replaceChildren(h('span', `뼈대를 잡기 전에 윤곽의 굵기만으로 읽은 붓(${z0()}배로 키워 그림). 점선 = 글자 칸. 이 붓으로 사전 줄기를 그어 가며 자리를 맞춘다.`))
   else lg.replaceChildren()
 

@@ -19,7 +19,7 @@ export function nibFor(t: Tools, name: string): Nib {
 
 const key = (s: FitStem, t: Tools): string => {
   const r = (v: number) => Math.round(v * 200)
-  return [r(s.a[0]), r(s.a[1]), r(s.b[0]), r(s.b[1]), r(s.bend[0]), r(s.bend[1]), r(s.c[0]), r(s.c[1]), r(s.rx), r(s.ry), r(s.sq * 10), r(s.k * 10), r(s.flare[0] * 10), r(s.flare[1] * 10), s.press.map((v) => r(v * 10)).join('/'), s.wig.map(r).join('/'), r(s.soft * 10), s.rel.head, s.rel.tail,
+  return [r(s.a[0]), r(s.a[1]), r(s.b[0]), r(s.b[1]), r(s.bend[0]), r(s.bend[1]), r(s.c[0]), r(s.c[1]), r(s.rx), r(s.ry), r(s.sq * 10), r(s.k * 10), r(s.flare[0] * 10), r(s.flare[1] * 10), s.press.map((v) => r(v * 10)).join('/'), s.wig.map(r).join('/'), r(s.lead[0]), r(s.lead[1]), r(s.soft * 10), s.rel.head, s.rel.tail,
     r(t.nib.w), r(t.nib.h), r(t.nib.r), r(t.nib.ang * 50), r(t.dyn.flare * 10), r(t.dyn.flareLen * 10), r(t.dyn.flareJoin * 10), t.ringEll ? 1 : 0, r((t.kinds[s.name]?.[0] ?? 1) * 10), r((t.kinds[s.name]?.[1] ?? 1) * 10)].join(',')
 }
 
@@ -149,6 +149,8 @@ export interface Stage {
   press?: boolean
   /** 줄기마다 중심선 잔휨(세 마디) */
   wig?: boolean
+  /** 들어가는 길(기필): 이 이름의 줄기만 */
+  lead?: string[]
   steps: number[]
 }
 
@@ -191,6 +193,13 @@ function stemMoves(cell: CellFit, st: Stage): Move[] {
       moves.push((s, d) => { s[i].a[0] += d; s[i].b[0] += d }, (s, d) => { s[i].a[1] += d; s[i].b[1] += d })
       moves.push((s, d) => { s[i].a[0] += d }, (s, d) => { s[i].a[1] += d }, (s, d) => { s[i].b[0] += d }, (s, d) => { s[i].b[1] += d })
       if (st.bend && (st.bendAll || !s0.straight)) moves.push((s, d) => { s[i].bend[0] += d / 2 }, (s, d) => { s[i].bend[1] += d / 2 })
+    }
+    if (!s0.closed && st.lead?.includes(s0.name)) {
+      // 들어가는 길은 붓 가로 한 개 반을 넘지 않는다
+      const cap = cell.tools.nib.w * 1.5
+      for (const q of [0, 1]) moves.push((s, d) => { const v = [s[i].lead[0], s[i].lead[1]]; v[q] += d; if (Math.hypot(v[0], v[1]) <= cap) s[i].lead[q] = v[q] })
+      // 곡선 가운데는 그대로 두고 들어가는 길만 늘이기
+      for (const q of [0, 1]) moves.push((s, d) => { const v = [s[i].lead[0], s[i].lead[1]]; v[q] += d; if (Math.hypot(v[0], v[1]) <= cap) { s[i].lead[q] = v[q]; s[i].bend[q] -= d / 2 } })
     }
     if (st.k) {
       moves.push((s, d) => { s[i].k = Math.max(0.3, Math.min(2.2, s[i].k * (1 + d * 0.02))) })
@@ -294,7 +303,7 @@ export function reseed(cell: CellFit): number {
         const vertical = bh >= bw
         const trial = snapshot.map(cloneStem)
         const t = trial[si]
-        t.k = Math.max(0.15, Math.min(2.2, vertical ? bw / nib.w : bh / nib.h)); t.press = [1, 1, 1, 1, 1]; t.wig = [0, 0, 0]; t.roam = 0; t.flare = [0, 0]; t.bend = [0, 0]; t.reseeded = true; t.parked = false; t.len0 = 0
+        t.k = Math.max(0.15, Math.min(2.2, vertical ? bw / nib.w : bh / nib.h)); t.press = [1, 1, 1, 1, 1]; t.wig = [0, 0, 0]; t.lead = [0, 0]; t.roam = 0; t.flare = [0, 0]; t.bend = [0, 0]; t.reseeded = true; t.parked = false; t.len0 = 0
         const cx = (bx0 + bx1) / 2, cy = (by0 + by1) / 2
         if (vertical) { const e = (nib.h * t.k) / 2; t.a = [cx, by0 + e]; t.b = [cx, Math.max(by0 + e, by1 + nib.h * 0.3)] }
         else { const e = (nib.w * t.k) / 2; t.a = [bx0 + e, cy]; t.b = [Math.max(bx0 + e, bx1 - e), cy] }
