@@ -26,6 +26,14 @@ describe('서울력 세우기', () => {
     const branch = (c: string) => composeSeoul(c).strokes.filter(({ stroke: s }) => s.name === '곁줄기').map(({ stroke: s }) => s.points[s.points.length - 1][0] - s.points[0][0])[0]
     expect(branch('커')).toBeGreaterThan(branch('서') + 20)
   })
+  it('떨어진 짧은기둥은 닿자 · 받침을 낮추지 않고 홀자와의 틈을 좁혀 길게 한다(정한 것 94)', () => {
+    const box = (c: string, t: string) => { const ys = composeSeoul(c).strokes.filter((x) => x.tag === t).flatMap(({ stroke: s }) => s.points.map((p) => p[1])); return [Math.min(...ys), Math.max(...ys)] }
+    for (const c of '뚫눕붓') {
+      const [, bottom] = box(c, 'JU0'), [top] = box(c, 'JO0')
+      expect(top - bottom, c).toBeLessThan(25 + 8)
+    }
+    expect(all.filter((g) => g.t < 38.4).length).toBe(30)
+  })
   it('너비는 세 종류, 세로획은 가장 넓은 글자에서 모자랄 때만 가늘어진다', () => {
     expect([...new Set(all.map((g) => g.width))].sort()).toEqual([487, 537, 587])
     for (const g of all) if (g.v < 118) expect(g.width, g.char).toBe(587)

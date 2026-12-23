@@ -34,8 +34,8 @@ export const SEOUL_VALUES = {
   widths: [487, 537, 587] as readonly number[],
   /** 곁줄기 길이 · 꼭지가 나가는 높이 · 낱말에서 글자 사이 */
   branch: 37,
-  /** 받침 위 짧은기둥이 보이는 높이: 닿자 · 받침에 붙음(원본 울 봄) · 떨어져 섬 · 첫닿자 밑에 떨어져 섬(틈까지) */
-  pillar: { joined: 25, loose: 58, below: 48 },
+  /** 받침 위 짧은기둥이 떨어져 설 때 홀자와 닿자 · 받침 사이 틈 */
+  gapVowel: 13,
   /** ㄴ ㄷ의 트인 옆으로 곁줄기가 더 들어가는 길이 */
   reach: 32,
   tip: 27, between: 52,

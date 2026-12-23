@@ -13,15 +13,14 @@ const FLAT = 'ㅗㅛㅜㅠㅡ'
 const has = (set: string, c: string) => c !== '' && set.includes(c)
 type Tagged = { tag: string; stroke: Stroke }
 const tag = (t: string, s: Stroke[]): Tagged[] => s.map((stroke) => ({ tag: t, stroke }))
-/** fixed = 빽빽해도 줄이지 않는 높이(짧은기둥) */
-interface Room { rows: number; gaps: number; share: number; fixed?: number }
+interface Room { rows: number; gaps: number; share: number }
 
 /** 높이 나누기: 가로획 · 최소 틈을 먼저 놓고 남는 높이를 몫대로. 모자라면 틈을 gapMin까지 줄이고, 그래도 모자라면 가로획만 가늘게 */
 function rooms(list: Room[]): { t: number; g: number; h: number[] } {
-  const rows = list.reduce((a, r) => a + r.rows, 0), gaps = list.reduce((a, r) => a + r.gaps, 0), share = list.reduce((a, r) => a + r.share, 0), H = S.height - list.reduce((a, r) => a + (r.fixed ?? 0), 0)
-  const g = Math.max(S.gapMin, Math.min(S.gap, (H - rows * S.bar) / gaps)), t = Math.min(S.bar, (H - gaps * g) / rows)
-  const rest = Math.max(0, H - rows * t - gaps * g)
-  return { t, g, h: list.map((r) => r.rows * t + r.gaps * g + (r.fixed ?? 0) + (share ? (rest * r.share) / share : 0)) }
+  const rows = list.reduce((a, r) => a + r.rows, 0), gaps = list.reduce((a, r) => a + r.gaps, 0), share = list.reduce((a, r) => a + r.share, 0)
+  const g = Math.max(S.gapMin, Math.min(S.gap, (S.height - rows * S.bar) / gaps)), t = Math.min(S.bar, (S.height - gaps * g) / rows)
+  const rest = Math.max(0, S.height - rows * t - gaps * g)
+  return { t, g, h: list.map((r) => r.rows * t + r.gaps * g + (share ? (rest * r.share) / share : 0)) }
 }
 const roomOf = (f: NibForm, final = false): Room => ({ rows: f.rows, gaps: f.gaps, share: final ? f.shareFinal : f.share })
 
@@ -38,21 +37,23 @@ function stack(c: string, v: string, f: string, w: number, fw: number, pen: numb
   // 짧은기둥 셋: 막힌 닿자에 붙음(봄) · 트인 닿자 속으로 들어감 · 다리가 많은 닿자 밑에 떨어져 섬
   const apart = up && (has('ㄲㅆㅈㅉㅊ', c) || (v === 'ㅛ' && c === 'ㅅ'))
   const touch = down && !!jong?.roof, sits = up && !cho.open && !apart   // 붙은 기둥(울 ㅜ-ㄹ · 봄 ㅗ-ㅂ)
-  const list: Room[] = [roomOf(cho), up && jong ? { rows: 0, gaps: 0, share: 0.25, fixed: apart ? S.pillar.below : S.pillar.joined } : { rows: 0, gaps: apart ? 1.6 : 1, share: up ? 0.25 : 0 }, { rows: 1, gaps: 0, share: 0 }]
-  if (down && jong && v !== 'ㅝ') list.push({ rows: 0, gaps: 0, share: 0.15, fixed: touch ? S.pillar.joined : S.pillar.loose })
-  else if (down) list.push({ rows: v === 'ㅝ' ? 1 : 0, gaps: v === 'ㅝ' ? 2 : touch ? 1 : 1.3, share: jong ? 0.15 : v === 'ㅝ' ? 1.6 : 1.1 })
+  const list: Room[] = [roomOf(cho), { rows: 0, gaps: apart ? 1.6 : 1, share: up ? 0.25 : 0 }, { rows: 1, gaps: 0, share: 0 }]
+  if (down) list.push({ rows: v === 'ㅝ' ? 1 : 0, gaps: v === 'ㅝ' ? 2 : touch ? 1 : 1.3, share: jong ? 0.15 : v === 'ㅝ' ? 1.6 : 1.1 })
   if (jong && !touch) list.push({ rows: 0, gaps: 1, share: 0 })
   if (jong) list.push(roomOf(jong, true))
   const { t, g, h } = rooms(list), H = S.height, p: NibPen = { t, v: pen }
-  const hc = h[0], yb = hc + h[1], end = yb + t + (down ? h[3] : 0), mh = jong ? h[h.length - 1] : 0, jt = H - mh, vowel = bar(0, w, yb, t, '보')
+  const hc = h[0], mh = jong ? h[h.length - 1] : 0, jt = H - mh, short = apart || (up && c === 'ㅅ' && hc < 150)
+  // 받침 위에 떨어져 선 짧은기둥은 닿자 · 받침 높이를 그대로 두고 홀자와의 틈을 좁혀 길게 한다(하니무스 12-23, 정한 것 94)
+  const near = Math.min(g, S.gapVowel), legN = f === 'ㄴ' && v === 'ㅜ' && ju === 'JU0', loose = down && !!jong && !touch && v !== 'ㅝ' && !legN
+  const yb = loose ? hc + near : short && jong ? jt - near - t : hc + h[1], end = loose ? jt - near : yb + t + (down ? h[3] : 0), vowel = bar(0, w, yb, t, '보')
   const stand1 = ([x, q]: [number, number], y0: number, y1: number, name: string) => stand(name, x, q, y0, y1, { tr: true }, { a: 3, b: 3 })
   for (const [x, q] of pillars(v, c, w, pen)) {
     if (up && sits) vowel.push(neck('짧은기둥', [x + q / 2, hc - 9], [x + q / 2, yb + 9], q - 8))
     else if (up) {   // 트인 닿자: ㄱ ㅋ은 가로줄기 밑까지, ㅅ ㅈ ㅊ은 두 다리 사이로 조금
-      const top = apart || (c === 'ㅅ' && hc < 150) ? hc + 11 : c === 'ㄱ' ? t + g : c === 'ㅋ' ? hc - (hc - t) * 0.54 + t + g : yb - Math.min(46, h[1] + hc * 0.14)
+      const top = short ? hc + (jong ? near : 11) : c === 'ㄱ' ? t + g : c === 'ㅋ' ? hc - (hc - t) * 0.54 + t + g : yb - Math.min(46, h[1] + hc * 0.14)
       vowel.push(...stand1([x, q], Math.min(top, yb - 14), yb + 12, '짧은기둥'))
     } else if (down && touch) vowel.push(neck('기둥', [x + q / 2, yb + t - 9], [x + q / 2, jt + 9], q - 8))
-    else if (down) vowel.push(...stand('기둥', x, q, yb + t - 12, f === 'ㄴ' && !has('ㅠ', v) && ju === 'JU0' ? H - t - 1.65 * g : end, { br: true }, { a: 3, b: 3 }))
+    else if (down) vowel.push(...stand('기둥', x, q, yb + t - 12, legN ? H - t - 1.65 * g : end, { br: true }, { a: 3, b: 3 }))
   }
   return { out: [...tag('CH0', cho.draw(w, hc, p, false)), ...tag(ju, vowel), ...tag('JO0', jong ? move(jong.draw(fw, mh, p, false), 0, jt) : [])], t, g, bar: yb + t, jongTop: jt }
 }
