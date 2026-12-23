@@ -27,6 +27,8 @@ export async function exportStemFont(
     familyName: string; asciiFamilyName?: string; ttf?: boolean; epsilon?: number; only?: readonly string[]
     /** 글자 잉크를 따로 그리는 길(시험판: 직접 그은 휨 · 줄기 고치기까지 화면 그대로). 없으면 stemGlyphInk */
     inkFor?: (char: string, stems: Stem[]) => MultiPolygon | null
+    /** 글자마다 폭이 다른 꼴(세우기): 글자 폭 · 왼쪽으로 옮길 양(u). 없으면 모든 글자가 설정 값 하나 */
+    metricsFor?: (char: string) => { advance: number; shift: number }
     /** 그린 글자 수 알림. 주면 40자마다 한 번 쉬어 화면이 멈추지 않게 함 */
     onProgress?: (done: number, total: number) => void
     /** 취소(창을 닫고 「예」): 쉴 때마다 보고 멈춘다 */
@@ -52,9 +54,10 @@ export async function exportStemFont(
     }
     try {
       const ink = options.inkFor ? options.inkFor(ch, stems) : stemGlyphInk(stems, settings)
-      const contours = ink ? inkToFontContours(ink, { shift, epsilon }) : []
+      const own = options.metricsFor?.(ch)
+      const contours = ink ? inkToFontContours(ink, { shift: own?.shift ?? shift, epsilon }) : []
       points += pointCount(contours)
-      glyphs.push({ unicode: ch.codePointAt(0)!, advanceWidth: advance, contours })
+      glyphs.push({ unicode: ch.codePointAt(0)!, advanceWidth: own ? Math.round(own.advance) : advance, contours })
     } catch (error) {
       console.error(`줄기 글자 실패: ${ch}`, error)
       failed.push(ch)
