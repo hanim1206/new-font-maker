@@ -1,6 +1,6 @@
 import { neck, stand } from './nib'
 import { MIX, nearest, split } from './rules'
-import { bar, post, SEOUL_CHO, SEOUL_JONG, SEOUL_VALUES as S, type NibForm, type NibPen } from './seoul'
+import { bar, post, SEOUL_CHO, SEOUL_JONG, SEOUL_VALUES as S, slantRun, type NibForm, type NibPen } from './seoul'
 import { move } from './strokes'
 import type { Composed, Stroke } from './types'
 
@@ -13,14 +13,15 @@ const FLAT = 'ㅗㅛㅜㅠㅡ'
 const has = (set: string, c: string) => c !== '' && set.includes(c)
 type Tagged = { tag: string; stroke: Stroke }
 const tag = (t: string, s: Stroke[]): Tagged[] => s.map((stroke) => ({ tag: t, stroke }))
-interface Room { rows: number; gaps: number; share: number }
+/** fixed = 빽빽해도 줄이지 않는 높이(짧은기둥) */
+interface Room { rows: number; gaps: number; share: number; fixed?: number }
 
 /** 높이 나누기: 가로획 · 최소 틈을 먼저 놓고 남는 높이를 몫대로. 모자라면 틈을 gapMin까지 줄이고, 그래도 모자라면 가로획만 가늘게 */
 function rooms(list: Room[]): { t: number; g: number; h: number[] } {
-  const rows = list.reduce((a, r) => a + r.rows, 0), gaps = list.reduce((a, r) => a + r.gaps, 0), share = list.reduce((a, r) => a + r.share, 0)
-  const g = Math.max(S.gapMin, Math.min(S.gap, (S.height - rows * S.bar) / gaps)), t = Math.min(S.bar, (S.height - gaps * g) / rows)
-  const rest = Math.max(0, S.height - rows * t - gaps * g)
-  return { t, g, h: list.map((r) => r.rows * t + r.gaps * g + (share ? (rest * r.share) / share : 0)) }
+  const rows = list.reduce((a, r) => a + r.rows, 0), gaps = list.reduce((a, r) => a + r.gaps, 0), share = list.reduce((a, r) => a + r.share, 0), H = S.height - list.reduce((a, r) => a + (r.fixed ?? 0), 0)
+  const g = Math.max(S.gapMin, Math.min(S.gap, (H - rows * S.bar) / gaps)), t = Math.min(S.bar, (H - gaps * g) / rows)
+  const rest = Math.max(0, H - rows * t - gaps * g)
+  return { t, g, h: list.map((r) => r.rows * t + r.gaps * g + (r.fixed ?? 0) + (share ? (rest * r.share) / share : 0)) }
 }
 const roomOf = (f: NibForm, final = false): Room => ({ rows: f.rows, gaps: f.gaps, share: final ? f.shareFinal : f.share })
 
@@ -37,8 +38,9 @@ function stack(c: string, v: string, f: string, w: number, fw: number, pen: numb
   // 짧은기둥 셋: 막힌 닿자에 붙음(봄) · 트인 닿자 속으로 들어감 · 다리가 많은 닿자 밑에 떨어져 섬
   const apart = up && (has('ㄲㅆㅈㅉㅊ', c) || (v === 'ㅛ' && c === 'ㅅ'))
   const touch = down && !!jong?.roof, sits = up && !cho.open && !apart   // 붙은 기둥(울 ㅜ-ㄹ · 봄 ㅗ-ㅂ)
-  const list: Room[] = [roomOf(cho), { rows: 0, gaps: apart ? 1.6 : 1, share: up ? 0.25 : 0 }, { rows: 1, gaps: 0, share: 0 }]
-  if (down) list.push({ rows: v === 'ㅝ' ? 1 : 0, gaps: v === 'ㅝ' ? 2 : touch ? 1 : 1.3, share: jong ? 0.15 : v === 'ㅝ' ? 1.6 : 1.1 })
+  const list: Room[] = [roomOf(cho), up && jong ? { rows: 0, gaps: 0, share: 0.25, fixed: apart ? S.pillar.below : S.pillar.joined } : { rows: 0, gaps: apart ? 1.6 : 1, share: up ? 0.25 : 0 }, { rows: 1, gaps: 0, share: 0 }]
+  if (down && jong && v !== 'ㅝ') list.push({ rows: 0, gaps: 0, share: 0.15, fixed: touch ? S.pillar.joined : S.pillar.loose })
+  else if (down) list.push({ rows: v === 'ㅝ' ? 1 : 0, gaps: v === 'ㅝ' ? 2 : touch ? 1 : 1.3, share: jong ? 0.15 : v === 'ㅝ' ? 1.6 : 1.1 })
   if (jong && !touch) list.push({ rows: 0, gaps: 1, share: 0 })
   if (jong) list.push(roomOf(jong, true))
   const { t, g, h } = rooms(list), H = S.height, p: NibPen = { t, v: pen }
@@ -60,11 +62,18 @@ function sideWidth(v: string, pen: number): { v: number; width: number; two: boo
   const two = has('ㅐㅒㅔㅖ', v), V = two ? Math.min(pen, S.stemPair) : pen, inner = has('ㅓㅕㅔㅖ', v)
   return { v: V, two, inner, width: (two ? 2 * V + S.pairGap : V) + (inner ? S.branch : 0) }
 }
+/** 안쪽 곁줄기가 첫닿자의 빈 곳으로 더 들어가는 길이: 비스듬한 ㄱ ㅋ의 다리 옆 · ㄴ ㄷ의 트인 옆. 틈은 그대로 둔다 */
+function reachIn(c: string, w: number, h: number, V: number, t: number, g: number, rows: number[], q: number): number {
+  const top = Math.min(...rows), low = Math.max(...rows) + q
+  if (has('ㄱㄲㅋ', c)) { const one = c === 'ㄲ' ? (w - 16) / 2 : w; return Math.max(0, slantRun(one, h, V) * Math.max(0, top / h) ** 1.9) }
+  const clear = low < h - t - g && (c === 'ㄴ' || (has('ㄷㄸ', c) && top > t + g))
+  return clear && has('ㄴㄷㄸ', c) ? S.reach : 0
+}
 /** 옆 홀자. mid = 곁줄기 가운데 높이를 재는 높이, low = ㅝ ㅞ의 곁줄기 윗선 */
-function posts(v: string, W: number, pen: number, h: number, mid: number, t: number, low?: number): Stroke[] {
+function posts(v: string, W: number, pen: number, h: number, mid: number, t: number, low?: number, reach?: (rows: number[], q: number) => number): Stroke[] {
   const s = sideWidth(v, pen), x = W - (s.two ? 2 * s.v + S.pairGap : s.v), out: Stroke[] = [], q = Math.min(t, mid * 0.2)
-  const rows = (has('ㅑㅕㅒㅖ', v) ? [0.34, 0.66] : [0.5]).map((k) => mid * k - q / 2)
-  if (s.inner) for (const y of low === undefined ? rows : [low]) out.push(...bar(x - S.branch, x + 14, y, q, '곁줄기', { l: true }))
+  const rows = (has('ㅑㅕㅒㅖ', v) ? [0.34, 0.66] : [0.5]).map((k) => mid * k - q / 2), long = S.branch + (reach?.(rows, q) ?? 0)
+  if (s.inner) for (const y of low === undefined ? rows : [low]) out.push(...bar(x - long, x + 14, y, q, '곁줄기', { l: true }))
   out.push(...post(x, s.v, 0, h))
   if (s.two) {
     const x2 = x + s.v + S.pairGap
@@ -99,12 +108,13 @@ export function composeSeoul(char: string): Composed {
     const side = posts(sideV, W, V, bottom, down && !tuck ? q.bar - q.t : bottom, q.t, low)
     return done([...q.out.filter((x) => x.tag !== 'JO0'), ...tag('JU_V0', side), ...q.out.filter((x) => x.tag === 'JO0')], q.t, V, W)
   }
+  const into = (h: number, t: number, g: number) => (rows: number[], q: number) => reachIn(c, w, h, V, t, g, rows, q)
   if (!jong) {
     const { t } = rooms([roomOf(cho)])
-    return done([...tag('CH0', cho.draw(w, S.height, { t, v: V }, true)), ...tag('JU0', posts(v, W, V, S.height, S.height, t))], t, V, W)
+    return done([...tag('CH0', cho.draw(w, S.height, { t, v: V }, true)), ...tag('JU0', posts(v, W, V, S.height, S.height, t, undefined, into(S.height, t, S.gap)))], t, V, W)
   }
   const { t, g, h } = rooms([roomOf(cho), { rows: 0, gaps: 1, share: 0 }, roomOf(jong, true)])
   // 받침 ㄴ 위에서는 기둥이 ㄴ의 가로줄기 바로 위까지 내려온다(원본 산)
   const low = f === 'ㄴ' ? S.height - t - 1.65 * g : h[0]
-  return done([...tag('CH0', cho.draw(w, h[0], { t, v: V }, true)), ...tag('JU0', posts(v, W, V, low, h[0], t)), ...tag('JO0', move(jong.draw(W, h[2], { t, v: S.stem }, false), 0, S.height - h[2]))], t, V, W)
+  return done([...tag('CH0', cho.draw(w, h[0], { t, v: V }, true)), ...tag('JU0', posts(v, W, V, low, h[0], t, undefined, into(h[0], t, g))), ...tag('JO0', move(jong.draw(W, h[2], { t, v: S.stem }, false), 0, S.height - h[2]))], t, V, W)
 }

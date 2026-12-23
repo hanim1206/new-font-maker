@@ -33,7 +33,12 @@ export const SEOUL_VALUES = {
   gap: 25, gapMin: 15, sideGap: 20, pairGap: 17,
   widths: [487, 537, 587] as readonly number[],
   /** 곁줄기 길이 · 꼭지가 나가는 높이 · 낱말에서 글자 사이 */
-  branch: 37, tip: 27, between: 52,
+  branch: 37,
+  /** 받침 위 짧은기둥이 보이는 높이: 닿자 · 받침에 붙음(원본 울 봄) · 떨어져 섬 · 첫닿자 밑에 떨어져 섬(틈까지) */
+  pillar: { joined: 25, loose: 58, below: 48 },
+  /** ㄴ ㄷ의 트인 옆으로 곁줄기가 더 들어가는 길이 */
+  reach: 32,
+  tip: 27, between: 52,
 }
 
 type Draw = NibForm['draw']
@@ -49,10 +54,12 @@ export const post = (x: number, v: number, y0: number, y1: number, name = '기�
 /** 상자 모서리를 이루는 세로획 */
 const wall = (x: number, v: number, y0: number, y1: number, round: Parameters<typeof stand>[5]) => { const d = waist(y1 - y0, v) * 0.7; return stand('세로줄기', x, v, y0, y1, round, { a: d / 2, b: d / 2 }) }
 
+/** 비스듬한 ㄱ 다리가 아래에서 왼쪽으로 간 거리 */
+export const slantRun = (w: number, h: number, v: number) => { const V = Math.min(v, w * 0.62); return h > 200 ? Math.min(w - V - 6, h * 0.36, w * 0.42) : 0 }
 const giyeok = (w: number, h: number, { t, v }: NibPen, side: boolean): Stroke[] => {
   const V = Math.min(v, w * 0.62)
   if (side && h > 200) {   // 세로홀자 앞: 서 · 산의 삐침처럼 왼쪽 아래로 흐름(어림)
-    const run = Math.min(w - V - 6, h * 0.36, w * 0.42), x = (s: number) => w - V - run * s ** 1.9
+    const run = slantRun(w, h, v), x = (s: number) => w - V - run * s ** 1.9
     return [...bar(0, w - V + 10, 0, t, '가로줄기', { l: true }), ...slant('삐침', x, V, 0, h, 11)]
   }
   return [...bar(0, w - V + 10, 0, t, '가로줄기', { l: true }), ...wall(w - V, V, 0, h, { tr: true, br: true })]

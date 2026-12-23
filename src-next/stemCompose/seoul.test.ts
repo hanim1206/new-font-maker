@@ -18,7 +18,13 @@ describe('서울력 세우기', () => {
   it('가로획은 38.5보다 굵어지지 않고, 자리가 모자란 글자에서만 조금 가늘어진다', () => {
     expect(composeSeoul('스').t).toBe(38.5)
     expect(all.every((g) => g.t <= 38.5 && g.t > 34)).toBe(true)
-    expect(all.filter((g) => g.t < 38.4).length).toBeLessThan(60)
+    expect(all.filter((g) => g.t < 38.4).length).toBeLessThan(80)
+  })
+  it('짧은기둥은 빽빽한 글자에서도 잰 높이를 지키고, 곁줄기는 비스듬한 ㄱ ㅋ 옆에서 더 길다', () => {
+    const pillar = (c: string) => composeSeoul(c).strokes.filter(({ stroke: s }) => s.name === '기둥').map(({ stroke: s }) => s.points[s.points.length - 1][1] - s.points[0][1])[0]
+    expect(pillar('뚫')).toBeGreaterThan(58)
+    const branch = (c: string) => composeSeoul(c).strokes.filter(({ stroke: s }) => s.name === '곁줄기').map(({ stroke: s }) => s.points[s.points.length - 1][0] - s.points[0][0])[0]
+    expect(branch('커')).toBeGreaterThan(branch('서') + 20)
   })
   it('너비는 세 종류, 세로획은 가장 넓은 글자에서 모자랄 때만 가늘어진다', () => {
     expect([...new Set(all.map((g) => g.width))].sort()).toEqual([487, 537, 587])
