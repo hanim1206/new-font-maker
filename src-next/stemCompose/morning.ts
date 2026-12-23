@@ -65,7 +65,6 @@ function rod(name: string, a: Pt, b: Pt, w: number, r = 6, end = r): Stroke {
 const giyeok: Draw = (w, h, { t, v }) => [...bar(0, w, 0, t), ...post(w - v, v, 0, h)]
 const kieuk: Draw = (w, h, p) => [...giyeok(w, h, p, false), ...bar(0, w - p.v * 0.5, (h - p.t) * 0.44, p.t)]
 const nieun: Draw = (w, h, { t, v }) => [...post(0, v, 0, h), ...bar(0, w, h - t, t)]
-const digeut: Draw = (w, h, p) => [...nieun(w, h, p, false), ...bar(0, w, 0, p.t)]
 /** 그릇 깊이는 너비의 이 몫까지. 세로홀자 앞에서 좁고 길어도 둥글게 남는다(어림) */
 const ROUND = 0.62
 /** 원본 셜의 ㄹ 아래: 왼쪽에서 내려와 그릇처럼 굽고 오른쪽 끝이 올라간다. y = 굽기 시작하는 높이 */
@@ -81,6 +80,11 @@ const rieul: Draw = (w, h, { t, v }) => {
 const tieut: Draw = (w, h, { t, v }) => {
   const m = Math.max(t + 11, 0.3 * h), V = Math.min(v, w * 0.27), y = Math.max(m + t / 2, h - w * ROUND), k = y > m + t / 2 ? (h - t) * 0.44 : m
   return [...bar(0, w, 0, t), ...post(0, V, 0, y + 2), ...bar(V * 0.5, w, k, t), bowl(w, h, y, t, V)]
+}
+/** ㄷ도 ㅌ처럼 끝이 올라간다(하니무스 12-23 23:43) */
+const digeut: Draw = (w, h, { t, v }) => {
+  const y = Math.max(t, 0.3 * h, h - w * ROUND), V = Math.min(v, w * 0.27)
+  return [...bar(0, w, 0, t), ...post(0, V, 0, y + 2), bowl(w, h, y, t, V)]
 }
 const mieum: Draw = (w, h, { t, v }) => [...post(0, v, 0, h), ...bar(0, w, 0, t), ...post(w - v, v, 0, h), ...bar(0, w, h - t, t)]
 const bieup = (n: number): Draw => (w, h, { t, v }) => [...Array.from({ length: n }, (_, i) => post((i * (w - v)) / (n - 1), v, 0, h)).flat(), ...bar(v * 0.5, w - v * 0.5, (h - t) * 0.46, t), ...bar(0, w, h - t, t)]

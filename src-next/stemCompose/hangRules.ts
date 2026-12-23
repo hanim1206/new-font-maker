@@ -26,8 +26,8 @@ const roomOf = (f: HangForm, final = false): Room => ({ rows: f.rows, gaps: f.ga
 
 function stack(c: string, v: string, f: string, w: number, fw: number, V: number, ju: string): { out: Tagged[]; t: number; g: number; bar: number; jongTop: number } {
   const cho = MORNING_CHO[c], jong = f ? MORNING_JONG[f] : null, H = jong ? M.heightFinal : M.height, up = has('ㅗㅛ', v), down = has('ㅜㅠㅝ', v), flow = v === 'ㅗ' && !!cho.flows, into = up && !flow ? cho.inside : undefined
-  // ㅗ 기둥은 닿자에 붙는다. 다리 사이 · ㄲ 사이에서는 떨어진다
-  const apart = has(LEGS + 'ㄲ', c), near = up && !apart ? 0 : jong ? M.nearFinal : M.near, legs = !!jong && (has(LEGS, c) || has(LEGS, f)), list: Room[] = [{ ...roomOf(cho), share: jong && has(LEGS, c) ? cho.share * 2 : cho.share }]
+  // ㅗ 기둥은 닿자에 붙는다. 다리 사이 · ㄲ ㄸ 사이에서는 떨어진다
+  const apart = has(LEGS + 'ㄲㄸ', c), near = up && !apart ? 0 : jong ? M.nearFinal : M.near, legs = !!jong && (has(LEGS, c) || has(LEGS, f)), list: Room[] = [{ ...roomOf(cho), share: jong && has(LEGS, c) ? cho.share * 2 : cho.share }]
   if (up) list.push({ rows: 0, gaps: 0, fixed: flow ? 0 : into ? 14 : near, share: into ? 0.5 : jong ? (flow ? 2.4 : 1.1) : 2 })
   else list.push(v === 'ㅡ' && !jong ? { rows: 0, gaps: 0, fixed: M.gapFlat, share: 0 } : { rows: 0, gaps: 1, share: 0 })
   list.push({ rows: 1, gaps: 0, share: 0 })
