@@ -24,4 +24,10 @@ describe('모닝스페셜 세우기', () => {
   it('떨어진 짧은기둥과 받침 사이는 자소 사이 틈보다 좁다(정한 것 94)', () => {
     for (const c of '뚫눕붓') expect(box(c, 'JO0')[0] - box(c, 'JU0')[1], c).toBeLessThan(M.gap + 25)
   })
+  it('받침 ㅅ은 눌려도 원본처럼 선다(가운데 길 너비가 높이의 1.6배를 넘지 않는다)', () => {
+    for (const c of '붓옷꽃숫') {
+      const xs = composeMorning(c).strokes.filter((x) => x.tag === 'JO0' && x.stroke.name !== '가로줄기').flatMap(({ stroke: s }) => s.points.map((q) => q[0])), [a, b] = box(c, 'JO0')
+      expect((Math.max(...xs) - Math.min(...xs)) / (b - a), c).toBeLessThan(1.6)
+    }
+  })
 })

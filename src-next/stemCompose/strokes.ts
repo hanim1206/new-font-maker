@@ -143,7 +143,12 @@ export function crescent(name: string, outer: Arc, inner: Arc, from: number, to:
     P.push([p[0] + u[0] * m, p[1] + u[1] * m]); W.push(out + inn)
   }
   const total = P.reduce((s, p, i) => (i ? s + Math.hypot(p[0] - P[i - 1][0], p[1] - P[i - 1][1]) : 0), 0)
-  return { name, closed: false, ...even(P, W, Math.max(4, Math.ceil(total / STEP)), false) }
+  const cur = even(P, W, Math.max(4, Math.ceil(total / STEP)), false), n = cur.points.length - 1
+  if (to === 0) {   // 세로로 끝나는 활은 끝을 반듯하게(수평으로) 자른다
+    const [x, y] = cur.points[n], q = cur.widths[n]
+    cur.points.splice(n, 1, [x, y - 0.8], [x, y - 0.4], [x, y]); cur.widths.splice(n, 1, q, q, q)
+  }
+  return { name, closed: false, ...cur }
 }
 
 /** 굵기가 같은 길: 곧은 점과 [가운데, 반지름, from, to] 호 */

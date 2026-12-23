@@ -61,12 +61,9 @@ function rod(name: string, a: Pt, b: Pt, w: number, r = 6, end = r): Stroke {
   return { name, points, widths, closed: false }
 }
 
-/** 세로홀자 앞의 ㄱ은 모의 ㅗ처럼 굽어 흐른다(어림) */
-const bent = (h: number, side: boolean) => side && h > 200
-const giyeok: Draw = (w, h, { t, v }, side) => bent(h, side)
-  ? [...bar(0, w - 4, 0, t), sweep('삐침', { c: [w * -0.12, t * 0.4], r: [w * 1.12, h * 1.02] }, { c: [w * -0.12, t * 0.4], r: [w * 1.12 - v, h * 0.9] }, 0, 72 * DEG), ...post(w - v, v, 0, t + 4)]
-  : [...bar(0, w, 0, t), ...post(w - v, v, 0, h)]
-const kieuk: Draw = (w, h, p, side) => { const y = (h - p.t) * 0.44; return [...giyeok(w, h, p, side), ...bar(0, w - p.v * (bent(h, side) ? 1 : 0.5), y, p.t)] }
+/** 원본 ㄹ 윗부분처럼 곧게 내려온다(어림) */
+const giyeok: Draw = (w, h, { t, v }) => [...bar(0, w, 0, t), ...post(w - v, v, 0, h)]
+const kieuk: Draw = (w, h, p) => [...giyeok(w, h, p, false), ...bar(0, w - p.v * 0.5, (h - p.t) * 0.44, p.t)]
 const nieun: Draw = (w, h, { t, v }) => [...post(0, v, 0, h), ...bar(0, w, h - t, t)]
 const digeut: Draw = (w, h, p) => [...nieun(w, h, p, false), ...bar(0, w, 0, p.t)]
 const tieut: Draw = (w, h, p) => [...digeut(w, h, p, false), ...bar(p.v * 0.5, w, (h - p.t) / 2, p.t)]
@@ -97,10 +94,11 @@ const legs = (w: number, h: number, { v }: HangPen, lift = 8): Stroke[] => {
   const x = n[0] * S, c = Math.min(0.92, (ix - x) / inner[0]), low: Pt = [0, h - inner[1] * Math.sqrt(1 - c * c) - n[1] * S * 0.86], long = Math.max(S * 0.9, (low[1] + lift) / u[1])
   return [rod('삐침', along(low, -long, S / 2), along(low, 0, S / 2), S, 6, 5), sweep('내림', { c: [cx, h], r: [w - cx, h - top] }, { c: [ix, h], r: inner }, -Math.PI, 0, x - 3)]
 }
-/** 보보다 좁게 선다(원본 스) */
-const siot: Draw = (w, h, p, side) => { const q = side || w < 200 ? w : Math.min(w * 0.86, h * 2.1); return move(legs(q, h, p), (w - q) * (side ? 0 : 0.6), 0) }
+/** 보보다 좁게 서고, 낮아지면 같이 좁아져 납작해지지 않는다(원본 스의 비율) */
+const legWidth = (w: number, h: number, side: boolean, ratio: number) => Math.min(side || w < 200 ? w : w * 0.86, h * ratio)
+const siot: Draw = (w, h, p, side) => { const q = legWidth(w, h + 8, side, 1.35); return move(legs(q, h, p), (w - q) * (side ? 0 : 0.5), 0) }
 /** ㅈ: 윗 가로획과 ㅅ은 ㅍ처럼 떨어져 있다(어림) */
-const jieut: Draw = (w, h, p, side) => { const y = p.t + Math.min(12, h * 0.07), q = side || w < 200 ? w : Math.min(w * 0.86, (h - y) * 2.3); return [...bar(0, w, 0, p.t), ...move(legs(q, h - y, p, 0), (w - q) * 0.6, y)] }
+const jieut: Draw = (w, h, p, side) => { const y = p.t + Math.min(12, h * 0.07), q = legWidth(w, h - y, side, 1.45); return [...bar(0, w, 0, p.t), ...move(legs(q, h - y, p, 0), (w - q) * 0.5, y)] }
 /** 동그라미: 바깥 · 속 타원 사이. 굽이보다 두꺼우면 줄기가 접히므로 겹겹이 나눠 적는다 */
 const ring = (w: number, h: number, { t, v }: HangPen): Stroke[] => {
   const V = Math.min(v, w * 0.3), T = Math.min(t * 0.8, h * 0.22), n = Math.min(5, Math.max(1, Math.ceil(V / Math.max(8, (h / 2 - T) ** 2 / (w / 2 - V)) / 0.9)))
@@ -149,6 +147,8 @@ export const MORNING_JONG: Record<string, HangForm> = {
   ㄳ: both('ㄱ', 'ㅅ'), ㄵ: both('ㄴ', 'ㅈ'), ㄶ: both('ㄴ', 'ㅎ'), ㄺ: both('ㄹ', 'ㄱ'), ㄻ: both('ㄹ', 'ㅁ'), ㄼ: both('ㄹ', 'ㅂ'),
   ㄽ: both('ㄹ', 'ㅅ'), ㄾ: both('ㄹ', 'ㅌ'), ㄿ: both('ㄹ', 'ㅍ'), ㅀ: both('ㄹ', 'ㅎ'), ㅄ: both('ㅂ', 'ㅅ'),
 }
+/** 곧게 내려오다 왼쪽으로 굽어 보가 되는 짧은기둥 */
+export const curling = (w: number, x: number, q: number, y0: number, yb: number, t: number): Stroke[] => { const c = Math.max(3, x - q * 0.5 - (yb - y0) * 1.1); return [sweep('짧은기둥', { c: [c, y0], r: [x + q / 2 - c, yb + t - y0] }, { c: [c, y0], r: [x - q / 2 - c, yb - y0] }, 0, 90 * DEG), ...bar(0, w, yb, t, '보')] }
 /** 원본 모의 ㅗ: ㅁ 오른쪽 기둥 끝에서 왼쪽 아래로 넘어가 보가 된다. y0 = 시작 윗선, yb = 보 윗선 */
 export const flowing = (w: number, y0: number, yb: number, { t, v }: HangPen): Stroke[] => {
   const H = yb + t - y0, cx = w - 11, V = Math.min(v * 1.27, w * 0.3, H * 0.62)

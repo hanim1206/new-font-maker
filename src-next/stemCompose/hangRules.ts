@@ -1,4 +1,4 @@
-import { bar, flowing, MORNING_CHO, MORNING_JONG, MORNING_VALUES as M, post, type HangForm, type HangPen } from './morning'
+import { bar, curling, flowing, MORNING_CHO, MORNING_JONG, MORNING_VALUES as M, post, type HangForm, type HangPen } from './morning'
 import { MIX, nearest, split } from './rules'
 import { move } from './strokes'
 import type { Composed, Stroke } from './types'
@@ -10,6 +10,8 @@ import type { Composed, Stroke } from './types'
  */
 const FLAT = 'ㅗㅛㅜㅠㅡ'
 const has = (set: string, c: string) => c !== '' && set.includes(c)
+/** 다리가 벌어지는 닿자. 받침이 있는 글자에서 납작해지지 않게 높이를 더 받고, 기둥은 다리 사이로 떨어져 선다 */
+const LEGS = 'ㅅㅆㅈㅉㅊ'
 type Tagged = { tag: string; stroke: Stroke }
 const tag = (t: string, s: Stroke[]): Tagged[] => s.map((stroke) => ({ tag: t, stroke }))
 /** fixed = 줄지 않는 틈 */
@@ -24,16 +26,22 @@ const roomOf = (f: HangForm, final = false): Room => ({ rows: f.rows, gaps: f.ga
 
 function stack(c: string, v: string, f: string, w: number, fw: number, V: number, ju: string): { out: Tagged[]; t: number; g: number; bar: number; jongTop: number } {
   const cho = MORNING_CHO[c], jong = f ? MORNING_JONG[f] : null, H = jong ? M.heightFinal : M.height, up = has('ㅗㅛ', v), down = has('ㅜㅠㅝ', v), flow = v === 'ㅗ' && !!cho.flows, into = up && !flow ? cho.inside : undefined
-  const near = jong ? M.nearFinal : M.near, list: Room[] = [roomOf(cho)]
+  // ㅗ 기둥은 닿자에 붙는다. 다리 사이 · ㄲ 사이에서는 떨어진다
+  const apart = has(LEGS + 'ㄲ', c), near = up && !apart ? 0 : jong ? M.nearFinal : M.near, legs = !!jong && (has(LEGS, c) || has(LEGS, f)), list: Room[] = [{ ...roomOf(cho), share: jong && has(LEGS, c) ? cho.share * 2 : cho.share }]
   if (up) list.push({ rows: 0, gaps: 0, fixed: flow ? 0 : into ? 14 : near, share: into ? 0.5 : jong ? (flow ? 2.4 : 1.1) : 2 })
   else list.push(v === 'ㅡ' && !jong ? { rows: 0, gaps: 0, fixed: M.gapFlat, share: 0 } : { rows: 0, gaps: 1, share: 0 })
   list.push({ rows: 1, gaps: 0, share: 0 })
-  if (down) list.push({ rows: v === 'ㅝ' ? 1 : 0, gaps: v === 'ㅝ' ? 2 : 0, share: v === 'ㅝ' ? 0.8 : jong ? 0.95 : 1.9 })
-  if (jong) list.push(down && v !== 'ㅝ' ? { rows: 0, gaps: 0, fixed: near, share: 0 } : { rows: 0, gaps: 1, share: 0 }, roomOf(jong, true))
+  if (down) list.push({ rows: v === 'ㅝ' ? 1 : 0, gaps: v === 'ㅝ' ? 2 : 0, share: v === 'ㅝ' ? 0.8 : legs ? 2 : jong ? 0.95 : 1.9 })
+  if (jong) list.push(down && v !== 'ㅝ' ? { rows: 0, gaps: 0, fixed: near, share: 0 } : { rows: 0, gaps: 1, share: 0 }, { ...roomOf(jong, true), share: has(LEGS, f) ? jong.shareFinal * 2 : jong.shareFinal })
   const { t, g, h } = rooms(list, H), p: HangPen = { t, v: V }, hc = h[0], yb = hc + h[1], mh = jong ? h[h.length - 1] : 0, jt = H - mh
   const two = has('ㅛㅠ', v), q = Math.min(V, w * 0.22), at = two ? (into ? [0.24, 0.56] : [0.3, 0.7]) : [into ? into(w, hc, p)[0] : 0.5]
   const vowel: Stroke[] = flow ? flowing(w, hc - 8, yb, p) : bar(0, w, yb, t, '보')
-  if (up && !flow) { const top = into ? Math.min(into(w, hc, p)[1], yb - 24) : hc + near; for (const k of at) vowel.push(...post(w * k - q / 2, q, top, yb + t * 0.7, '짧은기둥')) }
+  if (up && !flow) {
+    const top = into ? Math.min(into(w, hc, p)[1], yb - 24) : apart ? hc + 8 : hc - 6
+    // 자리가 있으면 원본 모처럼 굽어 보가 되고, 모자라면 곧게 선다
+    if (!two && yb - top > 58) vowel.splice(0, vowel.length, ...curling(w, w * at[0], q, top, yb, t))
+    else for (const k of at) vowel.push(...post(w * k - q / 2, q, top, yb + t * 0.7, '짧은기둥'))
+  }
   if (down) for (const k of at) vowel.push(...post(w * k - q / 2, q, yb + t * 0.3, yb + t + h[3], '기둥'))
   // 굽은 ㅗ가 ㅁ의 아래를 닫으므로 ㅁ은 아래 가로획 없이(원본 모)
   const top = cho.draw(w, hc, p, false)
@@ -76,6 +84,6 @@ export function composeMorning(char: string): Composed {
     const { t } = rooms([roomOf(cho)], M.height), h = Math.min(M.height, cho.tall ? w * cho.tall : M.height)
     return done([...tag('CH0', move(cho.draw(w, h, { t, v: V }, true), 0, (M.height - h) / 2)), ...tag('JU0', posts(v, W, V, M.height, M.height, t, undefined, cho.reach, has('ㅈㅉㅊ', c)))], t, V, W)
   }
-  const { t, h } = rooms([roomOf(cho), { rows: 0, gaps: 1, share: 0 }, roomOf(jong, true)], M.heightFinal)
+  const { t, h } = rooms([roomOf(cho), { rows: 0, gaps: 1, share: 0 }, { ...roomOf(jong, true), share: has(LEGS, f) ? jong.shareFinal * 1.5 : jong.shareFinal }], M.heightFinal)
   return done([...tag('CH0', cho.draw(w, h[0], { t, v: V }, true)), ...tag('JU0', posts(v, W, V, h[0], h[0], t, undefined, cho.reach, has('ㅈㅉㅊ', c))), ...tag('JO0', move(jong.draw(W, h[2], { t, v: M.stem }, false), 0, M.heightFinal - h[2]))], t, V, W)
 }
