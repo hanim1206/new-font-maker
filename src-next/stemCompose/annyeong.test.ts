@@ -23,4 +23,11 @@ describe('좋은안녕 세우기', () => {
     for (const c of '녕당') expect(Math.min(...ys(c, 'JO0')), c).toBeLessThan(Math.max(...ys(c, 'CH0')) + 2)
     for (const c of '강랑') expect(Math.min(...ys(c, 'JO0')), c).toBeGreaterThan(Math.max(...ys(c, 'CH0')) + A.stem * 0.6)
   })
+  it('ㅇ은 길어지면 캡슐: 가운데가 곧고, 동그란 것은 그대로', () => {
+    /** 가장 바깥 벽에 붙어 곧게 이어진 길이 ÷ 고리의 긴 쪽 */
+    const flat = (c: string, tag: string, axis: 0 | 1) => { const p = composeAnnyeong(c).strokes.find((x) => x.tag === tag)!.stroke.points, side = p.map((q) => q[1 - axis]), long = p.map((q) => q[axis]), edge = Math.max(...side), on = long.filter((_, i) => side[i] > edge - 0.01); return (Math.max(...on) - Math.min(...on)) / (Math.max(...long) - Math.min(...long)) }
+    for (const c of '이아어애의위') expect(flat(c, 'CH0', 1), c).toBeGreaterThan(0.2)
+    for (const c of '응앙방') expect(flat(c, 'JO0', 0), c).toBeGreaterThan(0.2)
+    for (const c of '안은오') expect(flat(c, 'CH0', 1), c).toBeLessThan(0.05)
+  })
 })

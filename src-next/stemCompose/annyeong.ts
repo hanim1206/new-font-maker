@@ -49,14 +49,29 @@ export const bar = (x0: number, x1: number, y: number, t: number, name = '가로
 export const post = (x: number, y0: number, y1: number, t: number, name = '세로줄기'): Stroke => ({ name, points: [[x, y0], [x, y1]], widths: [t, t], closed: false })
 
 /** 타원 활 위의 점. 납작해서 굽이가 접힐 자리면 위아래에 곧은 토막을 넣어 알약 꼴로 */
-export function oval(cx: number, cy: number, rx: number, ry: number, from: number, to: number, t: number): Pt[] {
-  const m = tight(t), qx = Math.min(rx, Math.max(4, (ry * ry) / m)), qy = Math.min(ry, Math.max(4, (rx * rx) / m)), n = Math.max(6, Math.ceil(Math.abs(to - from) / (5 * DEG)))
+export function oval(cx: number, cy: number, rx: number, ry: number, from: number, to: number, t: number, maxX = rx, maxY = ry): Pt[] {
+  const m = tight(t), qx = Math.min(maxX, Math.max(4, (ry * ry) / m)), qy = Math.min(maxY, Math.max(4, (rx * rx) / m)), n = Math.max(6, Math.ceil(Math.abs(to - from) / (5 * DEG)))
+  const lo = Math.min(from, to), hi = Math.max(from, to), axis = [-2, -1, 0, 1, 2, 3, 4].map((k) => k * 90 * DEG).filter((a) => a > lo + 0.01 && a < hi - 0.01)
+  const at = [...Array.from({ length: n + 1 }, (_, i) => from + ((to - from) * i) / n).filter((a) => axis.every((b) => Math.abs(a - b) > 0.02)), ...axis].sort((a, b) => (to > from ? a - b : b - a))
   const out: Pt[] = []
-  for (let i = 0; i <= n; i++) {
-    const a = from + ((to - from) * i) / n, c = Math.cos(a), s = Math.sin(a)
-    out.push([cx + (Math.abs(c) < 1e-6 ? 0 : Math.sign(c) * (rx - qx)) + qx * c, cy + (Math.abs(s) < 1e-6 ? 0 : Math.sign(s) * (ry - qy)) + qy * s])
+  for (const a of at) {
+    const c = Math.cos(a), s = Math.sin(a)
+    // 곧은 토막의 두 끝은 축 위의 점에서 갈라진다: 지나가는 쪽 차례로 두 점
+    const flatX = Math.abs(c) < 1e-6, flatY = Math.abs(s) < 1e-6, dir = Math.sign(to - from), sx = flatX ? [dir * Math.sign(s), -dir * Math.sign(s)] : [Math.sign(c)], sy = flatY ? [-dir * Math.sign(c), dir * Math.sign(c)] : [Math.sign(s)]
+    const ends = sx.flatMap((u) => sy.map((v): Pt => [cx + u * (rx - qx) + qx * c, cy + v * (ry - qy) + qy * s]))
+    // 엔진이 점 사이를 곡선으로 잇기 때문에 곧은 토막에도 점을 촘촘히 둔다(안 그러면 살짝 부푼다)
+    const parts = ends.length > 1 ? Math.ceil(Math.hypot(ends[1][0] - ends[0][0], ends[1][1] - ends[0][1]) / 8) : 0
+    out.push(ends[0], ...Array.from({ length: parts }, (_, i): Pt => [ends[0][0] + ((ends[1][0] - ends[0][0]) * (i + 1)) / parts, ends[0][1] + ((ends[1][1] - ends[0][1]) * (i + 1)) / parts]))
   }
   return out
+}
+/** 고리의 굽이 배수. 긴 쪽 ÷ 짧은 쪽이 이 값까지면 타원 그대로, 그보다 길면 1(양끝 반원)로 빠르게 간다. 옆으로는 원본 은 · 녕의 ㅇ이 타원이라 더 늦게 [어림] */
+const ROUND_TALL = 1.25, ROUND_WIDE = 1.35
+const bend = (rx: number, ry: number) => { const long = Math.max(rx, ry) / Math.min(rx, ry), until = ry > rx ? ROUND_TALL : ROUND_WIDE; return Math.max(1, Math.min(long, until - (long - until) * 8)) }
+/** 고리. 길어지면 타원 대신 캡슐: 양끝은 반원, 가운데는 곧게(녕의 ㄴ처럼) */
+export function loop(cx: number, cy: number, rx: number, ry: number, from: number, to: number, t: number): Pt[] {
+  const k = bend(rx, ry)
+  return oval(cx, cy, rx, ry, from, to, t, Math.min(rx, ry * k), Math.min(ry, rx * k))
 }
 /** 끝 토막이 거의 가로 · 세로면 딱 맞춰 끝이 반듯하게 잘리게 */
 const square = (e: Pt, n: Pt): Pt => { const dx = Math.abs(e[0] - n[0]), dy = Math.abs(e[1] - n[1]); return dx < dy * 0.12 ? [n[0], e[1]] : dy < dx * 0.12 ? [e[0], n[1]] : e }
@@ -67,7 +82,7 @@ export function route(name: string, t: number, points: Pt[], closed = false): St
   return { name, points: P, widths: P.map(() => t), closed }
 }
 export function ring(w: number, h: number, t: number): Stroke[] {
-  return [route('동그라미', t, oval(w / 2, h / 2, (w - t) / 2, (h - t) / 2, -90 * DEG, 270 * DEG, t).slice(0, -1), true)]
+  return [route('동그라미', t, loop(w / 2, h / 2, (w - t) / 2, (h - t) / 2, -90 * DEG, 265 * DEG, t), true)]
 }
 
 /** 원본 굿의 ㄱ: 시작과 꺾임을 모두 둥글린다. 왼쪽 끝은 짧게 내려온다 */
@@ -100,7 +115,7 @@ const mieum: Draw = (w, h, t) => {
 /** 원본 바의 ㅂ: 왼쪽 짧은 세로획은 떨어져 있고, 오른쪽 획이 내려와 한 바퀴 돌아 자기에게 닿는다 */
 const bieup: Draw = (w, h, t) => {
   const c = t / 2, y = Math.min(h * 0.385, h - 2.5 * t - 6), top = Math.max(t * 0.9 + c, y), ry = (h - c - top) / 2, cy = top + ry, rx = (w - t) / 2
-  return [post(c, 0, Math.max(t * 0.55, top - c + Math.min(8, h * 0.02) - Math.max(0, 14 - ry * 0.12)), t), route('걸침', t, [[w - c, 0], ...oval(w / 2, cy, rx, ry, 0, 270 * DEG, t), [w, top]])]
+  return [post(c, 0, Math.max(t * 0.55, top - c + Math.min(8, h * 0.02) - Math.max(0, 14 - ry * 0.12)), t), route('걸침', t, [[w - c, 0], ...loop(w / 2, cy, rx, ry, 0, 270 * DEG, t), [w, top]])]
 }
 /** 원본 굿의 ㅅ: 기둥 하나가 내려와 양쪽으로 굽어 발이 바닥에 눕는다. stem = 기둥 윗끝 */
 export const legs = (w: number, h: number, t: number, stem = 0): Stroke[] => {
@@ -119,15 +134,15 @@ const inner = (h: number) => Math.max(12, Math.min(22, h * 0.09))
 const chieut: Draw = (w, h, t, side) => { const y = t + inner(h); return [tick(w, t), ...move(jieut(w, h - y, t, side), 0, y)] }
 /** 원본 좋의 ㅎ: 고리 윗부분이 가로획에 잘려 붙는다. 꼭지 없는 꼴 */
 export const cutRing: Draw = (w, h, t) => {
-  const c = t / 2, a = 40 * DEG, ry = (h - t) / (1 + Math.sin(a)), rx = Math.min(w / 2 - c, w * 0.378, ry * 1.55)
-  return [bar(0, w, c, t, '보'), route('둥근줄기', t, oval(w / 2, h - c - ry, rx, ry, -a, 180 * DEG + a, t))]
+  const c = t / 2, a = 40 * DEG, ry0 = (h - t) / (1 + Math.sin(a)), rx = Math.min(w / 2 - c, w * 0.378, ry0 * 1.55), ry = Math.max((h - t) / 2, (h - t + Math.min(ry0, rx * bend(rx, ry0)) * (1 - Math.sin(a))) / 2)
+  return [bar(0, w, c, t, '보'), route('둥근줄기', t, loop(w / 2, h - c - ry, rx, ry, -a, 180 * DEG + a, t))]
 }
 const hieut: Draw = (w, h, t, side) => { const y = t + inner(h); return [tick(w, t), ...move(cutRing(w, h - y, t, side), 0, y)] }
 const pieup: Draw = (w, h, t) => { const x = w * 0.27; return [bar(0, w, t / 2, t), post(x, t / 2, h - t / 2, t), post(w - x, t / 2, h - t / 2, t), bar(0, w, h - t / 2, t)] }
 /** 원본 녕의 받침 ㅇ: ㄴ 그릇 밑에서 이어져 나와 홀자 기둥 왼쪽에서 열린 채 끝난다. 그리는 칸의 윗선 = 그릇 밑줄의 가운데. x = 끝나는 자리 */
 export const openRing = (w: number, h: number, t: number, x: number): { stroke: Stroke; topAt: (x: number) => number } => {
   const c = t / 2, ry = (h - c) / 1.77, rx = w / 2 - c, cy = h - c - ry, up = (at: number) => Math.acos(Math.max(-1, Math.min(1, (at - w / 2) / rx)))
-  return { stroke: route('둥근줄기', t, oval(w / 2, cy, rx, ry, 230 * DEG, -up(x), t)), topAt: (at) => cy - ry * Math.sin(up(at)) }
+  return { stroke: route('둥근줄기', t, loop(w / 2, cy, rx, ry, 230 * DEG, -up(x), t)), topAt: (at) => cy - ry * Math.sin(up(at)) }
 }
 
 const twin = (a: Draw, b: Draw, gap: number): Draw => (w, h, t, side) => { const q = (w - gap) / 2; return [...a(q, h, t, side), ...move(b(q, h, t, side), q + gap, 0)] }
