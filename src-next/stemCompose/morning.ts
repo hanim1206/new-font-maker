@@ -66,11 +66,21 @@ const giyeok: Draw = (w, h, { t, v }) => [...bar(0, w, 0, t), ...post(w - v, v, 
 const kieuk: Draw = (w, h, p) => [...giyeok(w, h, p, false), ...bar(0, w - p.v * 0.5, (h - p.t) * 0.44, p.t)]
 const nieun: Draw = (w, h, { t, v }) => [...post(0, v, 0, h), ...bar(0, w, h - t, t)]
 const digeut: Draw = (w, h, p) => [...nieun(w, h, p, false), ...bar(0, w, 0, p.t)]
-const tieut: Draw = (w, h, p) => [...digeut(w, h, p, false), ...bar(p.v * 0.5, w, (h - p.t) / 2, p.t)]
-/** ㄹ: 아래가 그릇처럼 굽어 끝이 올라간다(원본 셜) */
+/** 그릇 깊이는 너비의 이 몫까지. 세로홀자 앞에서 좁고 길어도 둥글게 남는다(어림) */
+const ROUND = 0.62
+/** 원본 셜의 ㄹ 아래: 왼쪽에서 내려와 그릇처럼 굽고 오른쪽 끝이 올라간다. y = 굽기 시작하는 높이 */
+const bowl = (w: number, h: number, y: number, t: number, V: number): Stroke => {
+  const R = h - y
+  return sweep('둥근줄기', { c: [w * 0.516, y], r: [w * 0.516, R] }, { c: [w * 0.545, y], r: [w * 0.545 - Math.min(V, w * 0.27), Math.max(4, R - t * 0.87)] }, Math.PI, Math.max(18 * DEG, Math.asin(Math.min(0.9, (t / 2 + 15) / Math.max(1, R - t * 0.87)))))
+}
 const rieul: Draw = (w, h, { t, v }) => {
-  const m = Math.max(t + 11, 0.3 * h), y = m + t / 2, V = Math.min(v, w * 0.4), R = h - y
-  return [...bar(0, w, 0, t), ...post(w - V, V, 0, m + t), ...bar(0, w, m, t), sweep('둥근줄기', { c: [w * 0.516, y], r: [w * 0.516, R] }, { c: [w * 0.545, y], r: [w * 0.545 - Math.min(V, w * 0.27), Math.max(4, R - t * 0.87)] }, Math.PI, Math.max(18 * DEG, Math.asin(Math.min(0.9, (t / 2 + 15) / Math.max(1, R - t * 0.87)))))]
+  const m = Math.max(t + 11, 0.3 * h, h - w * ROUND - t / 2), V = Math.min(v, w * 0.4)
+  return [...bar(0, w, 0, t), ...post(w - V, V, 0, m + t), ...bar(0, w, m, t), bowl(w, h, m + t / 2, t, V)]
+}
+/** ㅌ: 아래가 ㄹ처럼 굽어 끝이 올라간다(하니무스 12-23 23:32) */
+const tieut: Draw = (w, h, { t, v }) => {
+  const m = Math.max(t + 11, 0.3 * h), V = Math.min(v, w * 0.27), y = Math.max(m + t / 2, h - w * ROUND), k = y > m + t / 2 ? (h - t) * 0.44 : m
+  return [...bar(0, w, 0, t), ...post(0, V, 0, y + 2), ...bar(V * 0.5, w, k, t), bowl(w, h, y, t, V)]
 }
 const mieum: Draw = (w, h, { t, v }) => [...post(0, v, 0, h), ...bar(0, w, 0, t), ...post(w - v, v, 0, h), ...bar(0, w, h - t, t)]
 const bieup = (n: number): Draw => (w, h, { t, v }) => [...Array.from({ length: n }, (_, i) => post((i * (w - v)) / (n - 1), v, 0, h)).flat(), ...bar(v * 0.5, w - v * 0.5, (h - t) * 0.46, t), ...bar(0, w, h - t, t)]
