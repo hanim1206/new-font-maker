@@ -8,11 +8,11 @@ import type { Composed, FontForms, JamoForm, Pen, Stroke } from './types'
  *  5 막힌 속공간은 먼저 떼어 둔다(87)                        6 곁줄기 굵기 = 가로획(84)
  *  7 짧은기둥은 가운데, 닿자 기둥이 옆으로 내려오면 반대쪽(77)
  */
-const CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ'
+export const CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ'
 const JUNG = 'ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ'
 const JONG = ['', 'ㄱ', 'ㄲ', 'ㄳ', 'ㄴ', 'ㄵ', 'ㄶ', 'ㄷ', 'ㄹ', 'ㄺ', 'ㄻ', 'ㄼ', 'ㄽ', 'ㄾ', 'ㄿ', 'ㅀ', 'ㅁ', 'ㅂ', 'ㅄ', 'ㅅ', 'ㅆ', 'ㅇ', 'ㅈ', 'ㅊ', 'ㅋ', 'ㅌ', 'ㅍ', 'ㅎ']
 /** 섞임홀자 = 아래 홀자 + 옆 홀자. ㅝ ㅞ의 아래는 곁줄기 자리만큼 기둥이 긴 ㅜ */
-const MIX: Record<string, [string, string]> = { ㅘ: ['ㅗ', 'ㅏ'], ㅙ: ['ㅗ', 'ㅐ'], ㅚ: ['ㅗ', 'ㅣ'], ㅝ: ['ㅝ', 'ㅓ'], ㅞ: ['ㅝ', 'ㅔ'], ㅟ: ['ㅜ', 'ㅣ'], ㅢ: ['ㅡ', 'ㅣ'] }
+export const MIX: Record<string, [string, string]> = { ㅘ: ['ㅗ', 'ㅏ'], ㅙ: ['ㅗ', 'ㅐ'], ㅚ: ['ㅗ', 'ㅣ'], ㅝ: ['ㅝ', 'ㅓ'], ㅞ: ['ㅝ', 'ㅔ'], ㅟ: ['ㅜ', 'ㅣ'], ㅢ: ['ㅡ', 'ㅣ'] }
 const FLAT = 'ㅗㅛㅜㅠㅡ'
 const has = (set: string, c: string) => c !== '' && set.includes(c)
 
@@ -135,4 +135,4 @@ export function compose(char: string, font: FontForms): Composed {
   const side = posts(x, v, X, h, t, f ? h / 2 : h * (v === 'ㅔ' ? 0.42 : 0.27) + t / 2, undefined, nook ? 1 : 34)
   return { char, strokes: [...tag('CH0', cho.draw(w, h, penOf(x, t))), ...tag('JU0', side.out), ...tag('JO0', jong ? move(jong.draw(E, mh, penOf(x, tm)), 0, H - mh) : [])], t, v: V, width }
 }
-const nearest = (kinds: readonly number[], w: number) => kinds.reduce((a, b) => (Math.abs(b - w) < Math.abs(a - w) ? b : a))
+export const nearest = (kinds: readonly number[], w: number) => kinds.reduce((a, b) => (Math.abs(b - w) < Math.abs(a - w) ? b : a))
