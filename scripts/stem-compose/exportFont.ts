@@ -5,21 +5,24 @@ import type { Stem } from '../../src-next/stemEngine/types'
 /**
  * 세우기 꼴로 시험 폰트(OTF · TTF, 11,172자)를 뽑는다. 폰트 파일은 저장소에 넣지 않는다.
  *
- *     npx vite-node scripts/stem-compose/exportFont.ts <출력 폴더> [이름] [영문 이름] [arko | seoul]
+ *     npx vite-node scripts/stem-compose/exportFont.ts <출력 폴더> [이름] [영문 이름] [arko | seoul | morning]
  */
 const memory = new Map<string, string>()
 ;(globalThis as unknown as { localStorage: unknown }).localStorage = { getItem: (k: string) => memory.get(k) ?? null, setItem: (k: string, v: string) => memory.set(k, v), removeItem: (k: string) => memory.delete(k) }
-const [{ exportStemFont }, { DEFAULT_STEM_FONT_SETTINGS }, { ARKO }, { compose }, { FRAME, toStems }, { drawStems }, { composeSeoul }, { SEOUL_VALUES }] = await Promise.all([
+const [{ exportStemFont }, { DEFAULT_STEM_FONT_SETTINGS }, { ARKO }, { compose }, { FRAME, toStems }, { drawStems }, { composeSeoul }, { SEOUL_VALUES }, { composeMorning }, { MORNING_VALUES }] = await Promise.all([
   import('../../src-next/stemExport/exportFont'), import('../../src-next/stemExport/glyphs'), import('../../src-next/stemCompose/arko'),
   import('../../src-next/stemCompose/rules'), import('../../src-next/stemCompose/toStems'), import('../../src-next/stemEngine/draw'), import('../../src-next/stemCompose/roomRules'), import('../../src-next/stemCompose/seoul'),
+  import('../../src-next/stemCompose/hangRules'), import('../../src-next/stemCompose/morning'),
 ])
-const seoul = process.argv[5] === 'seoul', HEIGHT = seoul ? SEOUL_VALUES.height : ARKO.values.height
-/** 양옆 여백(꼴 칸): 아르코는 낱말 그림 글자 사이 24칸의 절반 [임시], 서울력은 원본 글자 사이의 절반 */
-const SIDE = seoul ? SEOUL_VALUES.between / 2 : 12
+const kind = process.argv[5] ?? 'arko'
+const HEIGHT = kind === 'seoul' ? SEOUL_VALUES.height : kind === 'morning' ? MORNING_VALUES.heightFinal : ARKO.values.height
+const build = (c: string) => (kind === 'seoul' ? composeSeoul(c) : kind === 'morning' ? composeMorning(c) : compose(c, ARKO))
+/** 양옆 여백(꼴 칸): 아르코는 낱말 그림 글자 사이 24칸의 절반 [임시], 서울력 · 모닝스페셜은 원본 글자 사이의 절반 */
+const SIDE = kind === 'seoul' ? SEOUL_VALUES.between / 2 : kind === 'morning' ? MORNING_VALUES.between / 2 : 12
 const out = path.resolve(process.argv[2] ?? '/tmp/stem-compose'), familyName = process.argv[3] ?? '세우기시험', asciiFamilyName = process.argv[4] ?? 'SeugiTest'
 const u = (1000 * FRAME.height) / HEIGHT, stems = new Map<string, Stem[]>(), width = new Map<string, number>()
 for (let i = 0; i < 11172; i++) {
-  const c = String.fromCharCode(0xac00 + i), g = seoul ? composeSeoul(c) : compose(c, ARKO)
+  const c = String.fromCharCode(0xac00 + i), g = build(c)
   stems.set(g.char, toStems(g, HEIGHT)); width.set(g.char, g.width)
 }
 const r = await exportStemFont(stems, { ...DEFAULT_STEM_FONT_SETTINGS, weight: 900 }, {

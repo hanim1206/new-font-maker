@@ -120,6 +120,32 @@ function flatArch(name: string, cx: number, h: number, outer: Pt, inner: Pt): St
   return { name, closed: false, ...squareEnds(even(P, W, Math.max(4, Math.ceil(total / STEP)), false), [0, 1], [0, 1], 0) }
 }
 
+/** 닫힌 고리: 두 타원(같은 가운데) 사이. 가운데 타원에 직각으로 잰다 */
+export function ovals(name: string, c: Pt, outer: Pt, inner: Pt, n = 120): Stroke {
+  const ring = (r: Pt): Pt[] => Array.from({ length: 361 }, (_, i) => at({ c, r }, (Math.PI * i) / 180)), A = ring(outer), B = ring(inner), a = (outer[0] + inner[0]) / 2, b = (outer[1] + inner[1]) / 2, P: Pt[] = [], W: number[] = []
+  for (let i = 0; i < 360; i++) {
+    const th = (Math.PI * (i + 0.5)) / 180, p = at({ c, r: [a, b] }, th), nx = Math.cos(th) / a, ny = Math.sin(th) / b, l = Math.hypot(nx, ny), u: Pt = [nx / l, ny / l]
+    const out = hit(p, u, A, 1) ?? 0, inn = hit(p, [-u[0], -u[1]], B, 1) ?? 0, m = (out - inn) / 2
+    P.push([p[0] + u[0] * m, p[1] + u[1] * m]); W.push(out + inn)
+  }
+  return { name, closed: true, ...even(P, W, n, true) }
+}
+
+/** 활: 가운데가 다를 수 있는 두 타원 사이의 열린 토막(from → to). 가운데 타원에 직각으로 잰다. start = 안쪽 가장자리가 시작할 x */
+export function crescent(name: string, outer: Arc, inner: Arc, from: number, to: number, start?: number): Stroke {
+  const full = (q: Arc): Pt[] => Array.from({ length: 361 }, (_, i) => at(q, (Math.PI * i) / 180)), A = full(outer), B = full(inner), P: Pt[] = [], W: number[] = []
+  const mid: Arc = { c: [(outer.c[0] + inner.c[0]) / 2, (outer.c[1] + inner.c[1]) / 2], r: [(outer.r[0] + inner.r[0]) / 2, (outer.r[1] + inner.r[1]) / 2] }
+  for (let i = 0; i <= 120; i++) {
+    const th = from + ((to - from) * i) / 120, p = at(mid, th), nx = Math.cos(th) / mid.r[0], ny = Math.sin(th) / mid.r[1], l = Math.hypot(nx, ny), u: Pt = [nx / l, ny / l]
+    const out = hit(p, u, A, 1), inn = hit(p, [-u[0], -u[1]], B, 1)
+    if (out === null || inn === null || (start !== undefined && p[0] - u[0] * inn < start)) continue
+    const m = (out - inn) / 2
+    P.push([p[0] + u[0] * m, p[1] + u[1] * m]); W.push(out + inn)
+  }
+  const total = P.reduce((s, p, i) => (i ? s + Math.hypot(p[0] - P[i - 1][0], p[1] - P[i - 1][1]) : 0), 0)
+  return { name, closed: false, ...even(P, W, Math.max(4, Math.ceil(total / STEP)), false) }
+}
+
 /** 굵기가 같은 길: 곧은 점과 [가운데, 반지름, from, to] 호 */
 export function path(name: string, t: number, parts: (Pt | [Pt, number, number, number])[], closed = false): Stroke {
   const P: Pt[] = []
