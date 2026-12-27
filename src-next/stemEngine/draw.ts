@@ -301,7 +301,9 @@ function cornerJoins(stems: Stem[]): { skip: Set<string>; patches: Polygon[] } {
         [near.p[0] + vb[0] * near.h, near.p[1] + vb[1] * near.h], [near.p[0] - vb[0] * near.h, near.p[1] - vb[1] * near.h],
       ]
       const det = a.u[0] * near.u[1] - a.u[1] * near.u[0]
-      if (Math.abs(det) > 0.3) {
+      // ㅅ ㅈ ㅊ 갈래(내림이 삐침 몸에서 갈라짐)는 꼭지점이 없는 이음: 두 띠의 겹침까지 감싸면 꼭대기가 비스듬히 솟고 다리 사이에 가시가 생긴다(900 「수」) → 두 끝 단면만 감싼다
+      const fork = s.name === '내림' && t.name === '삐침'
+      if (!fork && Math.abs(det) > 0.3) {
         // 두 띠(끝 방향 직선 ± 반 두께)의 겹침 = 꼭지점 네 점
         for (const sa of [-1, 1]) for (const sb of [-1, 1]) {
           const o1: Vec = [a.p[0] + va[0] * a.h * sa, a.p[1] + va[1] * a.h * sa]
