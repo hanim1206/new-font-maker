@@ -4,7 +4,7 @@ import path from 'node:path'
 /**
  * 줄기 엔진(줄기 시험판 값)으로 OTF · TTF를 만든다. 브라우저 없이 크기 · 시간 · 화면 = 파일 대조 · fontTools 검사용.
  *
- *     npx vite-node scripts/font-check/exportStemFont.ts <출력 폴더> [--weight 400] [--values 값복사.json] [--name 줄기체] [--ascii Julgi]
+ *     npx vite-node scripts/font-check/exportStemFont.ts <출력 폴더> [--weight 400] [--preset now|wide] [--values 값복사.json] [--name 줄기체] [--ascii Julgi]
  *
  * `--values`는 줄기 시험판 「값 복사」 JSON. 끝에 보고 JSON(report.json)을 같은 폴더에 쓴다. 폰트 파일은 저장소에 넣지 않는다.
  */
@@ -20,7 +20,7 @@ const memory = new Map<string, string>()
 }
 
 const outDir = path.resolve(process.argv[2] ?? '/tmp/stem-font')
-const [{ exportStemFont }, glyphs, { loadAvg, mergeRest }, { inkToFontContours }, opentype] = await Promise.all([
+const [{ exportStemFont }, glyphs, { DEFAULT_PRESET, loadAvg, mergeRest }, { inkToFontContours }, opentype] = await Promise.all([
   import('../../src-next/stemExport/exportFont'),
   import('../../src-next/stemExport/glyphs'),
   import('../../src-next/stemLab/data'),
@@ -31,15 +31,22 @@ const valuesPath = argValue('--values')
 const parsed = valuesPath ? glyphs.settingsFromSnapshot(await readFile(valuesPath, 'utf8')) : { settings: { ...glyphs.DEFAULT_STEM_FONT_SETTINGS }, ignored: [] as string[] }
 const settings = parsed.settings
 if (argValue('--weight')) settings.weight = Number(argValue('--weight')) as typeof settings.weight
+const preset = argValue('--preset') === 'wide' ? 'wide' : argValue('--preset') === 'now' ? 'now' : DEFAULT_PRESET
+settings.preset = preset
 const familyName = argValue('--name') ?? '줄기체'
 const asciiFamilyName = argValue('--ascii') ?? 'Julgi'
 
-const avg906 = await loadAvg(settings.weight)
+const avg906 = await loadAvg(settings.weight, preset)
 // 11,172자(G2): 906자 밖 글자는 data/full/avg-<굵기>-rest.bin(gzip). --906 이면 906자만
 const only906 = process.argv.includes('--906')
 const { gunzipSync } = await import('node:zlib')
-const avg = only906 ? avg906 : mergeRest(avg906, JSON.parse(gunzipSync(await readFile(new URL(`../../src-next/stemLab/data/full/avg-${settings.weight}-rest.bin`, import.meta.url))).toString('utf8'))).stems
-const r = await exportStemFont(avg, settings, { familyName, asciiFamilyName, ttf: true })
+const avg = only906 ? avg906 : mergeRest(avg906, JSON.parse(gunzipSync(await readFile(new URL(`../../src-next/stemLab/data/${preset === 'wide' ? 'wide/' : ''}full/avg-${settings.weight}-rest.bin`, import.meta.url))).toString('utf8'))).stems
+// 그린 잉크를 모아 두었다가 아래 대조에 그대로 쓴다(두 번 그리지 않게)
+const inks = new Map<string, ReturnType<typeof glyphs.stemGlyphInk>>()
+const r = await exportStemFont(avg, settings, {
+  familyName, asciiFamilyName, ttf: true,
+  inkFor: (ch, stems) => { const ink = glyphs.stemGlyphInk(stems, settings); inks.set(ch, ink); return ink },
+})
 await mkdir(outDir, { recursive: true })
 const base = `${asciiFamilyName}-${settings.weight}`
 await writeFile(path.join(outDir, `${base}.otf`), new Uint8Array(r.otf.bytes!))
@@ -67,8 +74,9 @@ const rings = (g: { path: { commands: Array<{ type: string; x?: number; y?: numb
 const otf = opentype.parse(r.otf.bytes!), ttf = opentype.parse(r.ttf!)
 const shift = glyphs.inkShiftOf(settings)
 const worst: Record<string, number> = {}
-for (const [ch, stems] of avg) {
-  const screen = inkToFontContours(glyphs.stemGlyphInk(stems, settings)!, { shift, epsilon: 0 })
+for (const [ch, ink] of inks) {
+  if (!ink) continue
+  const screen = inkToFontContours(ink, { shift, epsilon: 0 })
   let w = 0
   for (const font of [otf, ttf]) {
     const file = rings(font.charToGlyph(ch))

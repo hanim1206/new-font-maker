@@ -1,10 +1,10 @@
 import type { MultiPolygon } from '../../src/services/polygonBoolean'
 import type { Stem } from '../stemEngine/types'
-import { inkOf, lookOf, makeGlyph, STEM_T } from '../stemLab/StemLabPage'
+import { inkOf, lookOf, makeGlyph, stemT } from '../stemLab/StemLabPage'
 import { PLAIN_STYLE, type GlyphStyle } from '../stemLab/style'
 import { spectrumBends } from '../stemLab/presets'
 import type { GapMode } from '../stemLab/spacing'
-import type { Weight } from '../stemLab/data'
+import type { Preset, Weight } from '../stemLab/data'
 
 /**
  * 폰트로 뽑을 값 = 줄기 시험판 「값 복사」 JSON(stemLab: 1)에서 글자 모양에 닿는 것만.
@@ -12,6 +12,8 @@ import type { Weight } from '../stemLab/data'
  */
 export interface StemFontSettings {
   weight: Weight
+  /** 뼈대 프리셋(없으면 지금 쓰는 것) */
+  preset?: Preset
   st: GlyphStyle
   /** 붓 스펙트럼 막대 값 · 다시 뽑기 씨앗 */
   spec: number
@@ -59,7 +61,7 @@ export const inkShiftOf = (s: StemFontSettings) => (500 + (NOTO_FRAME.center - 5
 export function stemGlyphInk(stems: Stem[] | undefined, s: StemFontSettings): MultiPolygon | null {
   if (!stems) return null
   const thick = 1
-  const gap = ((s.gapPct / 100) * STEM_T[s.weight][1] * thick) / 1000
+  const gap = ((s.gapPct / 100) * stemT(s.weight, s.preset)[1] * thick) / 1000
   const made = makeGlyph(stems, spectrumBends(s.spec, s.seed), thick, gap, 'keep', s.st)
   return inkOf(made.stems, made.cuts, gap, lookOf(s.st, s.space), stems)
 }

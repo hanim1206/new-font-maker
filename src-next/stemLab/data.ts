@@ -16,8 +16,31 @@ interface AvgFile { nm: string[]; tg: string[]; g: Record<string, Packed[]> }
 export const WEIGHTS = [100, 200, 300, 400, 500, 600, 700, 800, 900] as const
 export type Weight = typeof WEIGHTS[number]
 
-const files = import.meta.glob<AvgFile>('./data/avg-*.json', { import: 'default' })
-const cache = new Map<Weight, Promise<Map<string, Stem[]>>>()
+/**
+ * 프리셋 두 벌: now = 본문 고딕 다섯 폰트 평균(data/), wide = 카카오 작은글씨 · 라인 시드 · IBM 플렉스까지 섞은 평균(data/wide/).
+ * wide는 새 값이 없는 글자를 지금 값으로 채운 온전한 한 벌(wide/meta.json에 어느 글자인지). 만드는 법: scripts/stem-lab-artifact/widePreset.mjs
+ * 되돌리기 = DEFAULT_PRESET 한 줄.
+ */
+export type Preset = 'now' | 'wide'
+export const DEFAULT_PRESET: Preset = 'now'
+export interface WideMeta {
+  /** 새 값을 쓴 글자 수 · 폰트에 들어가는 글자 수(음절) */
+  newChars: number
+  drawable: number
+  /** 지금 값을 쓴 글자: 새 파일에 없음 · 새 값이 통과 못 함 · 꼴이 깨짐 */
+  kept: { missing: string; fail: string; broken: string }
+  fail: number
+  jamoKept: number
+  /** 지금과 줄기 구조(수 · 이름 · 점 수)가 달라진 글자 */
+  restructured: string
+  stemT: Record<string, [number, number, number]>
+}
+/** 새 프리셋 자료가 아직 없으면 null */
+export const WIDE_META: WideMeta | null = Object.values(import.meta.glob<WideMeta>('./data/wide/meta.json', { import: 'default', eager: true }))[0] ?? null
+
+const files = import.meta.glob<AvgFile>(['./data/avg-*.json', './data/wide/avg-*.json'], { import: 'default' })
+const cache = new Map<string, Promise<Map<string, Stem[]>>>()
+const dirOf = (preset: Preset) => (preset === 'wide' ? './data/wide' : './data')
 
 const U = 1000
 
@@ -95,13 +118,21 @@ function shareHead(stems: Stem[]): Stem[] {
   })
 }
 
+/** 자료 파일 한 벌(nm · tg · g) → 글자마다 줄기 목록. 프리셋 비교 판도 씀 */
+export function unpackFile(file: unknown): Map<string, Stem[]> {
+  const f = file as AvgFile
+  return new Map(Object.entries(f.g).map(([char, list]) => [char, shareHead(list.map((s) => unpack(f.nm, f.tg, s)))]))
+}
+
 /** 굵기 하나의 평균 글자 줄기(글자 → 줄기 목록, em 0–1) */
-export function loadAvg(weight: Weight): Promise<Map<string, Stem[]>> {
-  let got = cache.get(weight)
+export function loadAvg(weight: Weight, preset: Preset = DEFAULT_PRESET): Promise<Map<string, Stem[]>> {
+  const key = `${preset}-${weight}`
+  let got = cache.get(key)
   if (!got) {
-    const load = files[`./data/avg-${weight}.json`]
-    got = load().then((file) => new Map(Object.entries(file.g).map(([char, list]) => [char, shareHead(list.map((s) => unpack(file.nm, file.tg, s)))])))
-    cache.set(weight, got)
+    const load = files[`${dirOf(preset)}/avg-${weight}.json`]
+    if (!load) return Promise.reject(new Error(`프리셋 자료가 없어요(${preset} ${weight}).`))
+    got = load().then(unpackFile)
+    cache.set(key, got)
   }
   return got
 }
@@ -111,8 +142,8 @@ export function loadAvg(weight: Weight): Promise<Map<string, Stem[]>> {
  * 폰트를 받을 때만 그 굵기 하나를 불러온다(화면은 906자 그대로). 만드는 법: scripts/stem-lab-artifact/restData.mjs
  * fail = 칸 하나라도 P1 통과선(3u)을 넘은 글자(p28 1,380자). 하니무스 12-16 23시 「그거 빼줘」: 통과한 글자만 옮김 → 폰트에서 뺌(자료 파일엔 남김)
  */
-const restFiles = import.meta.glob<string>('./data/full/avg-*-rest.bin', { query: '?url', import: 'default' })
-const fullCache = new Map<Weight, Promise<{ stems: Map<string, Stem[]>; fail: string[] }>>()
+const restFiles = import.meta.glob<string>(['./data/full/avg-*-rest.bin', './data/wide/full/avg-*-rest.bin'], { query: '?url', import: 'default' })
+const fullCache = new Map<string, Promise<{ stems: Map<string, Stem[]>; fail: string[] }>>()
 
 async function readRest(url: string): Promise<AvgFile & { fail: string[] }> {
   const res = await fetch(url)
@@ -136,13 +167,15 @@ export function mergeRest(base: ReadonlyMap<string, Stem[]>, file: unknown): { s
 }
 
 /** 굵기 하나의 통과한 글자 줄기(906자는 loadAvg와 같은 것) + 뺀 글자 목록 */
-export function loadFull(weight: Weight): Promise<{ stems: Map<string, Stem[]>; fail: string[] }> {
-  let got = fullCache.get(weight)
+export function loadFull(weight: Weight, preset: Preset = DEFAULT_PRESET): Promise<{ stems: Map<string, Stem[]>; fail: string[] }> {
+  const key = `${preset}-${weight}`
+  let got = fullCache.get(key)
   if (!got) {
-    const load = restFiles[`./data/full/avg-${weight}-rest.bin`]
-    got = Promise.all([loadAvg(weight), load().then(readRest)]).then(([base, file]) => mergeRest(base, file))
-    got.catch(() => fullCache.delete(weight))
-    fullCache.set(weight, got)
+    const load = restFiles[`${dirOf(preset)}/full/avg-${weight}-rest.bin`]
+    if (!load) return Promise.reject(new Error(`프리셋 자료가 없어요(${preset} ${weight}).`))
+    got = Promise.all([loadAvg(weight, preset), load().then(readRest)]).then(([base, file]) => mergeRest(base, file))
+    got.catch(() => fullCache.delete(key))
+    fullCache.set(key, got)
   }
   return got
 }
