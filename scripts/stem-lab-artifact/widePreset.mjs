@@ -63,10 +63,24 @@ const why = { missing: [], fail: [], broken: [], bent: [] }
 /** 줄기 처음 → 끝 방향(도) */
 const dir = (p) => (Math.atan2(p[p.length - 1] - p[1], p[p.length - 2] - p[0]) * 180) / Math.PI
 /** 지금 값과 줄기 구조가 같은데 어느 곧은 줄기 방향이 6도 넘게 틀어짐 = 폰트마다 꺾인 자리가 섞인 평균(돰 쾀 받침 ㅁ 왼쪽 아래가 꺾임) */
+const LEAN = 2.5
+/** 세로나 가로에서 벗어난 각도(도) */
+const offAxis = (p) => { const x = Math.abs(p[p.length - 2] - p[0]), y = Math.abs(p[p.length - 1] - p[1]); return (Math.atan2(Math.min(x, y), Math.max(x, y)) * 180) / Math.PI }
 const isBent = (c) => WEIGHTS.some((w) => {
   const old = now[w].base.g[c] ?? now[w].rest.g[c], list = neu[w].g[c]
-  return old && shape(old) === shape(list) && list.some((s, i) => !isRing(s) && Math.abs(((dir(s[2]) - dir(old[i][2]) + 540) % 360) - 180) > 6)
+  return old && shape(old) === shape(list) && list.some((s, i) => !isRing(s) && (Math.abs(((dir(s[2]) - dir(old[i][2]) + 540) % 360) - 180) > 6 || (offAxis(old[i][2]) < 1 && offAxis(s[2]) > LEAN)))
 })
+/**
+ * 지금 값에서 곧은 세로 · 가로 줄기(1도 안)가 새 값에서 조금(LEAN 안) 기운 것은 가운데를 두고 바로 세운다(「숲」 받침 ㅍ 다리). 폰트마다 다리 자리가 달라 처음과 끝이 따로 평균 난 것.
+ * LEAN을 넘으면 길이와 자리까지 섞여 있어(「뾈」 ㅃ 안쪽 두 다리가 붙음, 하니무스 2026-12-28) 펴지 않고 지금 값을 쓴다.
+ */
+const straighten = (list, old) => (old && shape(old) === shape(list) ? list.map((s, i) => {
+  if (isRing(s) || offAxis(old[i][2]) >= 1 || offAxis(s[2]) < 0.3) return s
+  const p = s[2], k = Math.abs(p.at(-1) - p[1]) > Math.abs(p.at(-2) - p[0]) ? 0 : 1
+  const mid = Math.round((p[k] + p[p.length - 2 + k]) / 2), z = [...s]
+  z[2] = p.map((v, j) => (j % 2 === k ? mid : v))
+  return z
+}) : list)
 const useNew = new Set(), restructured = []
 for (const c of all) {
   const lists = WEIGHTS.map((w) => neu[w].g[c])
@@ -165,6 +179,56 @@ const showShortStem = (c, list, nm, tg, w, gap) => {
   })
 }
 
+// ㅎ의 가로줄기와 고리가 겹쳐 잉크가 뭉치는 것을 푼다(하니무스 2026-12-28 「ㅎ 부분 잉크 뭉침 너무 크다」). 새 폰트 셋은 고리를 가로줄기에 붙여 그려서, 떨어뜨린 폰트와 평균 내면 어중간하게 겹친다(900에서 30u).
+// 꼭지 위 ~ 고리 밑은 그대로 두고 그 안을 다시 나눈다: 두께는 새 값과 지금 값 중 가는 쪽, 틈과 속공간은 지금 값의 비율(모자라면 아래 최소값). 그래도 모자라면 세 줄기를 같은 비율로 가늘게.
+// 최소값은 고딕 A1 900 「홀」(98 · 24 · 97 · 19 · 84 · 43 · 84)보다 조금 넉넉한 비율(두께의 몇 배).
+// 꼭지는 가로줄기보다 두꺼우면 위가 무거워 400에서 900으로 갈수록 가로줄기 두께에 맞춘다(고딕 A1 900은 꼭지 = 가로줄기)
+const HIEUT_MIN = [0.28, 0.23, 0.6]
+let hieut = 0
+const openHieut = (list, old, nm, tg, w) => {
+  if (!old || shape(old) !== shape(list)) return list
+  const res = [...list]
+  for (const r of list.keys()) {
+    const ring = list[r]
+    if (!isRing(ring) || ring[2].length !== 32) continue
+    const key = tg[ring[5]]
+    const same = [...list.keys()].filter((i) => !isRing(list[i]) && tg[list[i][8]] === key)
+    const ti = same.find((i) => nm[list[i][1]] === '꼭지'), bi = same.find((i) => nm[list[i][1]] === '가로줄기')
+    if (ti === undefined || bi === undefined || same.length !== 2) continue
+    const y = (s) => (s[2][1] + s[2].at(-1)) / 2
+    const parts = (l) => {
+      const [a, b, c] = [l[ti], l[bi], l[r]], t = [a[3], b[3], c[3][4], c[3][12]]
+      return { t, top: y(a) - t[0] / 2, bot: c[2][25] + t[3] / 2, gaps: [y(b) - y(a) - (t[0] + t[1]) / 2, c[2][9] - y(b) - (t[1] + t[2]) / 2, c[2][25] - c[2][9] - (t[2] + t[3]) / 2] }
+    }
+    const v = parts(list), o = parts(old)
+    let t = v.t.map((x, i) => Math.min(x, o.t[i]))
+    t[0] -= Math.max(0, t[0] - t[1]) * Math.min(1, Math.max(0, (w - 400) / 500))
+    let floor = [HIEUT_MIN[0] * t[1], HIEUT_MIN[1] * t[1], HIEUT_MIN[2] * t[2]]
+    if (list === old && o.gaps.every((g, i) => g >= floor[i])) continue // 지금 값 그대로인 글자는 붙은 것만 푼다
+    const H = v.bot - v.top, sum = (a) => a.reduce((x, z) => x + z, 0)
+    // 두께는 7할까지만 줄이고, 그래도 모자라면 틈 최소값을 같은 비율로 줄인다
+    const k = Math.min(1, Math.max(0.7, (H - sum(floor)) / sum(t)))
+    t = t.map((x) => x * k)
+    const f = Math.min(1, (H - sum(t)) / sum(floor))
+    if (f <= 0.3) continue
+    floor = floor.map((x) => x * f)
+    // 최소값을 먼저 주고, 남는 자리는 지금 값에서 최소값을 넘는 몫대로
+    const extra = o.gaps.map((g, i) => Math.max(0, g - floor[i])), left = H - sum(t) - sum(floor)
+    const gaps = floor.map((f, i) => f + (sum(extra) > 0 ? (left * extra[i]) / sum(extra) : left / 3))
+    const yt = v.top + t[0] / 2, yb = v.top + t[0] + gaps[0] + t[1] / 2, y1 = v.top + t[0] + gaps[0] + t[1] + gaps[1] + t[2] / 2, y2 = v.bot - t[3] / 2
+    const move = (s, dy, th) => { const z = [...s]; z[2] = s[2].map((n, i) => (i % 2 ? Math.round(n + dy) : n)); z[3] = Math.round(th); return z }
+    res[ti] = move(list[ti], yt - y(list[ti]), t[0])
+    res[bi] = move(list[bi], yb - y(list[bi]), t[1])
+    const z = [...ring], a = ring[2][9], q = (y2 - y1) / (ring[2][25] - a), rt = t[2] / v.t[2]
+    z[2] = ring[2].map((n, i) => (i % 2 ? Math.round(y1 + (n - a) * q) : n))
+    // 옆 두께는 위 · 아래가 준 비율의 절반만
+    z[3] = ring[3].map((n, i) => Math.round(n * (i % 8 ? rt : (1 + rt) / 2)))
+    res[r] = z
+    hieut++
+  }
+  return res
+}
+
 mkdirSync(`${out}/full`, { recursive: true })
 const stemT = {}
 const fail = [...nowFail].filter((c) => !useNew.has(c))
@@ -174,10 +238,13 @@ for (const w of WEIGHTS) {
   for (const c of all) {
     const v = useNew.has(c) ? neu[w].g[c] : base.g[c] ?? rest.g[c]
     if (!v) continue
-    ;(c in base.g ? g906 : gRest)[c] = v.map(roundRing)
+    ;(c in base.g ? g906 : gRest)[c] = (useNew.has(c) ? straighten(v, base.g[c] ?? rest.g[c]) : v).map(roundRing)
   }
   const gap = GAP_PCT * Math.min(...Object.values(g906).flat().filter((s) => !isRing(s)).map((s) => s[3]))
-  for (const g of [g906, gRest]) for (const c in g) g[c] = showShortStem(c, g[c], base.nm, base.tg, w, gap)
+  for (const g of [g906, gRest]) for (const c in g) {
+    g[c] = showShortStem(c, g[c], base.nm, base.tg, w, gap)
+    g[c] = openHieut(g[c], useNew.has(c) ? base.g[c] ?? rest.g[c] : g[c], base.nm, base.tg, w)
+  }
   writeFileSync(`${out}/avg-${w}.json`, JSON.stringify({ nm: base.nm, tg: base.tg, g: g906 }))
   writeFileSync(`${out}/full/avg-${w}-rest.bin`, gzipSync(JSON.stringify({ nm: base.nm, tg: base.tg, fail, g: gRest }), { level: 6 }))
   // STEM_T와 같은 셈: 906자 열린 줄기 두께의 가운데 · 가장 얇은 · 가장 두꺼운
@@ -197,3 +264,4 @@ console.log('  줄기 두께', JSON.stringify(stemT), `· ${((Date.now() - t0) /
 if (leveled.size) console.log(`  수평으로 편 꼭지 ${leveled.size}자: ${[...leveled].sort().join('')}`)
 console.log(`  둥글린 고리 ${rounded} / ${rings}(글자 × 굵기)`)
 console.log(`  짧은기둥이 보이게 고친 글자 ${WEIGHTS.map((w) => `${w}: ${seen[w]?.length ?? 0}`).join(' · ')}`)
+console.log(`  가로줄기와 고리 사이를 벌린 ㅎ ${hieut}(글자 × 굵기)`)
