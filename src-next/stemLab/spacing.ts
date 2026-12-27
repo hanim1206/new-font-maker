@@ -194,6 +194,33 @@ export function settleGaps(inks: readonly MultiPolygon[], gap: number, mode: Gap
   return all.length ? union(all[0], ...all.slice(1)) : []
 }
 
+/** 짧은기둥이 닿자와 보 사이에 보이는 길이가 흰 띠의 이 배수보다 짧으면 띠를 내지 않고 닿자에 붙인다 */
+const SHORT_STEM_K = 2.2
+/**
+ * 굵은 「홀」의 ㅗ 짧은기둥이 흰 띠에 거의 다 지워져 「흘」로 읽히는 것을 막는다(하니무스 12-28 「황흘한 이라고 되는데」).
+ * 흰 띠 규칙(닿자가 앞)은 그대로 두고, 띠를 내면 남는 짧은기둥이 띠만큼도 안 될 때만 깎인 만큼을 되돌려 닿자에 이어 붙인다.
+ * 돌려주는 값 = 되돌릴 잉크(없으면 빈 것). `one` = 줄기들을 화면과 같은 꼴로 그리는 함수
+ */
+export function shortStemBridge(stems: readonly Stem[], gap: number, one: (stems: Stem[]) => MultiPolygon): MultiPolygon {
+  const shorts = stems.filter((s) => !s.closed && s.name === '짧은기둥' && s.tag.startsWith('JU'))
+  const cho = stems.filter((s) => s.tag.startsWith('CH'))
+  if (gap <= 0 || !shorts.length || !cho.length || !shutBottom(cho)) return []
+  const rest = stems.filter((s) => s.tag.startsWith('JU') && !shorts.includes(s))
+  const choInk = one(cho), restInk = rest.length ? one(rest) : []
+  const back = shorts.map((s) => {
+    const ink = one([s])
+    // 닿자 밑으로 내려오는 ㅗ ㅛ만: 닿자에 닿아 있어야 한다(ㅜ ㅠ는 보 아래에 있어 안 닿음)
+    if (!ink.length || !choInk.length || area(intersection(ink, choInk)) < 1e-6) return []
+    // 보 밑으로 삐져나온 끝은 안 셈: 짧은기둥이 보에 붙은 점 위쪽만
+    const y = Math.max(...s.points.map((p) => p[1]))
+    const above = intersection(ink, [[[[-1, -1], [2, -1], [2, y], [-1, y]]]])
+    const clear = difference(above, restInk.length ? union(choInk, restInk) : choInk)
+    if (area(clear) / (s as OpenStem).thickness >= SHORT_STEM_K * gap) return []
+    return intersection(ink, grow(choInk, gap * 1.02))
+  }).filter((ink) => ink.length)
+  return back.length ? union(back[0], ...back.slice(1)) : []
+}
+
 /* ───────── 최소 틈(하니무스 12-15): 겹친 걸 깎거나 옮기지 않고, 처음부터 안 겹치게 획을 짧게 줄인다 ─────────
  * 누가 줄이나: 홀자 = 기준(그대로) → 첫닿자가 양보 → 받침은 위(첫닿자 · 홀자)에 맞춰 줄임. 쌍닿자 · 겹받침 뒤 조각은 앞 조각에 양보.
  * 열린 끝을 줄여도 안 되는 곳(몸통이 닿음 · 같은 홀자 두 기둥 ㅐ ㅔ)은 앞 줄기에서 틈만큼 얇은 일자로 깎는다(흰 선과 같은 깎기).

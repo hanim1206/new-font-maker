@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { gunzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 // @ts-expect-error opentype.js에 타입 정의 파일 없음
 import * as opentype from 'opentype.js'
@@ -6,7 +8,7 @@ import { encodeSimpleGlyph } from '../../src/services/ttfFromOtf'
 import { exportStemFont } from './exportFont'
 import { advanceOf, DEFAULT_STEM_FONT_SETTINGS, inkShiftOf, settingsFromSnapshot, stemGlyphInk } from './glyphs'
 import { PLAIN_STYLE } from '../stemLab/style'
-import { loadAvg } from '../stemLab/data'
+import { loadAvg, mergeRest } from '../stemLab/data'
 import type { MultiPolygon } from '../../src/services/polygonBoolean'
 
 type P = { x: number; y: number }
@@ -29,6 +31,29 @@ describe('줄기 잉크 → 폰트 윤곽', () => {
   it('shift만큼 왼쪽으로 옮긴다', () => {
     const [outer] = inkToFontContours(square, { shift: 100, epsilon: 0 })
     expect(Math.min(...outer.map((p) => p.x))).toBe(0)
+  })
+
+  it('굵은 홀의 짧은기둥이 흰 띠에 지워지지 않고 ㅎ과 보를 잇는다(「흘」로 읽히지 않게), 넉넉한 호는 흰 띠 그대로', async () => {
+    const rest = JSON.parse(gunzipSync(readFileSync(new URL('../stemLab/data/wide/full/avg-900-rest.bin', import.meta.url))).toString('utf8'))
+    const avg = mergeRest(await loadAvg(900, 'wide'), rest).stems
+    const settings = { ...DEFAULT_STEM_FONT_SETTINGS, weight: 900 as const, preset: 'wide' as const }
+    // 짧은기둥 세로 금에서 고리 밑 ~ 보 사이가 비는 칸(1u) 수
+    const holes = (ch: string) => {
+      const stems = avg.get(ch)!
+      const ink = stemGlyphInk(stems, settings)!
+      const short = stems.find((s) => s.name === '짧은기둥' && s.tag.startsWith('JU'))!
+      const ring = stems.find((s) => s.closed && s.tag.startsWith('CH'))!
+      const x = short.points[0][0], from = Math.max(...ring.points.map((p) => p[1])), to = short.points[short.points.length - 1][1]
+      const inside = (y: number) => ink.flat().reduce((n, r) => r.reduce((m, a, i) => {
+        const b = r[(i + 1) % r.length]
+        return (a[1] > y) !== (b[1] > y) && x < a[0] + ((y - a[1]) * (b[0] - a[0])) / (b[1] - a[1]) ? m + 1 : m
+      }, n), 0) % 2 === 1
+      let n = 0
+      for (let y = from; y < to; y += 0.001) if (!inside(y)) n++
+      return n
+    }
+    expect(holes('홀')).toBe(0)
+    expect(holes('호')).toBeGreaterThan(5)
   })
 
   it('노토 칸: 너비 1이면 글자 폭 920 · 옮김 0, 너비가 바뀌어도 잉크 가운데가 글자 폭 가운데', () => {
