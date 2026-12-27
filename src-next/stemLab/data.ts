@@ -27,8 +27,8 @@ export interface WideMeta {
   /** 새 값을 쓴 글자 수 · 폰트에 들어가는 글자 수(음절) */
   newChars: number
   drawable: number
-  /** 지금 값을 쓴 글자: 새 파일에 없음 · 새 값이 통과 못 함 · 꼴이 깨짐 */
-  kept: { missing: string; fail: string; broken: string }
+  /** 지금 값을 쓴 글자: 새 파일에 없음 · 새 값이 통과 못 함 · 꼴이 깨짐 · 줄기 방향이 틀어짐 */
+  kept: { missing: string; fail: string; broken: string; bent: string }
   fail: number
   jamoKept: number
   /** 지금과 줄기 구조(수 · 이름 · 점 수)가 달라진 글자 */

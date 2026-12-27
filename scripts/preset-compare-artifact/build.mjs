@@ -27,7 +27,7 @@ const read = (dir, w) => {
   return { base, g: { ...rest.g, ...base.g }, fail: new Set(rest.fail), first: new Set(Object.keys(base.g)) }
 }
 const meta = JSON.parse(readFileSync(`${D}/wide/meta.json`, 'utf8'))
-const kept = new Set([...meta.kept.missing, ...meta.kept.fail, ...meta.kept.broken])
+const kept = new Set(Object.values(meta.kept).flatMap((v) => [...v]))
 const isSyl = (c) => c >= '가' && c <= '힣'
 /** 두 줄기 목록이 얼마나 다른가(u): 줄기마다 점 사이 거리 평균 + 두께 차이 반. 구조가 다르면 가장 가까운 점까지 */
 const pts = (list) => list.flatMap((s) => { const o = []; for (let i = 0; i < s[2].length; i += 2) o.push([s[2][i], s[2][i + 1], Array.isArray(s[3]) ? s[3][i / 2] : s[3]]); return o })
