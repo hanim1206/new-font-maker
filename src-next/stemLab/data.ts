@@ -22,7 +22,7 @@ export type Weight = typeof WEIGHTS[number]
  * 되돌리기 = DEFAULT_PRESET 한 줄.
  */
 export type Preset = 'now' | 'wide'
-export const DEFAULT_PRESET: Preset = 'now'
+export const DEFAULT_PRESET: Preset = 'wide'
 export interface WideMeta {
   /** 새 값을 쓴 글자 수 · 폰트에 들어가는 글자 수(음절) */
   newChars: number
