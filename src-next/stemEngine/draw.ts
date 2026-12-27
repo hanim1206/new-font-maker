@@ -225,10 +225,16 @@ function periodicResample(y: number[], h: number[], m: number): number[] {
   return out
 }
 
-/** 고리 마디 간격: 점 사이 거리(끈 길이). 납작한 고리는 각도로 고르게 찍힌 점이 양 끝에서 성겨, 고른 간격으로 이으면 끝이 무뎌진다 */
+/**
+ * 고리 마디 간격: 너비 · 높이를 1로 맞춘 자리에서 잰 점 사이 거리.
+ * 16점은 각도로 고르게 찍혀, 납작한 고리는 양 끝 점 사이가 성기다. 그대로 잰 거리로 이으면 끝이 럭비공처럼 뾰족해진다
+ * (하니무스 2026-12-27). 너비 · 높이를 맞춰 재면 동그란 고리와 같은 셈이 되어 납작해져도 끝이 둥글다
+ */
 function chordKnots(points: [number, number][]): number[] {
   const n = points.length
-  const d = points.map((p, i) => Math.max(1e-9, Math.hypot(points[(i + 1) % n][0] - p[0], points[(i + 1) % n][1] - p[1])))
+  const span = (k: 0 | 1) => Math.max(1e-9, Math.max(...points.map((p) => p[k])) - Math.min(...points.map((p) => p[k])))
+  const w = span(0), h = span(1)
+  const d = points.map((p, i) => Math.max(1e-9, Math.hypot((points[(i + 1) % n][0] - p[0]) / w, (points[(i + 1) % n][1] - p[1]) / h)))
   const total = d.reduce((s, v) => s + v, 0)
   return d.map((v) => v / total)
 }

@@ -57,3 +57,21 @@ describe('ㅅ 갈래(내림이 삐침 몸에서 갈라짐)', () => {
     expect(top).toBeGreaterThan(0.015)
   })
 })
+
+describe('고리(ㅇ ㅎ)', () => {
+  it('납작해져도 럭비공처럼 뾰족해지지 않는다: 높이 절반에서 타원 너비(0.866)가 남는다', () => {
+    const a = 0.25, b = 0.08, t = 0.002
+    const points = Array.from({ length: 16 }, (_, i): [number, number] => {
+      // 데이터처럼 가운데에서 본 각도로 고르게 찍는다(양 끝이 성김)
+      const q = Math.PI + (i * Math.PI) / 8, r = 1 / Math.hypot(Math.cos(q) / a, Math.sin(q) / b)
+      return [0.5 + r * Math.cos(q), 0.5 + r * Math.sin(q)]
+    })
+    const { ink } = drawStems([{ closed: true, n: 0, tag: 'CH0', name: '둥근줄기', points, thickness: points.map(() => t), ring: { tx: t, ty: t } }])
+    // 오른쪽 아래 윤곽이 높이 절반을 지나는 자리
+    const edge = ink[0][0], y = 0.5 + b / 2
+    const i = edge.findIndex((p, k) => k > 0 && p[0] > 0.6 && edge[k - 1][0] > 0.6 && (p[1] - y) * (edge[k - 1][1] - y) <= 0)
+    const [p, q] = [edge[i - 1], edge[i]]
+    const x = p[0] + ((q[0] - p[0]) * (y - p[1])) / (q[1] - p[1] || 1)
+    expect((x - 0.5) / a).toBeGreaterThan(0.86)
+  })
+})

@@ -80,6 +80,37 @@ for (const c of all) {
 }
 if (!useNew.size) throw new Error('새 값을 쓸 수 있는 글자가 없음')
 
+// 납작한 ㅇ ㅎ 고리가 럭비공처럼 뾰족한 것을 둥글린다(하니무스 2026-12-27). 납작한 정도가 다른 폰트를 각도별로 평균 내면 양 끝이 깎이고, 홀자가 닿는 가운데 점은 튀어나온다.
+// 실제 고딕(노토 · 고딕 A1 · IBM · 나눔, 400) 고리는 |x|ⁿ + |y|ⁿ = 1 꼴이고 n은 둥글 때 2.17, 납작할 때 2.3 → 높이 절반에서 이보다 좁거나 가운데 점이 튀면 같은 자리 · 너비 · 높이의 그 꼴로 바꾼다.
+const roundN = (aspect) => 2.17 + 0.13 * Math.min(1, Math.max(0, (Math.max(aspect, 1 / aspect) - 1) / 1.2))
+const superY = (u, n) => (1 - Math.min(1, Math.abs(u)) ** n) ** (1 / n)
+let rounded = 0, rings = 0
+const roundRing = (s) => {
+  if (!isRing(s) || s[2].length !== 32) return s
+  rings++
+  const p = s[2], X = (i) => p[2 * i], Y = (i) => p[2 * i + 1]
+  const cx = (X(0) + X(8)) / 2, cy = (Y(0) + Y(8)) / 2, a = (X(8) - X(0)) / 2
+  // 점 차례가 왼쪽 → 위 → 오른쪽 → 아래가 아니면 손대지 않음
+  if (!(a > 0) || Math.abs(X(4) - cx) > 0.2 * a || Math.abs(X(12) - cx) > 0.2 * a || !(Y(4) < cy && Y(12) > cy)) return s
+  const n = roundN(a / ((Y(12) - Y(4)) / 2))
+  // 위 · 아래 높이는 가운데 점 말고 그 양옆 점에서(닿은 자리의 튄 점을 안 믿음)
+  const reach = (i, j) => (Math.abs(Y(i) - cy) / superY((X(i) - cx) / a, n) + Math.abs(Y(j) - cy) / superY((X(j) - cx) / a, n)) / 2
+  const top = reach(3, 5), bot = reach(11, 13)
+  // 끝에 가까운 네 점이 그 꼴보다 안쪽인가(반지름 비, 0보다 작으면 뾰족함)
+  const gap = [1, 7, 9, 15].map((i) => { const b = Y(i) < cy ? top : bot; return (Math.abs((X(i) - cx) / a) ** n + Math.abs((Y(i) - cy) / b) ** n) ** (1 / n) - 1 }).reduce((x, y) => x + y) / 4
+  const bump = Math.max(Math.abs(cy - Y(4) - top), Math.abs(Y(12) - cy - bot))
+  if (gap > -0.006 && bump < 2) return s
+  rounded++
+  const q = Array.from({ length: 16 }, (_, i) => {
+    const dx = X(i) - cx, dy = Y(i) - cy, b = dy < 0 ? top : bot
+    const k = (Math.abs(dx / a) ** n + Math.abs(dy / b) ** n) ** (1 / n)
+    return i % 8 ? [cx + dx / k, cy + dy / k] : [X(i), Y(i)]
+  })
+  const x = [...s]
+  x[2] = q.flatMap(([u, v]) => [Math.round(u), Math.round(v)])
+  return x
+}
+
 mkdirSync(`${out}/full`, { recursive: true })
 const stemT = {}
 const fail = [...nowFail].filter((c) => !useNew.has(c))
@@ -89,8 +120,8 @@ for (const w of WEIGHTS) {
   for (const c of all) {
     const v = useNew.has(c) ? neu[w].g[c] : base.g[c] ?? rest.g[c]
     if (!v) continue
-    if (c in base.g) g906[c] = v
-    else gRest[c] = v
+    if (c in base.g) g906[c] = v.map(roundRing)
+    else gRest[c] = v.map(roundRing)
   }
   writeFileSync(`${out}/avg-${w}.json`, JSON.stringify({ nm: base.nm, tg: base.tg, g: g906 }))
   writeFileSync(`${out}/full/avg-${w}-rest.bin`, gzipSync(JSON.stringify({ nm: base.nm, tg: base.tg, fail, g: gRest }), { level: 6 }))
@@ -109,3 +140,4 @@ console.log(`  낱자(ㄱ ㅏ …) 지금 값 ${meta.jamoKept}자`)
 console.log(`  지금과 줄기 구조가 다른 새 글자 ${restructured.length}자 ${meta.restructured.slice(0, 20)}`)
 console.log('  줄기 두께', JSON.stringify(stemT), `· ${((Date.now() - t0) / 1000).toFixed(1)}초`)
 if (leveled.size) console.log(`  수평으로 편 꼭지 ${leveled.size}자: ${[...leveled].sort().join('')}`)
+console.log(`  둥글린 고리 ${rounded} / ${rings}(글자 × 굵기)`)
