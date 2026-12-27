@@ -23,7 +23,7 @@ import { resolveTouches, type Cut, type TouchMode } from '../stemEngine/touch'
 import { frontOrder, jamoGroups, minGapStems, settleGaps, type GapMode } from './spacing'
 import { drawStems } from '../stemEngine/draw'
 import type { Stem } from '../stemEngine/types'
-import { loadAvg, loadFull, WEIGHTS, type Weight } from './data'
+import { DEFAULT_PRESET, loadAvg, loadFull, WEIGHTS, WIDE_META, type Preset, type Weight } from './data'
 import { closeLoop } from './closeLoop'
 import { applyEdits, type StemEdit, type StemEdits } from './editStems'
 import { choOf, familyOf, reaches, spreadEdits, type Scope } from './family'
@@ -349,10 +349,13 @@ const sameVal = (a: unknown, b: unknown) => Array.isArray(a) && Array.isArray(b)
 const GAP_PCT0 = 20
 // eslint-disable-next-line react-refresh/only-export-components -- 폰트 추출(stemExport)이 같은 길을 쓴다. 따로 모듈로 옮기는 건 다음
 export const STEM_T: Record<number, [number, number, number]> = { 100: [30, 23, 35], 200: [41, 34, 49], 300: [52, 42, 62], 400: [68, 51, 82], 500: [81, 59, 99], 600: [92, 65, 114], 700: [104, 72, 129], 800: [116, 78, 144], 900: [135, 87, 176] }
+/** 프리셋에 맞는 줄기 두께(새 프리셋은 wide/meta.json에서 잰 값) */
+// eslint-disable-next-line react-refresh/only-export-components -- STEM_T와 같은 까닭
+export const stemT = (w: number, preset: Preset = DEFAULT_PRESET): [number, number, number] => (preset === 'wide' ? WIDE_META?.stemT[w] : undefined) ?? STEM_T[w]
 const pressBounds = (w: number): [number, number] => {
-  const mid = STEM_T[w][0]
-  const lo = w > 100 ? STEM_T[w - 100][1] : STEM_T[100][1] * 0.8
-  const hi = w < 900 ? STEM_T[w + 100][2] : STEM_T[900][2] * 1.1
+  const mid = stemT(w)[0]
+  const lo = w > 100 ? stemT(w - 100)[1] : stemT(100)[1] * 0.8
+  const hi = w < 900 ? stemT(w + 100)[2] : stemT(900)[2] * 1.1
   return [Math.round(lo / mid * 100) / 100, Math.round(hi / mid * 100) / 100]
 }
 /** 꼴 바꾸기 단추 여섯: 고른 하나의 막대만 아래 한 줄에(높이가 안 바뀌게) */
@@ -546,7 +549,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
   const thick = 100
   // 틈 = 이 굵기 가장 얇은 줄기 두께에 대한 몫(하니무스 12-15 「가장 얇은 획 기준」)(하니무스 12-15 「두께 기준으로」: 900에서 틈이 너무 커져 다른 줄기를 없애지 않게). 처음 30% · 범위 0~60% [임시]
   const [gapPct, setGapPct] = useState(GAP_PCT0)
-  const gapU = (gapPct / 100) * STEM_T[weight][1] * (thick / 100)
+  const gapU = (gapPct / 100) * stemT(weight)[1] * (thick / 100)
   const mode: TouchMode = 'keep'
   /** 자소 사이 틈 방식(맨 마지막 후보정): 끔 · 흰 선 · 최소 틈 */
   const [space, setSpace] = useState<GapMode>('on') // 틈은 켠 게 처음(하니무스 12-15)
@@ -950,7 +953,7 @@ function Board({ bends, raws, setRaws, stems }: { bends: DrawnBends; raws: Raws;
       if (!raw) return []
       const base = applyEdits(raw, effOf('매'))
       return [0, GAP_PCT0, 60].map((v) => {
-        const g = (v / 100) * STEM_T[weight][1] * (thick / 100) / 1000
+        const g = (v / 100) * stemT(weight)[1] * (thick / 100) / 1000
         const m = makeGlyph(base, used, thick / 100, g, mode, st)
         return { v, def: v === GAP_PCT0, ink: inkOf(m.stems, m.cuts, g, lookOf(st, 'on'), base) }
       })
