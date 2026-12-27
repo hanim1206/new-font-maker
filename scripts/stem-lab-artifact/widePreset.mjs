@@ -111,6 +111,60 @@ const roundRing = (s) => {
   return x
 }
 
+// 굵은 「홀」이 「흘」로 읽히는 것을 막는다(하니무스 2026-12-28 「황흘한 이라고 되는데」). ㅇ ㅎ 밑과 ㅗ 보 사이, ㅜ 보와 받침 사이가 자소 사이 흰 띠보다 좁으면 짧은기둥이 띠에 다 지워진다.
+// 짧은기둥이 띠 밖으로 STEM_SEEN만큼 보이게, 모자란 만큼을 고리 속공간(35%까지)과 보 두께(8%까지)에서 같은 몫으로 뺀다. 고리 위쪽과 보의 반대쪽 끝은 그대로.
+// 실제 900(노토 · 고딕 A1) 「홀」의 짧은기둥은 31~36u → 띠 18u + 16u
+const STEM_SEEN = 16, GAP_PCT = 0.2, RING_GIVE = 0.35, BEAM_GIVE = 0.08
+const RING_CHO = [11, 18], UP = [8, 9, 10, 11, 12], DOWN = [13, 17]
+const seen = {}
+const showShortStem = (c, list, nm, tg, w, gap) => {
+  const code = c.charCodeAt(0) - 0xac00
+  if (code < 0 || code >= 11172) return list
+  const cho = Math.floor(code / 588), ju = Math.floor((code % 588) / 28)
+  const up = UP.includes(ju), ringAt = RING_CHO.includes(cho) ? list.findIndex((s) => isRing(s) && s[2].length === 32 && tg[s[5]].startsWith('CH')) : -1
+  if (!(up ? ringAt >= 0 : DOWN.includes(ju) && code % 28)) return list
+  const ofJu = (s) => !isRing(s) && tg[s[8]].startsWith('JU')
+  const shorts = list.filter((s) => ofJu(s) && nm[s[1]] === '짧은기둥')
+  const beam = list.find((s) => ofJu(s) && nm[s[1]] !== '짧은기둥' && Math.abs(s[2].at(-2) - s[2][0]) > 3 * Math.abs(s[2].at(-1) - s[2][1]))
+  if (!shorts.length || !beam) return list
+  const x = shorts.reduce((m, s) => m + s[2][0], 0) / shorts.length
+  const yAt = (p) => { let k = 0; for (let i = 0; i < p.length; i += 2) if (Math.abs(p[i] - x) < Math.abs(p[k] - x)) k = i; return p[k + 1] }
+  const ring = list[ringAt], y = yAt(beam[2]), t = beam[3]
+  let room
+  if (up) room = y - t / 2 - (ring[2][25] + ring[3][12] / 2)
+  else {
+    const tops = list.filter((s) => tg[s[isRing(s) ? 5 : 8]].startsWith('JO')).flatMap((s) => {
+      if (isRing(s)) return [s[2][9] - s[3][4] / 2]
+      const xs = s[2].filter((_, i) => i % 2 === 0)
+      return Math.min(...xs) < x && Math.max(...xs) > x ? [yAt(s[2]) - s[3] / 2] : []
+    })
+    if (!tops.length) return list
+    room = Math.min(...tops) - y - t / 2
+  }
+  const need = gap + STEM_SEEN - room
+  if (need <= 0) return list
+  const ringGive = ring ? RING_GIVE * Math.max(0, ring[2][25] - ring[2][9] - (ring[3][4] + ring[3][12]) / 2) : 0
+  const f = Math.min(1, need / (ringGive + BEAM_GIVE * t))
+  const dRing = f * ringGive, dBeam = f * BEAM_GIVE * t
+  // ㅗ: 보 밑 고정(가운데가 dBeam/2 내려감). ㅜ: 고리가 줄어든 만큼 보가 올라가고 보 위쪽 고정
+  const dy = up ? dBeam / 2 : -dRing - dBeam / 2
+  ;(seen[w] ??= []).push(c)
+  return list.map((s) => {
+    const z = [...s]
+    if (s === ring) {
+      const top = s[2][9], k = 1 - dRing / (s[2][25] - top)
+      z[2] = s[2].map((v, i) => (i % 2 ? Math.round(top + (v - top) * k) : v))
+    } else if (s === beam) {
+      z[2] = s[2].map((v, i) => (i % 2 ? Math.round(v + dy) : v)); z[3] = Math.round(t - dBeam)
+    } else if (shorts.includes(s)) {
+      // 보에 붙은 끝은 보를 따라가고, ㅗ의 위 끝은 올라간 고리 밑까지 닿게
+      const p = s[2], a = p[1], b = p.at(-1), a2 = up ? Math.min(a, ring[2][25] - dRing) : a + dy, b2 = up ? b + dy : b
+      z[2] = p.map((v, i) => (i % 2 ? Math.round(a2 + ((v - a) * (b2 - a2)) / (b - a || 1)) : v))
+    }
+    return z
+  })
+}
+
 mkdirSync(`${out}/full`, { recursive: true })
 const stemT = {}
 const fail = [...nowFail].filter((c) => !useNew.has(c))
@@ -120,9 +174,10 @@ for (const w of WEIGHTS) {
   for (const c of all) {
     const v = useNew.has(c) ? neu[w].g[c] : base.g[c] ?? rest.g[c]
     if (!v) continue
-    if (c in base.g) g906[c] = v.map(roundRing)
-    else gRest[c] = v.map(roundRing)
+    ;(c in base.g ? g906 : gRest)[c] = v.map(roundRing)
   }
+  const gap = GAP_PCT * Math.min(...Object.values(g906).flat().filter((s) => !isRing(s)).map((s) => s[3]))
+  for (const g of [g906, gRest]) for (const c in g) g[c] = showShortStem(c, g[c], base.nm, base.tg, w, gap)
   writeFileSync(`${out}/avg-${w}.json`, JSON.stringify({ nm: base.nm, tg: base.tg, g: g906 }))
   writeFileSync(`${out}/full/avg-${w}-rest.bin`, gzipSync(JSON.stringify({ nm: base.nm, tg: base.tg, fail, g: gRest }), { level: 6 }))
   // STEM_T와 같은 셈: 906자 열린 줄기 두께의 가운데 · 가장 얇은 · 가장 두꺼운
@@ -141,3 +196,4 @@ console.log(`  지금과 줄기 구조가 다른 새 글자 ${restructured.lengt
 console.log('  줄기 두께', JSON.stringify(stemT), `· ${((Date.now() - t0) / 1000).toFixed(1)}초`)
 if (leveled.size) console.log(`  수평으로 편 꼭지 ${leveled.size}자: ${[...leveled].sort().join('')}`)
 console.log(`  둥글린 고리 ${rounded} / ${rings}(글자 × 굵기)`)
+console.log(`  짧은기둥이 보이게 고친 글자 ${WEIGHTS.map((w) => `${w}: ${seen[w]?.length ?? 0}`).join(' · ')}`)

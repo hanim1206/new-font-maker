@@ -20,7 +20,7 @@ import { drawnStem, STEMS, type DrawnStem, type StemKind } from '../strokeLab'
 import { bendStems, densify, type DrawnBends } from '../stemEngine/bend'
 import { keepApart } from '../stemEngine/rules'
 import { resolveTouches, type Cut, type TouchMode } from '../stemEngine/touch'
-import { frontOrder, jamoGroups, minGapStems, settleGaps, type GapMode } from './spacing'
+import { frontOrder, jamoGroups, minGapStems, settleGaps, shortStemBridge, type GapMode } from './spacing'
 import { drawStems } from '../stemEngine/draw'
 import type { Stem } from '../stemEngine/types'
 import { DEFAULT_PRESET, loadAvg, loadFull, WEIGHTS, WIDE_META, type Preset, type Weight } from './data'
@@ -145,11 +145,13 @@ export const inkOf = (stems: Stem[], cuts: Cut[] | undefined, gap: number | unde
 const gappedInk = (stems: Stem[], cuts: Cut[] | undefined, gap: number | undefined, look?: Look, orig?: readonly Stem[]) => {
   if (!look?.space || look.space === 'off' || !gap) return finishInk(stems, cuts, gap, look)
   const m = minGapStems(stems, gap, look.end === 'round', { within: true, orig })
-  return settleGaps(frontOrder(jamoGroups(m.stems), orig).map((g) => {
+  const ink = settleGaps(frontOrder(jamoGroups(m.stems), orig).map((g) => {
     const ns = new Set(g.map((x) => x.n))
     const own = [...(cuts ?? []), ...m.cuts].filter((c) => ns.has(c[0]) && ns.has(c[1]))
     return finishInk(g, own, gap, look)
   }), gap, 'cut')
+  const bridge = shortStemBridge(m.stems, gap, (g) => finishInk(g, undefined, gap, look))
+  return bridge.length ? union(ink, bridge) : ink
 }
 
 interface Ext { x0: number; y0: number; x1: number; y1: number }
