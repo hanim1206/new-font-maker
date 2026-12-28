@@ -74,6 +74,8 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+        // 줄기 시험판(`/julgi`) 조각은 미리 받지 않는다: 뼈대 데이터만 7MB라 1차 화면 쓰는 사람까지 받게 됨(12-16)
+        globIgnores: ['**/avg-*.js', '**/StemLabPage-*.js', '**/StemLabPage-*.css', '**/exportFont-*.js', '**/mobileconfig-*.js'],
         runtimeCaching: [
           {
             urlPattern: /^https:\/\/cdn\.jsdelivr\.net\/.*/i,

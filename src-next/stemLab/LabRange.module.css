@@ -1,0 +1,74 @@
+/* 걸림 점은 막대 아래에 */
+.wrap { --thumb: 36px; position: relative; display: block; width: 100%; }
+.tick { position: absolute; top: calc(50% + 9px); width: 6px; height: 6px; margin-left: -3px; border-radius: var(--radius-full); background: rgb(var(--color-text-4)); pointer-events: none; }
+.tick[data-on] { background: rgb(var(--color-foreground)); }
+/* 닿는 면 44px, 길 6px. 손잡이는 보이는 동그라미 18px, 잡히는 자리 36px(기본 손잡이는 안 보이게 두고 .knob을 따로 그림 — 하니무스 12-16 「보이기엔 작게, 잡히는 건 넓게」). 채운 쪽은 손잡이 가운데까지 */
+.range {
+  --track: 6px;
+  --thumb: 36px;
+  display: block;
+  width: 100%;
+  height: 44px;
+  margin: 0;
+  background: transparent;
+  appearance: none;
+  -webkit-appearance: none;
+  touch-action: none;
+  cursor: pointer;
+}
+.range:focus-visible { outline: 2px solid rgb(var(--color-ring)); outline-offset: 2px; border-radius: var(--radius-sm); }
+.range::-webkit-slider-runnable-track {
+  height: var(--track);
+  border-radius: var(--radius-full);
+  background: linear-gradient(to right, rgb(var(--color-foreground)) calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--f)), rgb(var(--color-surface-3)) 0);
+}
+.range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: var(--thumb);
+  height: var(--thumb);
+  margin-top: calc((var(--track) - var(--thumb)) / 2);
+  border: 0;
+  border-radius: var(--radius-full);
+  background: transparent;
+  box-shadow: none;
+  opacity: 0;
+}
+.range::-moz-range-track { height: var(--track); border-radius: var(--radius-full); background: rgb(var(--color-surface-3)); }
+.range::-moz-range-progress { height: var(--track); border-radius: var(--radius-full); background: rgb(var(--color-foreground)); }
+.range::-moz-range-thumb {
+  width: var(--thumb);
+  height: var(--thumb);
+  border: 0;
+  border-radius: var(--radius-full);
+  background: transparent;
+  box-shadow: none;
+  opacity: 0;
+}
+/* 걸림 점 옆 짧은 이름: 점과 같은 줄, 양 끝은 안쪽으로 */
+.tickLabel { position: absolute; top: calc(50% + 5px); transform: translateX(-50%); font-size: var(--font-10); line-height: 14px; color: rgb(var(--color-text-3)); pointer-events: none; white-space: nowrap; }
+.tickLabel[data-at=start] { transform: none; margin-left: 13px; }
+.tickLabel[data-at=end] { transform: translateX(-100%); margin-left: -13px; }
+.knob { position: absolute; top: calc(50% - 15px); z-index: 1; width: 18px; height: 24px; margin-left: -9px; pointer-events: none; }
+.knob svg { display: block; fill: rgb(var(--color-foreground)); stroke: rgb(var(--color-foreground)); }
+.knob[data-held] svg { fill: rgb(var(--color-surface)); }
+/* 끌기는 .wrap이 받음(기본 막대는 키보드 · 화면 읽기용으로만) */
+.wrap { touch-action: none; cursor: pointer; }
+.range { pointer-events: none; }
+/* 가만히 있는 손잡이는 조금 작게, 잡는 동안만 제 크기(뾰족한 끝은 제자리) */
+.knob { transform: scale(0.78); transform-origin: 50% 94%; transition: transform 0.12s ease; }
+.knob[data-held] { transform: none; }
+/* 걸림 점 글은 물방울에 안 가리게 조금 아래로 */
+.tickLabel { top: calc(50% + 13px); }
+.tickLabel[data-at=start] { margin-left: 7px; }
+.tickLabel[data-at=end] { margin-left: -7px; }
+/* 멈춰 있을 땐 속 빈 테두리 원(값 그림과 안 헷갈리게), 잡고 끄는 동안만 까만 물방울(하니무스 12-16) */
+.knob, .knob[data-held] { transform: none; transition: none; }
+.knob svg { fill: rgb(var(--color-surface)); }
+.knob[data-held] svg { fill: rgb(var(--color-foreground)); }
+/* 원 ↔ 물방울은 부드럽게(하니무스 12-16): 원이 위로 올라가며 까맣게 차고, 물방울 꼬리가 아래 점에서 자라남 */
+.knob svg { overflow: visible; }
+.knob circle { transition: transform 0.18s ease, fill 0.18s ease; transform-box: fill-box; transform-origin: 50% 50%; }
+.knob path { opacity: 0; transform: scale(0.4); transform-box: fill-box; transform-origin: 50% 100%; transition: transform 0.18s ease, opacity 0.12s ease; }
+.knob[data-held] circle { transform: translateY(-6px) scale(1.1); }
+.knob[data-held] path { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) { .knob circle, .knob path { transition: none; } }

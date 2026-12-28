@@ -74,6 +74,7 @@ const DASHBOARD_PATH = '/dashboard'
 const ADMIN_PATH = '/admin'
 /** 받을 때 로그인(`download`)의 로그인 화면. */
 const LOGIN_PATH = '/login'
+const JULGI_PATH = '/julgi'
 const isAdminPath = (pathname: string) => pathname === ADMIN_PATH || pathname.startsWith(`${ADMIN_PATH}/`)
 /** 게이트가 꺼진 개발 서버에서 새 폰트 이름. */
 const LOCAL_NICKNAME = '내 폰트'
@@ -162,6 +163,12 @@ async function gate(): Promise<void> {
   if (window.location.pathname === '/terms' || window.location.pathname === '/privacy') {
     const { LegalPage } = await import('./legal/LegalPage')
     show(<LegalPage kind={window.location.pathname === '/terms' ? 'terms' : 'privacy'} />)
+    return
+  }
+  // 줄기 시험판 공개판(하니무스 12-16 「1차 배포 때 안 나간 주소로」): 로그인 없이, 주소를 아는 사람만. 폰트 받기 · 아이폰 설치까지
+  if (window.location.pathname === JULGI_PATH) {
+    const { StemLabPage } = await import('./stemLab/StemLabPage')
+    show(<StemLabPage />)
     return
   }
   // 관리자 화면(`/admin/*`). 개발 서버에서만, 로그인과 상관없이(발급 API가 이 맥에서만 받는다). 배포 번들에는 없다.
